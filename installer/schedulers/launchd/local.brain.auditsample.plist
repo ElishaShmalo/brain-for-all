@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The weekly blind audit sample (2026-11-27; checks every hour, runs at most one sample a week, only while the owner has been away 30 min).
+     Installed 2026-11-27: this file is copied to ~/Library/LaunchAgents/ and loaded with launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.brain.auditsample.plist
+     Off: touch ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/agents_work/audit-sample/OFF for a pause (remove it to switch back on), or launchctl bootout gui/$(id -u)/local.brain.auditsample. -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.brain.auditsample</string>
+  <key>ProgramArguments</key><array>
+    <string>/bin/zsh</string><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/tools/audit_sample.sh</string>
+  </array>
+  <key>WorkingDirectory</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/tools</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>/Library/Frameworks/Python.framework/Versions/3.13/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>StartInterval</key><integer>3600</integer>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>15</integer>
+  <key>StandardOutPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/agents_work/audit-sample/logs/launchd_auditsample.log</string>
+  <key>StandardErrorPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/agents_work/audit-sample/logs/launchd_auditsample.log</string>
+</dict></plist>

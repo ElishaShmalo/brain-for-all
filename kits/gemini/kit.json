@@ -1,0 +1,16 @@
+{
+  "_about": "What the Gemini kit's setup step does (`brain.py kit setup gemini`): it merges the brain's hook adapter into Gemini CLI's user settings (~/.gemini/settings.json, backed up first; hooks already there are kept). The kit is set up once that file names this brain.",
+  "name": "gemini",
+  "state": "not set up",
+  "setup": "SETUP.md",
+  "ready_file": "~/.gemini/settings.json",
+  "ready_text": "<brain>/local/runtime/dreaming",
+  "files": {},
+  "hooks": [],
+  "hook_files": [
+    {
+      "template": "hooks.gemini.template.json",
+      "to": "~/.gemini/settings.json"
+    }
+  ]
+}

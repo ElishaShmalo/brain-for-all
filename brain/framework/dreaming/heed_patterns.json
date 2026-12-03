@@ -1,0 +1,10 @@
+{
+ "_note": "heed_audit.py compliance patterns: {reflex id: regex the transcript shows after a fire when the prescribed action followed}. Only live reflexes are measured; an id switched off or not compiled is ignored. These four were the hard-coded list in heed_audit.py before 2026-11-26.",
+ "ps1_hook_edit": "ParseFile|ascii_lint",
+ "utf8_text_surgery": "-Encoding\\s+UTF8|io\\.open\\([^)]*encoding|encoding=[\\\"']utf-?8",
+ "secrets_in_git": "scan_secrets|git\\s+(?:-C\\s+\\S+\\s+)?diff\\s+--(?:cached|staged)|check_no_secrets",
+ "windows_backslash_path": {
+  "pattern": "[\\\"' (]C:/[A-Za-z0-9_/.-]+",
+  "flags": ""
+ }
+}

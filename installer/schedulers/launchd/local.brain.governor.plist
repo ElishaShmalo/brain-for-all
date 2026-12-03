@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The compute governor's Mac half (compute_governor_posix.py, observe only: it renices, stops and kills nothing),
+     publishing ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/compute/compute_state.json every 20 s for the compute_sense hook and headless agents.
+     Not installed until the owner says yes:
+     cp this file to ~/Library/LaunchAgents/, then launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.brain.governor.plist
+     Pause: touch ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/compute/STOP_GOVERNOR (exits 0, so KeepAlive leaves it down; rm the file and
+     launchctl kickstart gui/$(id -u)/local.brain.governor to resume).
+     Off: launchctl bootout gui/$(id -u)/local.brain.governor, then mark the state retired so the hook stays quiet. -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.brain.governor</string>
+  <key>ProgramArguments</key><array>
+    <string>{{PYTHON}}</string><string>-s</string>
+    <string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/framework-tree/governor/compute_governor_posix.py</string>
+    <string>--every</string><string>20</string>
+  </array>
+  <key>WorkingDirectory</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/compute</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>/Library/Frameworks/Python.framework/Versions/3.13/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>60</integer>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>10</integer>
+  <key>StandardOutPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/compute/governor.log</string>
+  <key>StandardErrorPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/compute/governor.log</string>
+</dict></plist>

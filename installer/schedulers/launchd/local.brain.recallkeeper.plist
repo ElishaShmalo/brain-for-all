@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>MATHBRAIN_BUILD_SRC</key>
+		<string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/src</string>
+		<key>MATHBRAIN_ENUM_MIN_SHARE</key>
+		<string>0</string>
+		<key>MATHBRAIN_LEAD_POPULATIONS</key>
+		<string>population.wikipedia-harvest,population.probability-codex-ledger-attempts,population.probability-codex-ledger-problems</string>
+		<key>MATHBRAIN_SRC</key>
+		<string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/src</string>
+		<key>MATHBRAIN_STORE</key>
+		<string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/population/brain.sqlite3</string>
+		<key>PATH</key>
+		<string>/Library/Frameworks/Python.framework/Versions/3.13/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+	<key>KeepAlive</key>
+	<false/>
+	<key>Label</key>
+	<string>local.brain.recallkeeper</string>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/bin/nice</string>
+		<string>-n</string>
+		<string>10</string>
+		<string>{{PYTHON}}</string>
+		<string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/recall_keeper.py</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StandardErrorPath</key>
+	<string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/logs/recall_keeper_launchd.log</string>
+	<key>StandardOutPath</key>
+	<string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/logs/recall_keeper_launchd.log</string>
+	<key>WorkingDirectory</key>
+	<string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming</string>
+</dict>
+</plist>

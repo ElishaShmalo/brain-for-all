@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- brain-clusterwatch (cluster kit): written into <brain folder>/local/scheduler by `brain.py kit setup cluster`
+     (tokens expanded, paths with backslashes, saved as UTF-16), not by the install: the kit starts not set up.
+     Register it once the site file is filled:
+       schtasks /create /tn "\Brain\brain-clusterwatch" /xml "<brain folder>\local\scheduler\brain-clusterwatch.xml"
+     Every 10 minutes one `cluster.py watch` poll, as the Mac job does. Off: create WATCH_OFF in the kit's state folder
+     (a pause), or disable the task. -->
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Every 10 minutes: one cluster.py watch poll (the cluster kit). It polls only while a job is queued or running or a submission is unresolved; state changes go to events.jsonl in the kit's state folder.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <TimeTrigger>
+      <Repetition>
+        <Interval>PT10M</Interval>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+      <StartBoundary>2026-01-01T00:03:00</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{{WIN_USER}}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT9M</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>%SystemRoot%\System32\wscript.exe</Command>
+      <Arguments>//B //Nologo "{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\scheduler\run_hidden.vbs" /dir:"{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\agents_work\cluster-agent" /log:"{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\agents_work\cluster-agent\logs\watch.log" /off:"{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\agents_work\cluster-agent\WATCH_OFF" "{{PYTHON}}" "-s" "{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\brain-data\tools\cluster.py" "--agent" "watcher" "watch"</Arguments>
+      <WorkingDirectory>{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\agents_work\cluster-agent</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>

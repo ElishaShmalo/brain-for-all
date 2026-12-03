@@ -1,0 +1,19 @@
+#!/bin/bash
+# Ingest bundles into our store: the creator's integrator, run only through our launcher, bin/integrate_launch.py, which moves
+# its artifact folder to local/artifacts so local/population/objects/ is never created (finding 1, settled by the maker
+# 2026-11-18 11:29). Never run tools/integrate_drafts.py directly in ~/Brain/math-brain-ours.
+# Like bin/his: HOME points at a sandbox until the cut-over (plan step 6), env.sh pins every path to our checkout and
+# brain-data, Python 3.13 by full path, cwd the checkout, no bytecode written.
+#   ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/bin/ingest --only masters-brain          one integrator pass over inbox/masters-brain/
+#   ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/bin/ingest --print-paths                 the resolved paths and guards; nothing runs
+# After each run: test ! -e ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/population/objects (the launcher also refuses to start if it
+# exists, and exits 4 if it appears).
+set -e
+REAL_HOME="$HOME"
+. "$REAL_HOME/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/env.sh"
+mkdir -p "$BRAIN_DATA/sandbox_home"
+# math_note.py reads ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}} (it ignores MATHBRAIN_STORE); point that name at our checkout, as bin/his does
+ln -sfn "$MATH_BRAIN_OURS" "$BRAIN_DATA/sandbox_home/math-brain-build"
+cd "$MATH_BRAIN_OURS"
+HOME="$BRAIN_DATA/sandbox_home" MATH_STRENGTH_NOLOG=1 PYTHONDONTWRITEBYTECODE=1 \
+  exec "$PY313" -B "$BRAIN_DATA/bin/integrate_launch.py" "$@"

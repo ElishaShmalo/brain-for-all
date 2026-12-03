@@ -1,0 +1,11 @@
+{
+  "system": "mac",
+  "brain_parent": "Brain",
+  "brain_name": "mybrain",
+  "project_dir": "~",
+  "timezone": "UTC",
+  "partner_name": "your partner",
+  "gh_owner": "",
+  "upstream_owner": "",
+  "merge_settings": false
+}

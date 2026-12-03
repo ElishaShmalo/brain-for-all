@@ -1,0 +1,33 @@
+{
+  "_about": "What the fleet kit's setup step installs (brain.py kit setup fleet). The supervisor itself ships with the framework (framework/fleet/supervisor, installed to local/runtime/fleet/supervisor); the kit adds its enrollment manifest, its tests and its scheduled job. Paths on the left are in this kit, on the right in the brain folder; {{...}} are the package's install tokens. The kit is not set up until a real worker is enrolled in the manifest (site_file) with no <placeholder> left.",
+  "name": "fleet",
+  "state": "not set up",
+  "setup": "SETUP.md",
+  "site_file": "<brain>/local/fleet/supervisor/manifest.json",
+  "site_example": "manifest.example.json",
+  "files": {
+    "brain-data/tools/test_fleet_supervisor.py": "<brain>/brain-data/tools/test_fleet_supervisor.py",
+    "manifest.example.json": "<brain>/local/fleet/supervisor/manifest.example.json"
+  },
+  "hooks": [],
+  "jobs": {
+    "mac": {
+      "template": "schedulers/launchd/local.brain.fleet.supervisor.plist",
+      "to": "~/Library/LaunchAgents/local.brain.fleet.supervisor.plist"
+    },
+    "windows": {
+      "template": "schedulers/windows/brain-fleet-supervisor.xml",
+      "to": "<brain>/local/scheduler/brain-fleet-supervisor.xml",
+      "task": "\\FleetContinuitySupervisor"
+    }
+  },
+  "off": {
+    "supervisor": "<rt>/fleet/supervisor/STOP",
+    "one worker": "\"enabled\": false on its row in the manifest"
+  },
+  "needs": "psutil for the Python the job runs; the codex CLI, signed in",
+  "test": "python3 brain-data/tools/test_fleet_supervisor.py",
+  "needs_modules": [
+    "psutil"
+  ]
+}

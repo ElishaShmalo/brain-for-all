@@ -1,0 +1,13 @@
+---
+description: Mark task-checklist entries as seen by the partner - /seen all, /seen today, or /seen T-YYYYMMDD-NNN,T-YYYYMMDD-NNN.
+---
+
+The partner has looked at entries on the task checklist and wants them marked seen. This checkmark is
+THEIRS; an agent never marks it on its own.
+
+1. Take the argument: `all` (every done entry not yet seen), `today` (done today), or a comma-separated
+   list of ids. With no argument, ask which - do not guess.
+2. Run `python <HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\task_checklist_hook.py seen <arg>`.
+3. Report one line: which ids moved to the Seen section.
+
+The view: `<HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\task_checklist\CHECKLIST.md` (or the directory TASK_CHECKLIST_HOME names).

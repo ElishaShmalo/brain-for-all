@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- brain-fleet-autorecover: written into <brain folder>/local/scheduler by installer/install.py (tokens expanded, paths with
+     backslashes, saved as UTF-16) and registered as \Brain\brain-fleet-autorecover. Our reading of the creator's published
+     framework; see README.md in this folder. -->
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>At logon: bring the fleet back after an unclean shutdown (autorecover.ps1; does nothing unless fleet\AUTORECOVER_ON exists).</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      <UserId>{{WIN_USER}}</UserId>
+    </LogonTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{{WIN_USER}}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT30M</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>%SystemRoot%\System32\wscript.exe</Command>
+      <Arguments>//B //Nologo "{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\fleet\autorecover.vbs"</Arguments>
+      <WorkingDirectory>{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\fleet</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- brain-graph-build: written into <brain folder>/local/scheduler by installer/install.py (tokens expanded, paths with
+     backslashes, saved as UTF-16) and registered as \Brain\brain-graph-build. Our reading of the creator's published
+     framework; see README.md in this folder. -->
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Every six hours: rebuild the association graph store (run_graph.py build).</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <CalendarTrigger>
+      <Repetition>
+        <Interval>PT6H</Interval>
+        <Duration>P1D</Duration>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+      <StartBoundary>{{START_DATE}}T00:37:00</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay>
+        <DaysInterval>1</DaysInterval>
+      </ScheduleByDay>
+    </CalendarTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{{WIN_USER}}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT3H</ExecutionTimeLimit>
+    <Priority>6</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>%SystemRoot%\System32\wscript.exe</Command>
+      <Arguments>//B //Nologo "{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\scheduler\run_hidden.vbs" /dir:"{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\brain_graph" /log:"{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\brain_graph\logs\task_build.log" /env:"BRAIN_SLUG={{BRAIN_SLUG}}" "{{PYTHON}}" "-s" "{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\brain_graph\bin\run_graph.py" "build"</Arguments>
+      <WorkingDirectory>{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\brain_graph</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>

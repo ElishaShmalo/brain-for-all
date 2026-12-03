@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The brain graph's five-minute pass (run_graph.py fast: the capture, the memories written since the last pass,
+     the fast layer), nice 15 and low-priority I/O; about 1 s a run (29 Nov 2026). A fast run skips while a capture or
+     build is running. Installed: cp to ~/Library/LaunchAgents/, launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.brain.graph.fast.plist
+     Off: launchctl bootout gui/$(id -u)/local.brain.graph.fast -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.brain.graph.fast</string>
+  <key>ProgramArguments</key><array>
+    <string>{{PYTHON}}</string><string>-s</string>
+    <string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/bin/run_graph.py</string><string>fast</string>
+  </array>
+  <key>WorkingDirectory</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>/Library/Frameworks/Python.framework/Versions/3.13/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>BRAIN_SLUG</key><string>{{BRAIN_SLUG}}</string>
+  </dict>
+  <key>StartInterval</key><integer>300</integer>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>15</integer>
+  <key>StandardOutPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/logs/launchd_graph_fast.log</string>
+  <key>StandardErrorPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/logs/launchd_graph_fast.log</string>
+</dict></plist>

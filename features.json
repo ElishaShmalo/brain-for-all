@@ -1,0 +1,1467 @@
+{
+  "schema": "brain-for-all.features.v1",
+  "read_on": "2026-12-03",
+  "about": "Every feature a user may flip. The switch named for each is the one the brain already has; the package adds a switch only where new_switch is true. <brain> is the brain folder chosen at install, <rt> is <brain>/local/runtime. live is the maker's state on read_on, read from the machine. A safer alternative counts as working only once safer_alternative_tested is true (TEST_PLAN.md, Every switch, both ways). Fields are described in docs/LAYOUT.md.",
+  "classes": {
+    "1": "skips a permission prompt",
+    "2": "starts Claude or another model with nobody watching, spending tokens",
+    "3": "sends data off the machine",
+    "4": "blocks a tool call or a stop",
+    "5": "deletes or moves files a user would miss",
+    "6": "edits ~/.claude or a project's CLAUDE.md"
+  },
+  "features": [
+    {
+      "id": "hook_approvals",
+      "name": "Hooks approving tool calls",
+      "what_it_does": "Lets a hook's 'allow' answer through to Claude Code, so a firing reflex or a delivered mailbox message skips the permission prompt. An allow on a command that looks irreversible is still dropped.",
+      "classes": [
+        1
+      ],
+      "what_can_go_wrong": "A command runs without the user being asked.",
+      "safer_alternative": "Off: hooks advise only and every prompt is asked as usual.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/HOOK_ALLOW_ON",
+          "off": "absent"
+        },
+        "windows": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/HOOK_ALLOW_ON",
+          "off": "absent",
+          "note": "The framework's hook_dispatch.py reads the flag only off Windows (allow_on = os.name == 'nt' or flag); on Windows every allow passes and there is no irreversible-command filter. The package makes Windows read the flag too."
+        }
+      },
+      "new_switch": false,
+      "live": "on (flag present)",
+      "recommended": "off",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/hook_dispatch.py:1021",
+        "local/runtime/dreaming/hook_dispatch.py:1020",
+        "framework/fleet/mailbox_hook.py"
+      ]
+    },
+    {
+      "id": "auto_permission_mode",
+      "name": "Auto permission mode and the skipped dangerous-mode prompt",
+      "what_it_does": "Claude Code's settings: permissions.defaultMode 'auto' and skipDangerousModePermissionPrompt true.",
+      "classes": [
+        1,
+        6
+      ],
+      "what_can_go_wrong": "Commands run without asking.",
+      "safer_alternative": "Claude Code's default mode; the keys are not written.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "settings key",
+          "path": "~/.claude/settings.json",
+          "keys": [
+            "permissions.defaultMode",
+            "skipDangerousModePermissionPrompt"
+          ],
+          "off": "keys absent"
+        },
+        "windows": {
+          "kind": "settings key",
+          "path": "~/.claude/settings.json",
+          "keys": [
+            "permissions.defaultMode",
+            "skipDangerousModePermissionPrompt"
+          ],
+          "off": "keys absent"
+        }
+      },
+      "new_switch": false,
+      "live": "on (defaultMode auto, skipDangerousModePermissionPrompt true)",
+      "recommended": "off",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "~/.claude/settings.json"
+      ]
+    },
+    {
+      "id": "allowed_commands",
+      "name": "Commands allowed in settings",
+      "what_it_does": "permissions.allow entries that let named commands run without a prompt (the maker's: brain tools, and git pushes of the brain's repositories).",
+      "classes": [
+        1,
+        3
+      ],
+      "what_can_go_wrong": "Pushes and tool runs happen without asking.",
+      "safer_alternative": "No allow entries.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "settings key",
+          "path": "~/.claude/settings.json",
+          "keys": [
+            "permissions.allow"
+          ],
+          "off": "empty"
+        },
+        "windows": {
+          "kind": "settings key",
+          "path": "~/.claude/settings.json",
+          "keys": [
+            "permissions.allow"
+          ],
+          "off": "empty"
+        }
+      },
+      "new_switch": false,
+      "live": "8 entries",
+      "recommended": "none",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "~/.claude/settings.json"
+      ]
+    },
+    {
+      "id": "nightly_dream",
+      "name": "Nightly dream",
+      "what_it_does": "Once the user has been idle 30 minutes, at most once in 20 hours: a store snapshot, the mechanical steps (indexes, graph, measurements, memory history), then the REM pass, a Claude session that reads the day and writes memories and reflexes.",
+      "classes": [
+        1,
+        2,
+        5
+      ],
+      "what_can_go_wrong": "Spends tokens every night with nobody watching; writes memories and reflexes; prunes old snapshots.",
+      "safer_alternative": "Dream only on /dream, or nightly with the REM pass off (rem_pass), so no Claude is started.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "scheduled job + flag file",
+          "job": "launchd local.brain.dream (every 900 s, nightly_dream.sh)",
+          "path": "<rt>/dreaming/STOP",
+          "off": "STOP present, or the job booted out"
+        },
+        "windows": {
+          "kind": "scheduled task + flag file",
+          "job": "BrainDream (run_dream.ps1 through a hidden launcher)",
+          "path": "<rt>/dreaming/STOP",
+          "off": "STOP present",
+          "note": "Our reading of what the creator published; his task export is asked for."
+        }
+      },
+      "new_switch": false,
+      "live": "on (job loaded, STOP absent)",
+      "recommended": "on (strongly)",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": true,
+      "evidence": [
+        "brain-data/tools/nightly_dream.sh:5,24-26",
+        "framework/dreaming/run_dream.py"
+      ]
+    },
+    {
+      "id": "rem_pass",
+      "name": "The dream's REM pass",
+      "what_it_does": "The part of the dream that starts Claude: claude -p in dontAsk mode with a fixed tool list, which refuses anything outside the list instead of asking. Copies the memory folder first and keeps the newest 10 copies.",
+      "classes": [
+        1,
+        2,
+        5
+      ],
+      "what_can_go_wrong": "A headless session with write access to the memory folder, every night.",
+      "safer_alternative": "REM off: the mechanical dream still runs.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/REM_OFF",
+          "off": "present"
+        },
+        "windows": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/REM_OFF",
+          "off": "present"
+        }
+      },
+      "new_switch": false,
+      "live": "on (REM_OFF absent)",
+      "recommended": "on",
+      "ask": false,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/rem_dream.py:5,22,43,279"
+      ]
+    },
+    {
+      "id": "dream_dontask",
+      "name": "The dream's dontAsk mode",
+      "what_it_does": "The REM session runs with --permission-mode dontAsk. The live brain has no switch for it.",
+      "classes": [
+        1
+      ],
+      "what_can_go_wrong": "None beyond its tool list in normal use; the switch exists so a user can see the session ask instead.",
+      "safer_alternative": "To be designed: the switch removes the flag; a headless session cannot answer a prompt, so the safer form needs a test before it is offered.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "to be added",
+          "off": "-"
+        },
+        "windows": {
+          "kind": "to be added",
+          "off": "-"
+        }
+      },
+      "new_switch": true,
+      "live": "on, no switch",
+      "recommended": "on",
+      "ask": false,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/rem_dream.py:279",
+        "docs/PLAN.md (Decided 2 December, item 4)"
+      ]
+    },
+    {
+      "id": "fleet_autorecover",
+      "name": "Session recovery (fleet)",
+      "what_it_does": "Resumes crashed or limit-stopped sessions: claude --resume with --dangerously-skip-permissions (Codex: --dangerously-bypass-approvals-and-sandbox).",
+      "classes": [
+        1,
+        2
+      ],
+      "what_can_go_wrong": "A resumed session runs every command without asking, with nobody watching.",
+      "safer_alternative": "A list of sessions to resume by hand.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file + scheduled job",
+          "path": "<rt>/fleet/AUTORECOVER_ON",
+          "job": "launchd local.brain.fleet.autorecover",
+          "off": "AUTORECOVER_ON absent"
+        },
+        "windows": {
+          "kind": "scheduled task",
+          "job": "autorecover (fleet/autorecover.ps1, relaunch.ps1 -Faithful)",
+          "off": "task disabled",
+          "note": "Our reading; the creator's task export is asked for."
+        }
+      },
+      "new_switch": false,
+      "live": "on (AUTORECOVER_ON present, job loaded)",
+      "recommended": "off",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": true,
+      "evidence": [
+        "framework/fleet/fleet_mac.py:146-148,502",
+        "framework/fleet/relaunch.ps1",
+        "framework/fleet/launch_one.ps1"
+      ]
+    },
+    {
+      "id": "fleet_resume_skip_permissions",
+      "name": "Skipped permissions on resume",
+      "what_it_does": "The --dangerously-skip-permissions flag on the resume command line. The live brain has no switch for the flag itself.",
+      "classes": [
+        1
+      ],
+      "what_can_go_wrong": "As fleet_autorecover.",
+      "safer_alternative": "Resume without the flag (the session then waits at its first prompt).",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "to be added",
+          "off": "-"
+        },
+        "windows": {
+          "kind": "to be added",
+          "off": "-"
+        }
+      },
+      "new_switch": true,
+      "live": "on, no switch",
+      "recommended": "off",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/fleet/fleet_mac.py:146-148",
+        "docs/PLAN.md (Decided 2 December, item 4)"
+      ]
+    },
+    {
+      "id": "audit_sample",
+      "name": "Weekly blind audit",
+      "what_it_does": "Once a week, when the user has been idle 30 minutes and no dream holds the lock, starts headless auditor sessions (claude -p, dontAsk, at most 6 dollars each) on a sample of recent work; moves each auditor's own transcript into its run folder.",
+      "classes": [
+        1,
+        2,
+        5
+      ],
+      "what_can_go_wrong": "Spends up to the cap per session without anyone watching.",
+      "safer_alternative": "Off, or run by hand.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file + scheduled job",
+          "path": "<brain>/local/agents_work/audit-sample/OFF",
+          "job": "launchd local.brain.auditsample",
+          "env": "AUDIT_MAX_BUDGET_USD",
+          "off": "OFF present"
+        },
+        "windows": {
+          "kind": "none",
+          "off": "-",
+          "note": "Mac only today (INVENTORY.md section 7)."
+        }
+      },
+      "new_switch": false,
+      "live": "on (OFF absent, job loaded)",
+      "recommended": "ask",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "brain-data/tools/audit_sample.py:74,692-696"
+      ]
+    },
+    {
+      "id": "doc_expansion",
+      "name": "Memory question expansion",
+      "what_it_does": "Hourly: headless Haiku (no tools, 0.5 dollars a call) writes three plain-words questions for each new or changed memory, so recall finds it by the words a person would ask with. At most 400 memories an hour; skips when the machine is busy.",
+      "classes": [
+        2
+      ],
+      "what_can_go_wrong": "A small, steady token spend with nobody watching.",
+      "safer_alternative": "Off: recall works without the questions, a little worse on plainly worded asks.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file + scheduled job",
+          "path": "<rt>/brain_graph/doc_expansion/OFF",
+          "job": "launchd local.brain.docexpand",
+          "off": "OFF present"
+        },
+        "windows": {
+          "kind": "scheduled task",
+          "job": "doc_expand (doc_expand_launcher.vbs)",
+          "off": "task disabled",
+          "note": "Our reading; the creator's task export is asked for."
+        }
+      },
+      "new_switch": false,
+      "live": "on (job loaded)",
+      "recommended": "on",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": true,
+      "evidence": [
+        "framework/brain_graph/bin/doc_expand_hourly.sh:1-15",
+        "framework/brain_graph/bin/doc_expand.py:76-77"
+      ]
+    },
+    {
+      "id": "compaction_typer",
+      "name": "Compaction at the end of a large task (Mac)",
+      "what_it_does": "When a turn closes a task at 150k tokens or more, a helper waits for the session to go idle and has Terminal type /compact into that session's tab.",
+      "classes": [
+        2
+      ],
+      "what_can_go_wrong": "A compaction (one model call) starts in an attended session that the user did not type.",
+      "safer_alternative": "Dry run: the helper logs what it would type and never types.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file or env",
+          "path": "<rt>/compact_mac/COMPACT_OFF",
+          "env": "MAC_COMPACT=off",
+          "dry_run": "<rt>/compact_mac/COMPACT_DRY or MAC_COMPACT_DRY=1",
+          "off": "COMPACT_OFF present"
+        },
+        "windows": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/COMPACT_ON_TASK_END_OFF",
+          "off": "present",
+          "note": "The creator's Windows form is a different hook (framework/dreaming/compact_on_task_end.py) with its own flag; the Mac form does not read that flag. The framework's dispatch list wires the Windows form on Stop with no enabled_if gate, so a fresh Windows install would run it; the package gates it."
+        }
+      },
+      "new_switch": false,
+      "live": "Mac form on (COMPACT_OFF absent); the creator's form off (COMPACT_ON_TASK_END_OFF present)",
+      "recommended": "ask",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "brain-data/hooks/compact_mac/compact_on_task_end.py:1-14,45-49,72-76"
+      ]
+    },
+    {
+      "id": "math_transport",
+      "name": "Math transport",
+      "what_it_does": "Every 15 minutes, moves qualifying results from the memories into the math store as cards and keeps the indexes in step. Before its first write each day it copies the whole store and keeps the newest 2 copies; it keeps the newest 3 claim-vector backups.",
+      "classes": [
+        5
+      ],
+      "what_can_go_wrong": "Disk: each store copy is the size of the store.",
+      "safer_alternative": "Off, or fewer kept copies (MATH_TRANSPORT_KEEP_BACKUPS).",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file + scheduled job",
+          "path": "<rt>/dreaming/MATH_TRANSPORT_OFF",
+          "job": "launchd local.brain.mathtransport",
+          "env": "MATH_TRANSPORT_KEEP_BACKUPS",
+          "off": "MATH_TRANSPORT_OFF present"
+        },
+        "windows": {
+          "kind": "scheduled task",
+          "job": "BrainMathTransport15m",
+          "off": "task disabled",
+          "note": "Our reading; the creator's task export is asked for."
+        }
+      },
+      "new_switch": false,
+      "live": "on (job loaded; the dream's own transport step off by DREAM_STEPS_OFF.txt)",
+      "recommended": "on",
+      "ask": false,
+      "state": "on",
+      "waits_on_creator": true,
+      "evidence": [
+        "brain-data/tools/math_transport_job.sh",
+        "framework/dreaming/math_transport.py",
+        "framework/dreaming/math_claim_vecs.py"
+      ]
+    },
+    {
+      "id": "store_snapshot_prune",
+      "name": "Store snapshots",
+      "what_it_does": "Before each dream, a snapshot of the math store; snapshots past the newest 5 are deleted.",
+      "classes": [
+        5
+      ],
+      "what_can_go_wrong": "An old snapshot someone wanted is gone.",
+      "safer_alternative": "Keep more (SNAP_KEEP).",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "env + the dream's switch",
+          "env": "SNAP_KEEP",
+          "off": "the dream off"
+        },
+        "windows": {
+          "kind": "none",
+          "off": "-",
+          "note": "snapshot_prune.sh is Mac only (INVENTORY.md section 7)."
+        }
+      },
+      "new_switch": false,
+      "live": "on, 5 kept",
+      "recommended": "on",
+      "ask": false,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "brain-data/tools/snapshot_prune.sh"
+      ]
+    },
+    {
+      "id": "embedding_generation_prune",
+      "name": "Old embedding generations",
+      "what_it_does": "Deletes memory-embedding generations past the newest 6, never the one the pointer names; refuses to delete anything when the pointer cannot be read.",
+      "classes": [
+        5
+      ],
+      "what_can_go_wrong": "A rollback to an older generation is no longer possible.",
+      "safer_alternative": "Dry run (the tool's default).",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "proposed dream step",
+          "off": "a DREAM_STEPS_OFF.txt line"
+        },
+        "windows": {
+          "kind": "proposed dream step",
+          "off": "a DREAM_STEPS_OFF.txt line"
+        }
+      },
+      "new_switch": false,
+      "live": "not run: nothing calls the tool, in the creator's copy or the maker's (the maker's ruling on a step is pending)",
+      "recommended": "on",
+      "ask": false,
+      "state": "off",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/prune_embedding_generations.py"
+      ]
+    },
+    {
+      "id": "settings_merge",
+      "name": "Hook settings merged into ~/.claude/settings.json",
+      "what_it_does": "The install writes the brain's hooks and env into the user's own settings file.",
+      "classes": [
+        6
+      ],
+      "what_can_go_wrong": "The user's settings file changes.",
+      "safer_alternative": "Written beside it for the user to merge; the merge itself keeps a dated backup either way.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "installer option",
+          "off": "install.py without --merge-settings"
+        },
+        "windows": {
+          "kind": "installer option",
+          "off": "install.py without --merge-settings"
+        }
+      },
+      "new_switch": false,
+      "live": "merged",
+      "recommended": "merge, with backup",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/bootstrap/install.py"
+      ]
+    },
+    {
+      "id": "summary_hook",
+      "name": "Summary before stopping",
+      "what_it_does": "Holds every stop once and asks the session for an eight-line summary of what it was told and what it has done.",
+      "classes": [
+        4
+      ],
+      "what_can_go_wrong": "Each stop costs one more short turn.",
+      "safer_alternative": "Off: the session stops when it is done.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/SUMMARY_HOOK_ON",
+          "off": "absent"
+        },
+        "windows": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/SUMMARY_HOOK_ON",
+          "off": "absent"
+        }
+      },
+      "new_switch": false,
+      "live": "on (flag present)",
+      "recommended": "ask",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/summary_hook.py:1-12,25,84-91"
+      ]
+    },
+    {
+      "id": "keep_working_after_compact",
+      "name": "Back to work after a compaction",
+      "what_it_does": "The first time a session stops after a compaction while it still has open checklist entries, it is sent back to its open work.",
+      "classes": [
+        4
+      ],
+      "what_can_go_wrong": "A session that should stop is held once.",
+      "safer_alternative": "Off.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "settings entry",
+          "path": "~/.claude/settings.json Stop hook keep_working_after_compact.py",
+          "off": "entry absent"
+        },
+        "windows": {
+          "kind": "settings entry",
+          "path": "~/.claude/settings.json Stop hook keep_working_after_compact.py",
+          "off": "entry absent"
+        }
+      },
+      "new_switch": false,
+      "live": "on",
+      "recommended": "on",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/keep_working_after_compact.py:1-13,125"
+      ]
+    },
+    {
+      "id": "work_timer",
+      "name": "Work clock",
+      "what_it_does": "When the user asks for N hours of work, every stop is held until the clock is up; a stop phrase or 'work_timer.py stop' ends it.",
+      "classes": [
+        4
+      ],
+      "what_can_go_wrong": "A session keeps working (and spending) for the time asked.",
+      "safer_alternative": "It fires only when the user names a time.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "session switch",
+          "path": "/dont for the session, or <rt>/brain_offline/ALL.flag",
+          "off": "present"
+        },
+        "windows": {
+          "kind": "session switch",
+          "path": "/dont for the session, or <rt>/brain_offline/ALL.flag",
+          "off": "present"
+        }
+      },
+      "new_switch": false,
+      "live": "on (fires only on a timed ask)",
+      "recommended": "on",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/work_timer.py:1-23,362-404"
+      ]
+    },
+    {
+      "id": "stop_checks",
+      "name": "Checks on the closing message",
+      "what_it_does": "Stop hooks that read the session's last message and hold the stop once when it claims success without owning logged errors, claims a fix or a proof with no check in the turn, re-states a retracted value, or makes an ungrounded claim.",
+      "classes": [
+        4
+      ],
+      "what_can_go_wrong": "A stop is held once per turn at most; a wrong read costs one extra turn.",
+      "safer_alternative": "Shadow mode (log what would have been held) where the hook has one.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "per-hook: session switch or flag file",
+          "off": "see note",
+          "note": "conscience and reality_monitor: /dont or brain_offline/ALL.flag; claim_check and retraction_guard block only with <rt>/dreaming/.reasoning_guards_live; report_guards_hook only with graph_fire/REPORT_GUARDS_LIVE; pre_report_check's legacy branches only with graph_fire/ENABLED, its owner-contract branch has no switch; verify_gate turns off with <rt>/dreaming/VERIFY_GATE_OFF (added by the package); pre_report_check's owner-contract branch still has none."
+        },
+        "windows": {
+          "kind": "per-hook: session switch or flag file",
+          "off": "see note",
+          "note": "conscience and reality_monitor: /dont or brain_offline/ALL.flag; claim_check and retraction_guard block only with <rt>/dreaming/.reasoning_guards_live; report_guards_hook only with graph_fire/REPORT_GUARDS_LIVE; pre_report_check's legacy branches only with graph_fire/ENABLED, its owner-contract branch has no switch; verify_gate turns off with <rt>/dreaming/VERIFY_GATE_OFF (added by the package); pre_report_check's owner-contract branch still has none."
+        }
+      },
+      "new_switch": true,
+      "live": "conscience, reality_monitor, verify_gate and pre_report_check's owner-contract branch live; claim_check, retraction_guard, report_guards and the legacy branches shadow",
+      "recommended": "on",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/conscience.py:21-32",
+        "framework/dreaming/reality_monitor.py:174-187",
+        "framework/dreaming/verify_gate.py:785,866",
+        "framework/dreaming/graph_fire/pre_report_check.py:1-37",
+        "framework/dreaming/claim_check.py:174-183",
+        "framework/dreaming/retraction_guard.py:181-192",
+        "framework/dreaming/report_guards_hook.py"
+      ]
+    },
+    {
+      "id": "reflex_denies",
+      "name": "Reflexes that can refuse a tool call",
+      "what_it_does": "A reflex note already read past twice and tied to a recent failure turns into a one-time refusal of the call; the acknowledgement gate refuses until the note is acknowledged.",
+      "classes": [
+        4
+      ],
+      "what_can_go_wrong": "A tool call is refused once.",
+      "safer_alternative": "Shadow: notes only.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag files",
+          "path": "<rt>/dreaming/graph_fire/HEED_ENABLED, ACK_ENABLED",
+          "off": "absent (shadow: notes only)"
+        },
+        "windows": {
+          "kind": "flag files",
+          "path": "<rt>/dreaming/graph_fire/HEED_ENABLED, ACK_ENABLED",
+          "off": "absent (shadow: notes only)"
+        }
+      },
+      "new_switch": false,
+      "live": "on (both flags present)",
+      "recommended": "ask",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/instinct_prime.py:1686-1725"
+      ]
+    },
+    {
+      "id": "proof_deny",
+      "name": "Refusing commands proven to fail",
+      "what_it_does": "Refuses a Bash command that will certainly fail (a mangled backslash path, a heredoc Python body that does not compile) and hands back the corrected form; at most 3 a session.",
+      "classes": [
+        4
+      ],
+      "what_can_go_wrong": "A command is refused.",
+      "safer_alternative": "Shadow (log only).",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/graph_fire/PROOF_DENY_LIVE",
+          "off": "absent (shadow)"
+        },
+        "windows": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/graph_fire/PROOF_DENY_LIVE",
+          "off": "absent (shadow)"
+        }
+      },
+      "new_switch": false,
+      "live": "shadow",
+      "recommended": "as live",
+      "ask": false,
+      "state": "off",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/proof_deny_hook.py:1-18,159-167"
+      ]
+    },
+    {
+      "id": "voice_guard",
+      "name": "Writing check on public prose",
+      "what_it_does": "Refuses an Edit or Write of public-facing prose that carries an AI-writing tell, naming the tell and the line.",
+      "classes": [
+        4
+      ],
+      "what_can_go_wrong": "An edit is refused until reworded.",
+      "safer_alternative": "Notes instead of refusals.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/VOICE_GUARD_OFF",
+          "off": "present",
+          "note": "A 'voice-ok' marker in a file still exempts that file."
+        },
+        "windows": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/VOICE_GUARD_OFF",
+          "off": "present",
+          "note": "A 'voice-ok' marker in a file still exempts that file."
+        }
+      },
+      "new_switch": true,
+      "live": "on",
+      "recommended": "ask",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/voice_guard_hook.py"
+      ]
+    },
+    {
+      "id": "effort_guard",
+      "name": "Effort and model cap",
+      "what_it_does": "Refuses starting Claude above effort high or on a model above the allowed one, Codex outside its allowed model, and settings writes that lift the cap.",
+      "classes": [
+        4
+      ],
+      "what_can_go_wrong": "A launch the user wants is refused.",
+      "safer_alternative": "The user's own cap, chosen at install.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/EFFORT_GUARD_OFF",
+          "off": "present"
+        },
+        "windows": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/EFFORT_GUARD_OFF",
+          "off": "present"
+        }
+      },
+      "new_switch": true,
+      "live": "on",
+      "recommended": "ask",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/effort_guard.py:1-24,157-196"
+      ]
+    },
+    {
+      "id": "gpu_refusal",
+      "name": "Refusing local GPU work",
+      "what_it_does": "Refuses a command that would run CUDA or diffusers work on the local GPU.",
+      "classes": [
+        4
+      ],
+      "what_can_go_wrong": "Normal GPU work is blocked on another machine.",
+      "safer_alternative": "Off, the package default: GPU work runs as on any machine. On, it refuses CUDA and diffusers work on this machine.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/GPU_REFUSAL_OFF",
+          "off": "present",
+          "note": "BRAIN_ALLOWED_GPU_SCRIPTS still names scripts allowed while the refusal is on."
+        },
+        "windows": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/GPU_REFUSAL_OFF",
+          "off": "present",
+          "note": "BRAIN_ALLOWED_GPU_SCRIPTS still names scripts allowed while the refusal is on."
+        }
+      },
+      "new_switch": true,
+      "live": "on",
+      "recommended": "off",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/compute_sense.py:29-33,310-316,468"
+      ],
+      "default": "off"
+    },
+    {
+      "id": "fleet_mailbox",
+      "name": "Fleet mailbox",
+      "what_it_does": "Puts local mail from other agents in front of a session; holds a stop at most once in 30 minutes when mail waits; answers allow on tool calls (see hook_approvals). Nothing leaves the machine.",
+      "classes": [
+        1,
+        4
+      ],
+      "what_can_go_wrong": "A session is redirected by another agent's message.",
+      "safer_alternative": "Off.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file",
+          "path": "<rt>/fleet/mailbox/DISABLED",
+          "off": "present"
+        },
+        "windows": {
+          "kind": "flag file",
+          "path": "<rt>/fleet/mailbox/DISABLED",
+          "off": "present"
+        }
+      },
+      "new_switch": false,
+      "live": "on",
+      "recommended": "on",
+      "ask": false,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/fleet/mailbox_hook.py:1-20,61"
+      ]
+    },
+    {
+      "id": "memory_history",
+      "name": "Dream memory history",
+      "what_it_does": "Each dream commits the memory folder to a local git repository, so every memory has a history. The Mac form never pushes. The creator's Windows form (dream_git_sync.ps1) commits and pushes memories and views to a private GitHub repository after a secret scan.",
+      "classes": [
+        3
+      ],
+      "what_can_go_wrong": "Windows form: memories leave the machine.",
+      "safer_alternative": "Local history only (the Mac form).",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "dream step",
+          "off": "a DREAM_STEPS_OFF.txt line 'memory mirror commit'",
+          "note": "local only"
+        },
+        "windows": {
+          "kind": "dream step",
+          "off": "no switch of its own; dreaming/STOP at the start of the dream",
+          "note": "pushes; our reading, the creator's current script is asked for"
+        }
+      },
+      "new_switch": false,
+      "live": "on, local only (Mac)",
+      "recommended": "local only",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": true,
+      "evidence": [
+        "framework/dreaming/memory_mirror.py",
+        "framework/dreaming/run_dream.ps1",
+        "framework/dreaming/dream_git_sync.ps1"
+      ]
+    },
+    {
+      "id": "brain_pushes",
+      "name": "Pushing the brain's repositories",
+      "what_it_does": "Tools agents use to push the framework, brain-data and project repositories to their remotes, each after a secret scan that must print clean (push_paths.sh, safe_push.py, push_all.py).",
+      "classes": [
+        3
+      ],
+      "what_can_go_wrong": "Code and notes leave the machine when an agent pushes.",
+      "safer_alternative": "No remotes: local history only.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "git remote",
+          "off": "no remote configured"
+        },
+        "windows": {
+          "kind": "git remote",
+          "off": "no remote configured"
+        }
+      },
+      "new_switch": false,
+      "live": "on: private mirrors",
+      "recommended": "ask (the remote is an install answer)",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/push_paths.sh",
+        "framework/dreaming/safe_push.py",
+        "framework/fleet/push_all.py"
+      ]
+    },
+    {
+      "id": "push_notifications",
+      "name": "Push notifications",
+      "what_it_does": "A line about each finished task goes to the user's phone (Claude Code's notification setting).",
+      "classes": [
+        3
+      ],
+      "what_can_go_wrong": "Task summaries leave the machine.",
+      "safer_alternative": "Off.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "settings key",
+          "path": "~/.claude/settings.json",
+          "keys": [
+            "agentPushNotifEnabled"
+          ],
+          "off": "false"
+        },
+        "windows": {
+          "kind": "settings key",
+          "path": "~/.claude/settings.json",
+          "keys": [
+            "agentPushNotifEnabled"
+          ],
+          "off": "false"
+        }
+      },
+      "new_switch": false,
+      "live": "on",
+      "recommended": "off",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "~/.claude/settings.json"
+      ]
+    },
+    {
+      "id": "graph_release",
+      "name": "Brain graph release",
+      "what_it_does": "Publishes the whole association graph store as a dated release of a private GitHub repository.",
+      "classes": [
+        3
+      ],
+      "what_can_go_wrong": "The graph, which carries prompt and file names, leaves the machine.",
+      "safer_alternative": "Not shipped on: the maker never runs it.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "manual tool",
+          "off": "not run"
+        },
+        "windows": {
+          "kind": "manual tool",
+          "off": "not run"
+        }
+      },
+      "new_switch": false,
+      "live": "never run",
+      "recommended": "off",
+      "ask": false,
+      "state": "off",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/brain_graph_release.py"
+      ]
+    },
+    {
+      "id": "fleet_board",
+      "name": "Cross-computer fleet board",
+      "what_it_does": "Writes fleet messages, task lists and a dashboard into a private GitHub repository through the GitHub API.",
+      "classes": [
+        3
+      ],
+      "what_can_go_wrong": "Task text leaves the machine.",
+      "safer_alternative": "Not set up.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "env",
+          "env": "FLEET_BOARD_REPO",
+          "off": "unset"
+        },
+        "windows": {
+          "kind": "env",
+          "env": "FLEET_BOARD_REPO",
+          "off": "unset"
+        }
+      },
+      "new_switch": false,
+      "live": "not set up (FLEET_BOARD_REPO unset)",
+      "recommended": "not set up",
+      "ask": false,
+      "state": "not set up",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/fleet_board.py"
+      ]
+    },
+    {
+      "id": "coordination_hub",
+      "name": "Cross-computer coordination",
+      "what_it_does": "Sends task, claim and message requests over ssh to a hub computer that runs a fixed command.",
+      "classes": [
+        3
+      ],
+      "what_can_go_wrong": "Task text goes to another machine.",
+      "safer_alternative": "Not set up.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "configuration",
+          "off": "no hub configured"
+        },
+        "windows": {
+          "kind": "configuration",
+          "off": "no hub configured"
+        }
+      },
+      "new_switch": false,
+      "live": "not set up",
+      "recommended": "not set up",
+      "ask": false,
+      "state": "not set up",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/coordination/client.py"
+      ]
+    },
+    {
+      "id": "disaster_backup",
+      "name": "Disaster-recovery backup",
+      "what_it_does": "Pushes a sanitized text snapshot of the brain repository to a private GitHub repository and uploads the encrypted object database to cloud storage.",
+      "classes": [
+        3
+      ],
+      "what_can_go_wrong": "The brain, encrypted, leaves the machine.",
+      "safer_alternative": "Local backup only.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "configuration",
+          "off": "no buckets or remote configured"
+        },
+        "windows": {
+          "kind": "configuration",
+          "off": "no buckets or remote configured"
+        }
+      },
+      "new_switch": false,
+      "live": "not set up",
+      "recommended": "not set up",
+      "ask": false,
+      "state": "not set up",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/resilience/backup_brain.py",
+        "framework/resilience/sanitized_snapshot.py"
+      ]
+    },
+    {
+      "id": "error_graph_upload",
+      "name": "Error-graph daily upload",
+      "what_it_does": "Once a day when the user is idle, closed error-graph session files (records of tool calls and their failures) go to a private GitHub data repository; local copies are deleted once the upload is verified, and kept compressed otherwise.",
+      "classes": [
+        3,
+        5
+      ],
+      "what_can_go_wrong": "Records of tool calls leave the machine.",
+      "safer_alternative": "Keep them local, compressed.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file + scheduled job",
+          "path": "<brain>/local/agents_work/error-graph-upload/OFF",
+          "job": "launchd local.brain.errorgraphupload",
+          "off": "OFF present"
+        },
+        "windows": {
+          "kind": "none",
+          "off": "-",
+          "note": "Mac only today."
+        }
+      },
+      "new_switch": false,
+      "live": "on",
+      "recommended": "ask",
+      "ask": true,
+      "state": "not set up",
+      "waits_on_creator": false,
+      "evidence": [
+        "brain-data/tools/error_graph_upload.py",
+        "brain-data/tools/error_graph_upload.sh"
+      ],
+      "needs": "the ghdata kit set up: it packs and publishes through <brain>/tools/ghdata/ghdata.py, which refuses until then"
+    },
+    {
+      "id": "local_backup",
+      "name": "Weekly encrypted backup of local/",
+      "what_it_does": "Once a week, at 03:30 when the machine is not throttled and 15 GB are free, an encrypted backup of the brain's local/ folder goes to a private GitHub repository.",
+      "classes": [
+        3
+      ],
+      "what_can_go_wrong": "The brain, encrypted, leaves the machine.",
+      "safer_alternative": "Local backup only.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file + scheduled job",
+          "path": "<brain>/local/agents_work/local-backup/OFF",
+          "job": "launchd local.brain.localbackup",
+          "off": "OFF present"
+        },
+        "windows": {
+          "kind": "none",
+          "off": "-",
+          "note": "Mac only today."
+        }
+      },
+      "new_switch": false,
+      "live": "on (last run 30 Nov)",
+      "recommended": "ask",
+      "ask": true,
+      "state": "not set up",
+      "waits_on_creator": false,
+      "evidence": [
+        "brain-data/tools/local_backup.py"
+      ],
+      "needs": "the ghdata kit set up: it packs and publishes through <brain>/tools/ghdata/ghdata.py, which refuses until then"
+    },
+    {
+      "id": "cluster_kit",
+      "name": "Cluster kit",
+      "what_it_does": "Agents run numerics on a compute cluster: scripts go up by git, jobs are submitted within a job-hour budget, data comes back by rsync; a watcher polls while jobs run. Guard hooks refuse raw job control and remote deletes. Installed by `brain.py kit setup cluster`; not set up until its site file is filled.",
+      "classes": [
+        1,
+        3,
+        4
+      ],
+      "what_can_go_wrong": "Code and data go to the cluster; an allow-list entry lets the tool run without asking.",
+      "safer_alternative": "Not set up until the user gives a site file.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file + scheduled job",
+          "path": "<brain>/local/agents_work/cluster-agent/OFF",
+          "job": "launchd local.brain.clusterwatch",
+          "off": "OFF present"
+        },
+        "windows": {
+          "kind": "flag file + scheduled job",
+          "path": "<brain>/local/agents_work/cluster-agent/OFF",
+          "job": "Task Scheduler \\Brain\\brain-clusterwatch (written by kit setup, registered by the user)",
+          "off": "OFF present"
+        }
+      },
+      "new_switch": false,
+      "live": "on (the maker's cluster)",
+      "recommended": "not set up",
+      "ask": false,
+      "state": "not set up",
+      "waits_on_creator": false,
+      "evidence": [
+        "kits/cluster/README.md",
+        "kits/cluster/kit.json"
+      ],
+      "site_file": "<brain>/local/agents_work/cluster-agent/site.json"
+    },
+    {
+      "id": "ghdata_kit",
+      "name": "Research data on GitHub (ghdata kit)",
+      "what_it_does": "Pack a data folder into checksummed shards, publish them as a release of the project's private data repository, keep the small manifest with the code, and fetch or verify the data anywhere from it. Hooks log every call, audit a publish before it runs (the site's account, a private repository, a new tag, a clean content scan) and deny deleting a published release, then check what reached GitHub against the manifest. Installed by `brain.py kit setup ghdata`; not set up until its site file is filled.",
+      "classes": [
+        1,
+        3,
+        4
+      ],
+      "what_can_go_wrong": "Data leaves the machine for GitHub under the user's account.",
+      "safer_alternative": "Not set up until the user gives a site file; pack and publish refuse until then, and the publish audit stays on with the kit.",
+      "safer_alternative_tested": true,
+      "switch": {
+        "mac": {
+          "kind": "flag file",
+          "path": "<brain>/local/agents_work/ghdata-agent/AUDIT_OFF",
+          "off": "AUDIT_OFF present",
+          "note": "one flag per hook: LOG_OFF, AUDIT_OFF, CHECK_OFF, OFFER_OFF (kits/ghdata/kit.json)"
+        },
+        "windows": {
+          "kind": "flag file",
+          "path": "<brain>/local/agents_work/ghdata-agent/AUDIT_OFF",
+          "off": "AUDIT_OFF present",
+          "note": "one flag per hook: LOG_OFF, AUDIT_OFF, CHECK_OFF, OFFER_OFF (kits/ghdata/kit.json)"
+        }
+      },
+      "new_switch": false,
+      "live": "on (the maker's account)",
+      "recommended": "not set up",
+      "ask": false,
+      "state": "not set up",
+      "waits_on_creator": false,
+      "evidence": [
+        "kits/ghdata/README.md",
+        "kits/ghdata/kit.json"
+      ],
+      "site_file": "<brain>/local/agents_work/ghdata-agent/site.json"
+    },
+    {
+      "id": "lean_kit",
+      "name": "Lean check kit",
+      "what_it_does": "Agents check a proof step in Lean against Mathlib (framework/dreaming/lean_check.py; verify_sense.py offers it when the work will produce a proof). A compiled theorem is a receipt, not a certificate of the prose. Installed by `brain.py kit setup lean`; not set up until Mathlib is built in the checker project.",
+      "classes": [],
+      "what_can_go_wrong": "Lean source can run code while it compiles; the checker is not a sandbox. A build takes several GB of disk.",
+      "safer_alternative": "Not set up until the user installs Lean and builds Mathlib.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "tool",
+          "path": "",
+          "job": "",
+          "off": "a tool that runs only when an agent calls it"
+        },
+        "windows": {
+          "kind": "tool",
+          "path": "",
+          "job": "",
+          "off": "a tool that runs only when an agent calls it"
+        }
+      },
+      "new_switch": false,
+      "live": "on (the maker's checker project)",
+      "recommended": "not set up",
+      "ask": false,
+      "state": "not set up",
+      "waits_on_creator": false,
+      "evidence": [
+        "kits/lean/SETUP.md",
+        "kits/lean/kit.json",
+        "framework/dreaming/lean_check.py"
+      ],
+      "ready_file": "<brain>/local/lean_verify/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean"
+    },
+    {
+      "id": "codex_kit",
+      "name": "Codex hooks kit",
+      "what_it_does": "A Codex CLI session gets the brain's hooks: reflexes and danger sense before a tool call, the task checklist, compaction nodes, the stop guard and the summary. Installed by `brain.py kit setup codex`, which merges the framework's Codex wiring into ~/.codex/hooks.json; not set up until that file names this brain.",
+      "classes": [],
+      "what_can_go_wrong": "Hooks run on every Codex tool call and prompt; a slow or failing hook slows or blocks Codex.",
+      "safer_alternative": "Not set up until the user asks; the merge keeps the runtime's own settings and backs them up.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "tool",
+          "path": "",
+          "job": "",
+          "off": "remove the brain's entries from ~/.codex/hooks.json"
+        },
+        "windows": {
+          "kind": "tool",
+          "path": "",
+          "job": "",
+          "off": "remove the brain's entries from ~/.codex/hooks.json"
+        }
+      },
+      "new_switch": false,
+      "live": "on where the runtime is installed",
+      "recommended": "not set up",
+      "ask": false,
+      "state": "not set up",
+      "waits_on_creator": false,
+      "evidence": [
+        "kits/codex/SETUP.md",
+        "kits/codex/kit.json"
+      ],
+      "ready_file": "~/.codex/hooks.json",
+      "ready_text": "<brain>/local/runtime/dreaming"
+    },
+    {
+      "id": "gemini_kit",
+      "name": "Gemini hooks kit",
+      "what_it_does": "A Gemini CLI session gets the brain's lanes through one adapter (gemini_brain_hook.py) before the agent plans, before each tool and after the turn. Installed by `brain.py kit setup gemini`, which merges it into ~/.gemini/settings.json; not set up until that file names this brain.",
+      "classes": [],
+      "what_can_go_wrong": "The adapter runs on every Gemini prompt and tool call; a slow lane slows Gemini.",
+      "safer_alternative": "Not set up until the user asks; the merge keeps the runtime's own settings and backs them up.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "tool",
+          "path": "",
+          "job": "",
+          "off": "remove the brain's entries from ~/.gemini/settings.json"
+        },
+        "windows": {
+          "kind": "tool",
+          "path": "",
+          "job": "",
+          "off": "remove the brain's entries from ~/.gemini/settings.json"
+        }
+      },
+      "new_switch": false,
+      "live": "on where the runtime is installed",
+      "recommended": "not set up",
+      "ask": false,
+      "state": "not set up",
+      "waits_on_creator": false,
+      "evidence": [
+        "kits/gemini/SETUP.md",
+        "kits/gemini/kit.json"
+      ],
+      "ready_file": "~/.gemini/settings.json",
+      "ready_text": "<brain>/local/runtime/dreaming"
+    },
+    {
+      "id": "fleet_supervisor_kit",
+      "name": "Fleet supervisor kit",
+      "what_it_does": "Keeps Codex threads the user enrolled by hand going: every minute the supervisor resumes an enrolled, stopped thread headlessly (`codex exec resume` in codex's read-only sandbox, approvals never, user config ignored), at most two at a time and one while the owner is at the keyboard, with one roster row a minute. A live matching process is adopted, never duplicated or killed. Installed by `brain.py kit setup fleet`; not set up until a real worker is enrolled in its manifest.",
+      "classes": [
+        2
+      ],
+      "what_can_go_wrong": "An enrolled thread keeps spending tokens with nobody watching until its service window ends.",
+      "safer_alternative": "Not set up until the user enrolls a thread; `enabled: false` on a worker, or STOP, stops it.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file + scheduled job",
+          "path": "<rt>/fleet/supervisor/STOP",
+          "job": "launchd local.brain.fleet.supervisor (written by kit setup, loaded by the user)",
+          "off": "STOP present"
+        },
+        "windows": {
+          "kind": "flag file + scheduled job",
+          "path": "<rt>/fleet/supervisor/STOP",
+          "job": "Task Scheduler \\FleetContinuitySupervisor (written by kit setup, registered by the user; the supervisor disables it itself on STOP or when every worker is done)",
+          "off": "STOP present",
+          "note": "Our reading of the framework's install_task.ps1."
+        }
+      },
+      "new_switch": false,
+      "live": "not set up (the maker's Mac runs no supervisor)",
+      "recommended": "not set up",
+      "ask": false,
+      "state": "not set up",
+      "waits_on_creator": true,
+      "evidence": [
+        "framework/fleet/supervisor/supervisor.py",
+        "framework/fleet/supervisor/install_task.ps1",
+        "kits/fleet/kit.json",
+        "kits/fleet/README.md"
+      ],
+      "needs": "psutil for the Python the job runs; the codex CLI, signed in",
+      "site_file": "<brain>/local/fleet/supervisor/manifest.json"
+    },
+    {
+      "id": "humanness_check",
+      "name": "Weekly writing check",
+      "what_it_does": "Once a week when idle, a headless session (dontAsk, read-only tools, killed at 8 minutes, no dollar cap) reads recent public writing for AI tells.",
+      "classes": [
+        1,
+        2
+      ],
+      "what_can_go_wrong": "Spends tokens with nobody watching; no dollar cap.",
+      "safer_alternative": "Off, or run by hand.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file + scheduled job",
+          "path": "<rt>/dreaming/HUMANNESS_OFF",
+          "job": "launchd local.brain.humanness (not installed)",
+          "off": "HUMANNESS_OFF present"
+        },
+        "windows": {
+          "kind": "scheduled task",
+          "job": "humanness (humanness_check.ps1)",
+          "off": "task disabled",
+          "note": "Our reading; the creator's task export is asked for."
+        }
+      },
+      "new_switch": false,
+      "live": "not installed on the Mac",
+      "recommended": "ask",
+      "ask": true,
+      "state": "off",
+      "waits_on_creator": true,
+      "evidence": [
+        "framework/dreaming/humanness_check.py"
+      ]
+    },
+    {
+      "id": "embedding_refresh",
+      "name": "Three-hourly recall refresh",
+      "what_it_does": "Every 3 hours: the incremental memory-embedding build and publish, and the lexical index rebuilt if stale. About 5 to 30 seconds.",
+      "classes": [],
+      "what_can_go_wrong": "Little: no model call beyond the local embedding model; a new embedding generation each run (pruned by the dream, keep 6).",
+      "safer_alternative": "-",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file + scheduled job",
+          "path": "<rt>/dreaming/EMBEDDING_REFRESH_OFF",
+          "job": "launchd local.brain.embeddingrefresh",
+          "off": "EMBEDDING_REFRESH_OFF present"
+        },
+        "windows": {
+          "kind": "scheduled task",
+          "job": "BrainEmbeddingRefresh",
+          "off": "task disabled",
+          "note": "Our reading; the creator's task export is asked for."
+        }
+      },
+      "new_switch": false,
+      "live": "on since 3 Dec 10:42 (loaded at the maker's request; first launchd run ok)",
+      "recommended": "on",
+      "ask": false,
+      "state": "on",
+      "waits_on_creator": true,
+      "evidence": [
+        "brain-data/tools/embedding_refresh_job.sh",
+        "framework/dreaming/bm25_refresh_if_stale.py"
+      ]
+    }
+  ],
+  "safety_on_not_asked": [
+    "brain_data_guard (no override)",
+    "brain_checkout_guard",
+    "danger_mode (phone-sender and piped secret gate)",
+    "running_script_edit_guard (not wired live)",
+    "prepush_secret_gate",
+    "ghdata_audit (with the ghdata kit: on as soon as the kit is set up)",
+    "the compute governor (observes only)"
+  ],
+  "fresh_install_gaps": [
+    "framework/dreaming/hook_dispatch_list.json wires compact_on_task_end and task_checklist_hook with no enabled_if gate",
+    "framework hook_dispatch.py passes every allow on Windows (see hook_approvals)"
+  ]
+}

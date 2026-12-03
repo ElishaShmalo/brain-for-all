@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The math transport every 15 minutes, as the creator's BrainMathTransport15m (The maker; twice a day that
+     morning). math_transport_job.sh runs math_transport.py run; the dream's own transport step is off.
+     Install: cp this file to ~/Library/LaunchAgents/, then launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.brain.mathtransport.plist
+     Off: touch ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/MATH_TRANSPORT_OFF, or launchctl bootout gui/$(id -u)/local.brain.mathtransport -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.brain.mathtransport</string>
+  <key>ProgramArguments</key><array>
+    <string>/bin/zsh</string><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/tools/math_transport_job.sh</string>
+  </array>
+  <key>WorkingDirectory</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>/Library/Frameworks/Python.framework/Versions/3.13/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>PYTHONUTF8</key><string>1</string>
+  </dict>
+  <key>StartInterval</key><integer>900</integer>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>10</integer>
+  <key>StandardOutPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/logs/launchd_mathtransport.log</string>
+  <key>StandardErrorPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/logs/launchd_mathtransport.log</string>
+</dict></plist>

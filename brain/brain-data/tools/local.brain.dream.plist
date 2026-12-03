@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The nightly dream (Mac port, 2026-11-24; checks every 15 min so a Mac on battery, asleep after 45 idle min, still meets the 30 min idle gate). Not installed until the owner says yes:
+     cp this file to ~/Library/LaunchAgents/, then launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.brain.dream.plist
+     Off: launchctl bootout gui/$(id -u)/local.brain.dream, or touch ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/STOP for a pause. -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.brain.dream</string>
+  <key>ProgramArguments</key><array>
+    <string>/bin/zsh</string><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/tools/nightly_dream.sh</string>
+  </array>
+  <key>WorkingDirectory</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>/Library/Frameworks/Python.framework/Versions/3.13/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>StartInterval</key><integer>900</integer>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>15</integer>
+  <key>StandardOutPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/logs/launchd_dream.log</string>
+  <key>StandardErrorPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/logs/launchd_dream.log</string>
+</dict></plist>

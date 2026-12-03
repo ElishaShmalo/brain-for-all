@@ -1,0 +1,14 @@
+{
+  "_about": "What the Lean kit's setup step installs (`brain.py kit setup lean`). Paths on the left are in this kit, on the right in the brain folder. The kit is set up once Mathlib is built in the checker project (ready_file); SETUP.md is the walk-through.",
+  "name": "lean",
+  "state": "not set up",
+  "setup": "SETUP.md",
+  "ready_file": "<brain>/local/lean_verify/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean",
+  "files": {
+    "lean_verify/": "<brain>/local/lean_verify/"
+  },
+  "hooks": [],
+  "needs_modules": [
+    "psutil"
+  ]
+}

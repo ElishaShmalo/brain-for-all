@@ -1,0 +1,16 @@
+#!/bin/bash
+# Run one of the creator's tools on our store before the cut-over (plan step 6), with HOME pointed at a scratch folder
+# so that nothing reaches ~/.claude (his recall, walk and hook log co-use and session state there).
+#   ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/bin/his agent_tools/math_recall.py ...      (paths relative to ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}})
+# Not for ingesting: never run tools/integrate_drafts.py here or directly in our copy (it creates
+# local/population/objects/ and the hook goes silent); every integrator run goes through ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/bin/ingest,
+# the launcher (finding 1, settled by the maker).
+set -e
+REAL_HOME="$HOME"
+. "$REAL_HOME/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/env.sh"
+case "$1" in /*|../*|*/../*|..) echo "his: give a path inside $MATH_BRAIN_OURS, not $1" >&2; exit 2;; esac
+mkdir -p "$BRAIN_DATA/sandbox_home"
+# math_note.py reads ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}} (it ignores MATHBRAIN_STORE); point that name at our checkout (s1 audit F1)
+ln -sfn "$MATH_BRAIN_OURS" "$BRAIN_DATA/sandbox_home/math-brain-build"
+cd "$MATH_BRAIN_OURS"
+HOME="$BRAIN_DATA/sandbox_home" MATH_STRENGTH_NOLOG=1 exec "$PY313" "$@"

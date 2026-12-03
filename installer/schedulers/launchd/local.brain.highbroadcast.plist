@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The hourly High-method reminder to every mesh agent (the Mac twin of the Windows task HighMethodBroadcast; 2026-11-29).
+     Installed: copied to ~/Library/LaunchAgents/ and loaded with launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.brain.highbroadcast.plist
+     Off: launchctl bootout gui/$(id -u)/local.brain.highbroadcast. Health: python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo/12_cognitive_architecture/delegation/high_selftest.py -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.brain.highbroadcast</string>
+  <key>ProgramArguments</key><array>
+    <string>{{PYTHON}}</string><string>-s</string>
+    <string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo/12_cognitive_architecture/delegation/high_broadcast.py</string>
+  </array>
+  <key>WorkingDirectory</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo/12_cognitive_architecture/delegation</string>
+  <key>StartInterval</key><integer>3600</integer>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>15</integer>
+  <key>StandardOutPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo/12_cognitive_architecture/delegation/launchd_highbroadcast.log</string>
+  <key>StandardErrorPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo/12_cognitive_architecture/delegation/launchd_highbroadcast.log</string>
+</dict></plist>

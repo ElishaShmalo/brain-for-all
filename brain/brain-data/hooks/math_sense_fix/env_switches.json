@@ -1,0 +1,8 @@
+{
+  "env": {
+    "MB_OPT_STAVSKAYA": "1",
+    "MB_OPT_STORE_ROUTE": "aliases",
+    "MB_OPT_RECALL_TOP": "empty",
+    "MB_POINTER_OPTS": "MB_OPT_PROJECT=1"
+  }
+}

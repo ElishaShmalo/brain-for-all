@@ -1,0 +1,26 @@
+name: probe
+
+# Checks that the hosted runners can do what the install test needs: Python, git, a file replaced while a reader
+# holds it open, and the scheduler command of each system. No brain content.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/probe.yml
+      - tests/probe/**
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: probe
+        run: python tests/probe/probe.py

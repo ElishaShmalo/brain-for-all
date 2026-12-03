@@ -1,0 +1,765 @@
+{
+ "about": "Peer review of the papers our paper digests digest. A paper digest ships only when its paper's status here is journal or proceedings; a paper missing from this table stays out. Checked 3 Dec 2026 against arXiv journal_ref and DOI, Semantic Scholar, Crossref and the source entry.",
+ "ships": [
+  "journal",
+  "proceedings"
+ ],
+ "papers": {
+  "arxiv:0705.1045": {
+   "status": "journal",
+   "venue": "Philosophical Magazine, 87, 5309 (2007)",
+   "doi": "10.1080/14786430701646325",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Conjectures on the exact solution of three-dimensional (3D) simple orthorhombic Ising lattices"
+  },
+  "arxiv:0711.1258": {
+   "status": "journal",
+   "venue": "Latin American Journal of Probability and Mathematical Statistics, Alea 4, 337-357, 2008",
+   "doi": "",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "The critical contact process in a randomly evolving environment dies out"
+  },
+  "arxiv:0801.0129": {
+   "status": "journal",
+   "venue": "J.Stat.Mech.0807:P07004,2008",
+   "doi": "10.1088/1742-5468/2008/07/P07004",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Quantum geometry of 3-dimensional lattices"
+  },
+  "arxiv:0804.4447": {
+   "status": "journal",
+   "venue": "Journal of Mathematical Physics 49 (2008)",
+   "doi": "10.1063/1.3005565",
+   "evidence": "arXiv doi",
+   "title": "On the structure of Clifford quantum cellular automata"
+  },
+  "arxiv:0810.1569": {
+   "status": "journal",
+   "venue": "Phys. Rev. E 79, 011111 (2009)",
+   "doi": "10.1103/PhysRevE.79.011111",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Infinite-randomness critical point in the two-dimensional disordered contact process"
+  },
+  "arxiv:0811.1802": {
+   "status": "journal",
+   "venue": "Phil. Mag. 89 (2009) 761-764",
+   "doi": "10.1080/14786430902776970",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Comment on 'Conjectures on exact solution of three-dimensional (3D) simple orthorhombic Ising lattices'"
+  },
+  "arxiv:0811.3876": {
+   "status": "journal",
+   "venue": "Phil. Mag. 88, 3093-3095 (2008)",
+   "doi": "",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Comment on a recent conjectured solution of the three-dimensional Ising model"
+  },
+  "arxiv:0906.3195": {
+   "status": "journal",
+   "venue": "J. Math. Phys. 51, 015203 (2010)",
+   "doi": "10.1063/1.3278513",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Time Asymptotics and Entanglement Generation of Clifford Quantum Cellular Automata"
+  },
+  "arxiv:0908.2925": {
+   "status": "journal",
+   "venue": "arXiv: Combinatorics",
+   "doi": "10.1016/J.AIM.2010.06.021",
+   "evidence": "Semantic Scholar",
+   "title": "On the optimality of the Arf invariant formula for graph polynomials"
+  },
+  "arxiv:0910.2045": {
+   "status": "journal",
+   "venue": "Inventiones mathematicae",
+   "doi": "10.1007/S00222-011-0371-2",
+   "evidence": "Semantic Scholar",
+   "title": "Universality in the 2D Ising model and conformal invariance of fermionic observables"
+  },
+  "arxiv:1004.3158": {
+   "status": "journal",
+   "venue": "J. Stat. Mech. (2010) P07023",
+   "doi": "10.1088/1742-5468/2010/07/P07023",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "A generalized Kac-Ward formula"
+  },
+  "arxiv:1004.4486": {
+   "status": "journal",
+   "venue": "Phys. Rev. B 82, 174433 (2010)",
+   "doi": "10.1103/PhysRevB.82.174433",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "A finite size scaling study of lattice models in the three-dimensional Ising universality class"
+  },
+  "arxiv:1011.2227": {
+   "status": "journal",
+   "venue": "Groups, Geometry, and Dynamics, Volume 7, Issue 2, 323-355, 2013",
+   "doi": "",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "On the conjugacy problem for finite-state automorphisms of regular rooted trees"
+  },
+  "arxiv:1101.5559": {
+   "status": "journal",
+   "venue": "Comm. Math. Phys. 316 (2012), no. 1, 99-126",
+   "doi": "10.1007/s00220-012-1575-z",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "The critical Ising model via Kac-Ward matrices"
+  },
+  "arxiv:1110.5576": {
+   "status": "journal",
+   "venue": "Münster Journal of Mathematics 8 (2015) 181-210",
+   "doi": "10.17879/65219674985",
+   "evidence": "journal site",
+   "title": "Generalized spin representations"
+  },
+  "arxiv:1112.4732": {
+   "status": "journal",
+   "venue": "Probability Surveys 9 (2012) 340-410",
+   "doi": "10.1214/11-PS191",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Quasi-stationary distributions and population processes"
+  },
+  "arxiv:1203.6064": {
+   "status": "journal",
+   "venue": "Phys. Rev. D 86, 025022 (2012)",
+   "doi": "10.1103/PhysRevD.86.025022",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Solving the 3D Ising Model with the Conformal Bootstrap"
+  },
+  "arxiv:1207.3168": {
+   "status": "journal",
+   "venue": "Electronic Journal of Probability",
+   "doi": "10.1214/22-ejp791",
+   "evidence": "Semantic Scholar",
+   "title": "Oriented percolation in a random environment"
+  },
+  "arxiv:1209.0951": {
+   "status": "journal",
+   "venue": "Electron. J. Probab. 18 (2013), no. 44, 18pp",
+   "doi": "",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "The critical temperature for the Ising model on planar doubly periodic graphs"
+  },
+  "arxiv:1212.4435": {
+   "status": "journal",
+   "venue": "Stochastic Proc. Appl., 123, Issue 9, Sept. 2013, p. 3430-3465",
+   "doi": "10.1016/j.spa.2013.04.014",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Front progression in the East model"
+  },
+  "arxiv:1303.6472": {
+   "status": "journal",
+   "venue": "",
+   "doi": "10.1016/j.chaos.2014.01.001",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Criteria of ergodicity for p-adic dynamical systems in terms of coordinate functions"
+  },
+  "arxiv:1307.5678": {
+   "status": "preprint",
+   "venue": "",
+   "doi": "",
+   "evidence": "no journal version found (arXiv, Crossref, web)",
+   "title": "Profinite iterated monodromy groups arising from quadratic polynomials"
+  },
+  "arxiv:1308.4773": {
+   "status": "journal",
+   "venue": "J. Phys. A: Math. Theor., v. 46, 465206 (2013)",
+   "doi": "10.1088/1751-8113/46/46/465206",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "An integrable 3D lattice model with positive Boltzmann weights"
+  },
+  "arxiv:1311.1937": {
+   "status": "journal",
+   "venue": "Comm. Math. Phys., vol. 334, 719 (2015)",
+   "doi": "10.1007/s00220-014-2093-y",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Random currents and continuity of Ising model's spontaneous magnetization"
+  },
+  "arxiv:1404.1349": {
+   "status": "journal",
+   "venue": "Probability Theory and Related Fields (2016)",
+   "doi": "10.1007/s00440-014-0611-7",
+   "evidence": "Crossref",
+   "title": "Exponential convergence to quasi-stationary distribution and Q-process"
+  },
+  "arxiv:1407.4600": {
+   "status": "journal",
+   "venue": "Combinatorica",
+   "doi": "10.1007/s00493-016-3306-0",
+   "evidence": "Semantic Scholar",
+   "title": "Lifts, derandomization, and diameters of Schreier graphs of Mealy automata"
+  },
+  "arxiv:1411.0158": {
+   "status": "journal",
+   "venue": "Journal of Algebra (2016)",
+   "doi": "10.1016/j.jalgebra.2015.07.003",
+   "evidence": "Crossref",
+   "title": "Orbit automata as a new tool to attack the order problem in automaton groups"
+  },
+  "arxiv:1503.02525": {
+   "status": "journal",
+   "venue": "Annales de l’Institut Henri Poincaré D",
+   "doi": "10.4171/AIHPD/65",
+   "evidence": "Semantic Scholar",
+   "title": "Binary linear codes via 4D discrete Ihara-Selberg function"
+  },
+  "arxiv:1507.08242": {
+   "status": "journal",
+   "venue": "Ann. Inst. Henri Poincaré (D) Comb. Phys. Interact. (2017), 4 (3), pp. 309--385",
+   "doi": "10.4171/AIHPD/42",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Revisiting the combinatorics of the 2D Ising model"
+  },
+  "arxiv:1601.03282": {
+   "status": "journal",
+   "venue": "Phys. Rev. E 93, 032143 (2016)",
+   "doi": "10.1103/PhysRevE.93.032143",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Spatio-temporal generalization of the Harris criterion and its application to diffusive disorder"
+  },
+  "arxiv:1602.07982": {
+   "status": "proceedings",
+   "venue": "TASI 2015 proceedings, World Scientific",
+   "doi": "10.1142/9789813149441_0001",
+   "evidence": "Semantic Scholar",
+   "title": "The Conformal Bootstrap (TASI 2015 lectures)"
+  },
+  "arxiv:1603.04436": {
+   "status": "journal",
+   "venue": "",
+   "doi": "10.1007/JHEP08(2016)036",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Precision islands in the Ising and O(N) models"
+  },
+  "arxiv:1603.08075": {
+   "status": "journal",
+   "venue": "Phys. Rev. E 94, 022111 (2016)",
+   "doi": "10.1103/PhysRevE.94.022111",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Contact process with temporal disorder"
+  },
+  "arxiv:1605.09579": {
+   "status": "journal",
+   "venue": "Semigroup Forum",
+   "doi": "10.1007/s00233-016-9824-7",
+   "evidence": "Semantic Scholar",
+   "title": "On level-transitivity and exponential growth"
+  },
+  "arxiv:1609.05841": {
+   "status": "journal",
+   "venue": "Phys. Rev. E 94, 042123 (2016)",
+   "doi": "10.1103/PhysRevE.94.042123",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Comparing the influence of distinct kinds of temporal disorder in a low dimensional absorbing transition model"
+  },
+  "arxiv:1704.01606": {
+   "status": "journal",
+   "venue": "Eur. Phys. J. B 90, 129 (2017)",
+   "doi": "10.1140/epjb/e2017-80220-7",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Extinction phase transitions in a model of ecological and evolutionary dynamics"
+  },
+  "arxiv:1707.00520": {
+   "status": "proceedings",
+   "venue": "Springer Proceedings in Mathematics & Statistics (PIMS-CRM summer school lectures)",
+   "doi": "10.1007/978-3-030-32011-9_2",
+   "evidence": "Semantic Scholar, Crossref",
+   "title": "Lectures on the Ising and Potts models on the hypercubic lattice"
+  },
+  "arxiv:1710.09330": {
+   "status": "journal",
+   "venue": "Phys. Rev. Lett. 120, 164101 (2018)",
+   "doi": "10.1103/PhysRevLett.120.164101",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Incomplete thermalization from trap-induced integrability breaking: lessons from classical hard rods"
+  },
+  "arxiv:1801.04960": {
+   "status": "journal",
+   "venue": "Inventiones mathematicae volume 216, pages 661-743 (2019)",
+   "doi": "10.1007/s00222-018-00851-4",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Emergent planarity in two-dimensional Ising models with finite-range interactions"
+  },
+  "arxiv:1805.04405": {
+   "status": "journal",
+   "venue": "Rev. Mod. Phys. 91, 15002 (2019)",
+   "doi": "10.1103/RevModPhys.91.015002",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "The Conformal Bootstrap: Theory, Numerical Techniques, and Applications"
+  },
+  "arxiv:1806.03558": {
+   "status": "journal",
+   "venue": "Phys. Rev. E 97, 043301 (2018)",
+   "doi": "10.1103/PhysRevE.97.043301",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Pushing the Limits of Monte Carlo Simulations for the 3d Ising Model"
+  },
+  "arxiv:1905.10031": {
+   "status": "proceedings",
+   "venue": "COLT 2019, PMLR 99, 1756-1771",
+   "doi": "",
+   "evidence": "Semantic Scholar venue; arXiv comment",
+   "title": "Accuracy-Memory Tradeoffs and Phase Transitions in Belief Propagation"
+  },
+  "arxiv:1912.07973": {
+   "status": "journal",
+   "venue": "Annals of Mathematics, July 2021, Vol. 194, No. 1 (July 2021), pp. 163-23",
+   "doi": "10.4007/annals.2021.194.1.3",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Marginal triviality of the scaling limits of critical 4D Ising and φ^4_4 models"
+  },
+  "arxiv:2009.05550": {
+   "status": "preprint",
+   "venue": "",
+   "doi": "",
+   "evidence": "no journal version found (arXiv, Semantic Scholar, Crossref)",
+   "title": "A conditional proof of the non-contraction property for N falling balls"
+  },
+  "arxiv:2106.00631": {
+   "status": "journal",
+   "venue": "Advances in Mathematics (2022)",
+   "doi": "10.1016/j.aim.2022.108424",
+   "evidence": "Crossref",
+   "title": "Settled elements in profinite groups"
+  },
+  "arxiv:2203.16270": {
+   "status": "journal",
+   "venue": "Electronic Journal of Probability",
+   "doi": "10.1214/23-ejp1002",
+   "evidence": "Semantic Scholar",
+   "title": "Contact process in an evolving random environment"
+  },
+  "arxiv:2208.00864": {
+   "status": "proceedings",
+   "venue": "Proceedings of the ICM 2022, EMS Press",
+   "doi": "10.4171/icm2022/204",
+   "evidence": "Crossref",
+   "title": "100 Years of the (Critical) Ising Model on the Hypercubic Lattice"
+  },
+  "arxiv:2208.14993": {
+   "status": "journal",
+   "venue": "Communications in Mathematical Physics 405 (6), 150, 2024",
+   "doi": "10.1007/s00220-024-04946-3",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Stable motions of high energy particles interacting via a repelling potential"
+  },
+  "arxiv:2210.13482": {
+   "status": "journal",
+   "venue": "Phys. Rev. X 13, 021009 (2023)",
+   "doi": "10.1103/PhysRevX.13.021009",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Uncovering conformal symmetry in the 3D Ising transition"
+  },
+  "arxiv:2211.10874": {
+   "status": "proceedings",
+   "venue": "Contemporary Mathematics 797, AMS",
+   "doi": "10.1090/conm/797/15935",
+   "evidence": "Crossref",
+   "title": "Conditional proof of the ergodic conjecture for falling ball systems"
+  },
+  "arxiv:2212.02176": {
+   "status": "journal",
+   "venue": "Electronic Journal of Probability (2023)",
+   "doi": "10.1214/23-ejp971",
+   "evidence": "Crossref (published title: binary alphabet)",
+   "title": "Ergodicity of some probabilistic cellular automata with two letters alphabet via random walks"
+  },
+  "arxiv:2303.10640": {
+   "status": "journal",
+   "venue": "Prob. Math. Phys. 6 (2025) 479-503",
+   "doi": "10.2140/pmp.2025.6.479",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "On the long-time behaviour of reversible interacting particle systems in one and two dimensions"
+  },
+  "arxiv:2303.14689": {
+   "status": "proceedings",
+   "venue": "COLT 2023 (PMLR)",
+   "doi": "",
+   "evidence": "Semantic Scholar venue",
+   "title": "Weak Recovery Threshold for the Hypergraph Stochastic Block Model"
+  },
+  "arxiv:2306.11713": {
+   "status": "journal",
+   "venue": "Phys. Rev. E 108, 064130 (2023)",
+   "doi": "10.1103/PhysRevE.108.064130",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Unusual ergodic and chaotic properties of trapped hard rods"
+  },
+  "arxiv:2312.06935": {
+   "status": "journal",
+   "venue": "Journal of Statistical Physics",
+   "doi": "10.1007/s10955-024-03387-5",
+   "evidence": "Semantic Scholar",
+   "title": "Time-Scaling, Ergodicity, and Covariance Decay of Interacting Particle Systems"
+  },
+  "arxiv:2407.12033": {
+   "status": "proceedings",
+   "venue": "Contemporary Mathematics 825, AMS",
+   "doi": "10.1090/conm/825/16516",
+   "evidence": "Crossref",
+   "title": "Proof of Wojtkowski's falling particle conjecture"
+  },
+  "arxiv:2408.06691": {
+   "status": "journal",
+   "venue": "J. Stat. Phys. 192, 165 (2025)",
+   "doi": "10.1007/s10955-025-03529-3",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Complete ergodicity in one-dimensional reversible cellular automata"
+  },
+  "arxiv:2409.07247": {
+   "status": "journal",
+   "venue": "Münster Journal of Mathematics 18 (2025) 39-83",
+   "doi": "10.17879/11958513328",
+   "evidence": "journal site",
+   "title": "Higher spin representations of maximal compact subalgebras of simply-laced Kac-Moody-algebras"
+  },
+  "arxiv:2411.03442": {
+   "status": "journal",
+   "venue": "Phys. Rev. B 112, 224312 (2025)",
+   "doi": "",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Infinitely fast critical dynamics: Teleportation through temporal rare regions in monitored quantum circuits"
+  },
+  "arxiv:2503.16593": {
+   "status": "journal",
+   "venue": "SciPost Phys. 20, 145 (2026)",
+   "doi": "10.21468/SciPostPhys.20.5.145",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Ergodic behaviors in reversible 3-state cellular automata"
+  },
+  "arxiv:2508.08459": {
+   "status": "journal",
+   "venue": "Electronic Communications in Probability",
+   "doi": "10.1214/26-ecp767",
+   "evidence": "Semantic Scholar",
+   "title": "Ergodicity Criterion for One-Sided, One-Dimensional IPS with a Long-Lived State"
+  },
+  "arxiv:2605.16904": {
+   "status": "preprint",
+   "venue": "",
+   "doi": "",
+   "evidence": "recent preprint; no journal version found",
+   "title": "Positive-rate PCA and IPS with stationary Bernoulli measures are rapidly forgetful"
+  },
+  "arxiv:2606.21699": {
+   "status": "preprint",
+   "venue": "",
+   "doi": "",
+   "evidence": "recent preprint; the source entry says not refereed",
+   "title": "Exact reconstruction thresholds on hypertrees over a symmetric binary alphabet"
+  },
+  "arxiv:2607.18872": {
+   "status": "journal",
+   "venue": "J. Stat. Mech. (2026) 113207",
+   "doi": "10.1088/1742-5468/aeba6e",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Absence of hidden analytic conserved quantities in harmonically confined rods"
+  },
+  "arxiv:cond-mat/0012164": {
+   "status": "journal",
+   "venue": "Phys.Rept.368:549-727,2002",
+   "doi": "10.1016/S0370-1573(02)00219-3",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Critical phenomena and renormalization-group theory"
+  },
+  "arxiv:cond-mat/0212454": {
+   "status": "journal",
+   "venue": "Phys. Rev E 67 (2003) 046217",
+   "doi": "10.1103/PhysRevE.67.046217",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "On the relationship between directed percolation and the synchronization transition in spatially extended systems"
+  },
+  "arxiv:cond-mat/0505354": {
+   "status": "journal",
+   "venue": "Phys. Rev. E 72, 036126 (2005)",
+   "doi": "10.1103/PhysRevE.72.036126",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Critical behavior and Griffiths effects in the disordered contact process"
+  },
+  "arxiv:cond-mat/9612178": {
+   "status": "journal",
+   "venue": "",
+   "doi": "10.1103/PhysRevE.55.6608",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Random matrix theory and classical statistical mechanics: spin models"
+  },
+  "arxiv:cond-mat/9802223": {
+   "status": "journal",
+   "venue": "Phys. Rev. E 58, 311 (1998)",
+   "doi": "10.1103/PhysRevE.58.311",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Correlated Initial Conditions in Directed Percolation"
+  },
+  "arxiv:cond-mat/9909168": {
+   "status": "journal",
+   "venue": "J.Phys.A33:741-761,2000",
+   "doi": "10.1088/0305-4470/33/4/308",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Combinatorial and topological approach to the 3D Ising model"
+  },
+  "arxiv:cond-mat/9909347": {
+   "status": "preprint",
+   "venue": "",
+   "doi": "",
+   "evidence": "no journal version found (arXiv, Crossref, web)",
+   "title": "Nonuniversality and critical point shift in systems with infinitely many absorbing configurations"
+  },
+  "arxiv:math/0107033": {
+   "status": "journal",
+   "venue": "The Annals of Applied Probability",
+   "doi": "10.1214/AOAP/1060202828",
+   "evidence": "Semantic Scholar",
+   "title": "Information flow on trees"
+  },
+  "arxiv:math/0212191": {
+   "status": "journal",
+   "venue": "J. Amer. Math. Soc. 18 (2005), no. 1, 157-192",
+   "doi": "10.1090/S0894-0347-04-00467-9",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Dimension and randomness in groups acting on rooted trees"
+  },
+  "arxiv:math/0309300": {
+   "status": "journal",
+   "venue": "Probability Theory and Related Fields",
+   "doi": "10.1007/S00440-004-0391-6",
+   "evidence": "Semantic Scholar",
+   "title": "Slab percolation for the Ising model"
+  },
+  "arxiv:math/0406447": {
+   "status": "journal",
+   "venue": "Annals of Probability 2004, Vol. 32, No. 3, 2630-2649",
+   "doi": "10.1214/009117904000000153",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Robust reconstruction on trees is determined by the second eigenvalue"
+  },
+  "arxiv:math/0412412": {
+   "status": "journal",
+   "venue": "Geometriae Dedicata",
+   "doi": "10.1007/S10711-006-9086-8",
+   "evidence": "Semantic Scholar",
+   "title": "The spectra of lamplighter groups and Cayley machines"
+  },
+  "arxiv:math/0602083": {
+   "status": "proceedings",
+   "venue": "AIP Conference Proceedings 826 (2006) 3-24",
+   "doi": "10.1063/1.2193107",
+   "evidence": "arXiv journal_ref/doi",
+   "title": "Ergodic transformations of the space of p-adic integers"
+  },
+  "arxiv:math/0607563": {
+   "status": "preprint",
+   "venue": "",
+   "doi": "",
+   "evidence": "no journal version found (arXiv, Crossref, web)",
+   "title": "Testing spherical transitivity in iterated wreath products of cyclic groups"
+  },
+  "arxiv:math/0610735": {
+   "status": "journal",
+   "venue": "Canadian Journal of Mathematics (2009)",
+   "doi": "10.4153/cjm-2009-052-2",
+   "evidence": "Crossref",
+   "title": "Minimal transitive factorizations of permutations into cycles"
+  },
+  "arxiv:math/9210229": {
+   "status": "proceedings",
+   "venue": "Dynamics Reported (new series) vol. 4, Springer",
+   "doi": "10.1007/978-3-642-61215-2_3",
+   "evidence": "Semantic Scholar",
+   "title": "Ergodicity in Hamiltonian systems"
+  },
+  "urn:masters-brain:paper:aizenman-1982-geometric-analysis-phi4-ising": {
+   "status": "journal",
+   "venue": "Communications in Mathematical Physics",
+   "doi": "10.1007/bf01205659",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "Geometric analysis of phi^4 fields and Ising models. Parts I and II"
+  },
+  "urn:masters-brain:paper:arxiv-hep-th-9212050": {
+   "status": "journal",
+   "venue": "Journal of Statistical Physics",
+   "doi": "10.1007/bf01049952",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "Star-triangle relation for a three dimensional model"
+  },
+  "urn:masters-brain:paper:barahona-1982-complexity-ising-spin-glass": {
+   "status": "journal",
+   "venue": "Journal of Physics A: Mathematical and General",
+   "doi": "10.1088/0305-4470/15/10/028",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "On the computational complexity of Ising spin glass models"
+  },
+  "urn:masters-brain:paper:baxter-1986-yang-baxter-equations-zamolodchikov": {
+   "status": "journal",
+   "venue": "Physica D: Nonlinear Phenomena",
+   "doi": "10.1016/0167-2789(86)90195-8",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "The Yang-Baxter equations and the Zamolodchikov model"
+  },
+  "urn:masters-brain:paper:bazhanov-baxter-1992-new-solvable-lattice": {
+   "status": "journal",
+   "venue": "Journal of Statistical Physics",
+   "doi": "10.1007/bf01050423",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "New solvable lattice models in three dimensions"
+  },
+  "urn:masters-brain:paper:bezuidenhout-grimmett-1990-critical-contact": {
+   "status": "journal",
+   "venue": "The Annals of Probability",
+   "doi": "10.1214/aop/1176990627",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "The critical contact process dies out"
+  },
+  "urn:masters-brain:paper:cimasoni-reshetikhin-2007-dimers-surface-graphs-spin-structures": {
+   "status": "journal",
+   "venue": "Communications in Mathematical Physics 275 (2007) 187-208",
+   "doi": "",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "Dimers on surface graphs and spin structures. I"
+  },
+  "urn:masters-brain:paper:delacourt-ollinger-2017-permutive-oca": {
+   "status": "proceedings",
+   "venue": "Lecture Notes in Computer Science",
+   "doi": "10.1007/978-3-319-58741-7_23",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "Permutive one-way cellular automata and the finiteness problem for automaton groups"
+  },
+  "urn:masters-brain:paper:denes-1959-permutations-transpositions-trees": {
+   "status": "journal",
+   "venue": "Publ. Math. Inst. Hungar. Acad. Sci. 4 (1959) 63-71",
+   "doi": "",
+   "evidence": "source entry's stated venue",
+   "title": "The representation of a permutation as the product of a minimal number of transpositions, and its connection with the th"
+  },
+  "urn:masters-brain:paper:durrett-1980-growth-1d-contact": {
+   "status": "journal",
+   "venue": "The Annals of Probability",
+   "doi": "10.1214/aop/1176994619",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "On the growth of one dimensional contact processes"
+  },
+  "urn:masters-brain:paper:evans-2002-random-wreath-eigenvalues": {
+   "status": "journal",
+   "venue": "Electronic Journal of Probability",
+   "doi": "10.1214/ejp.v7-108",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "Eigenvalues of random wreath products"
+  },
+  "urn:masters-brain:paper:evans-kenyon-peres-schulman-2000-broadcasting-trees-ising": {
+   "status": "journal",
+   "venue": "The Annals of Applied Probability",
+   "doi": "10.1214/aoap/1019487349",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "Broadcasting on trees and the Ising model"
+  },
+  "urn:masters-brain:paper:evans-schulman-2003-maximum-tolerable-noise-formulas": {
+   "status": "journal",
+   "venue": "IEEE Transactions on Information Theory (2003)",
+   "doi": "10.1109/tit.2003.818405",
+   "evidence": "Crossref",
+   "title": "On the Maximum Tolerable Noise of k-Input Gates for Reliable Computation by Formulas"
+  },
+  "urn:masters-brain:paper:fradkin-srednicki-susskind-1980-fermion-z2": {
+   "status": "journal",
+   "venue": "Physical Review D",
+   "doi": "10.1103/physrevd.21.2885",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "Fermion representation for the Z2 lattice gauge theory in 2+1 dimensions"
+  },
+  "urn:masters-brain:paper:gligoroski-2005-edon80-periods": {
+   "status": "preprint",
+   "venue": "",
+   "doi": "",
+   "evidence": "a note to the eSTREAM project, not refereed (source entry)",
+   "title": "Understanding periods in Edon80 (response to Hong)"
+  },
+  "urn:masters-brain:paper:goulden-jackson-1997-transitive-factorisations": {
+   "status": "journal",
+   "venue": "Proceedings of the AMS (1997)",
+   "doi": "10.1090/s0002-9939-97-03880-x",
+   "evidence": "Crossref",
+   "title": "Transitive factorisations into transpositions and holomorphic mappings on the sphere"
+  },
+  "urn:masters-brain:paper:hong-2005-edon80-period": {
+   "status": "preprint",
+   "venue": "",
+   "doi": "",
+   "evidence": "a note to the eSTREAM project, not refereed (source entry)",
+   "title": "Remarks on the period of Edon80"
+  },
+  "urn:masters-brain:paper:istrail-2000-three-dimensionality-np-completeness": {
+   "status": "proceedings",
+   "venue": "STOC 2000",
+   "doi": "10.1145/335305.335316",
+   "evidence": "Crossref",
+   "title": "Statistical mechanics, three-dimensionality and NP-completeness. I. Universality of intractability for the partition fun"
+  },
+  "urn:masters-brain:paper:itzykson-1982-ising-fermions-ii-three-dimensions": {
+   "status": "journal",
+   "venue": "Nuclear Physics B",
+   "doi": "10.1016/0550-3213(82)90174-2",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "Ising fermions (II). Three dimensions"
+  },
+  "urn:masters-brain:paper:janssen-schaub-schmittmann-1989-short-time": {
+   "status": "journal",
+   "venue": "Zeitschrift f�r Physik B Condensed Matter",
+   "doi": "10.1007/bf01319383",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "New universal short-time scaling behaviour of critical relaxation processes"
+  },
+  "urn:masters-brain:paper:li-2005-cyclic-regular-subgroup": {
+   "status": "journal",
+   "venue": "Journal of Algebraic Combinatorics (2005)",
+   "doi": "10.1007/s10801-005-6903-3",
+   "evidence": "Crossref",
+   "title": "Permutation groups with a cyclic regular subgroup and arc transitive circulants"
+  },
+  "urn:masters-brain:paper:mountford-1995-coupling-infinite-particle-systems": {
+   "status": "journal",
+   "venue": "Kyoto Journal of Mathematics",
+   "doi": "10.1215/kjm/1250518839",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "A coupling of infinite particle systems"
+  },
+  "urn:masters-brain:paper:russev-2008-conjugacy-finite-state": {
+   "status": "journal",
+   "venue": "Ukrainian Mathematical Journal",
+   "doi": "10.1007/s11253-009-0156-6",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "On conjugacy in groups of finite-state automorphisms of rooted trees"
+  },
+  "urn:masters-brain:paper:savit-1980-duality-field-theory-statistical": {
+   "status": "journal",
+   "venue": "Reviews of Modern Physics",
+   "doi": "10.1103/revmodphys.52.453",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "Duality in field theory and statistical systems"
+  },
+  "urn:masters-brain:paper:schultz-mattis-lieb-1964-ising-many-fermions": {
+   "status": "journal",
+   "venue": "Reviews of Modern Physics 36 (1964)",
+   "doi": "10.1103/RevModPhys.36.856",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "Two-Dimensional Ising Model as a Soluble Problem of Many Fermions"
+  },
+  "urn:masters-brain:paper:suzuki-1976-quantal-spin-ising-relationship": {
+   "status": "journal",
+   "venue": "Progress of Theoretical Physics",
+   "doi": "10.1143/ptp.56.1454",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "Relationship between d-Dimensional Quantal Spin Systems and (d+1)-Dimensional Ising Systems"
+  },
+  "urn:masters-brain:paper:wegner-1971-duality-generalized-ising-models": {
+   "status": "journal",
+   "venue": "Journal of Mathematical Physics",
+   "doi": "10.1063/1.1665530",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "Duality in generalized Ising models and phase transitions without local order parameters"
+  },
+  "urn:masters-brain:paper:zamolodchikov-1981-tetrahedron-equations": {
+   "status": "journal",
+   "venue": "Communications in Mathematical Physics 79 (1981)",
+   "doi": "",
+   "evidence": "source entry's stated venue; Crossref",
+   "title": "Tetrahedron equations and the relativistic S-matrix of straight-strings in 2+1-dimensions"
+  }
+ }
+}

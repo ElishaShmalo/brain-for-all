@@ -1,0 +1,233 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\setlist{itemsep=2pt,topsep=3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\definecolor{cstore}{HTML}{DCEAF7}
+\definecolor{cdata}{HTML}{E4F2E1}
+\definecolor{cmem}{HTML}{F7E7D4}
+\definecolor{cfw}{HTML}{ECE4F5}
+\definecolor{cproj}{HTML}{EFEFEF}
+\definecolor{cwarn}{HTML}{F9DADA}
+\definecolor{edge}{HTML}{555555}
+
+\tikzset{
+  box/.style={draw=edge, rounded corners=3pt, align=center, inner sep=4pt, font=\small, text width=#1},
+  box/.default=3.2cm,
+  grp/.style={draw=edge!70, rounded corners=6pt, inner sep=7pt},
+  lbl/.style={font=\small\bfseries, anchor=south west, inner sep=2pt},
+  arr/.style={-{Stealth[length=2.2mm]}, draw=edge, thick},
+  darr/.style={-{Stealth[length=2.2mm]}, draw=edge, dashed},
+  note/.style={font=\footnotesize, text=edge, align=center},
+}
+
+\title{\textbf{How the brain works on a project}}
+\author{brain-for-all}
+\date{25 November 2026}
+
+\begin{document}
+\maketitle
+\vspace{-1em}
+
+This is a schematic of the math-and-physics brain as it runs today on one Mac. It covers the parts, a working day on a research project, and the two things the design is for: (a) many sessions and agents working at once without stepping on each other, and (b) research that runs for weeks under agents without losing the thread. The last two sections say what is switched on today and what a portable package has to carry. The Markdown file beside this one has the same sections.
+
+\section{The parts}
+
+\begin{center}
+\begin{tikzpicture}[node distance=4mm and 9mm]
+  % row of four columns, top-aligned
+  \node[box=2.9cm, fill=cproj] (code) {code, TeX, data\\ (git, private mirror)};
+  \node[box=2.9cm, fill=cproj, below=of code] (cm) {CLAUDE.md: project id, how to search and save};
+  \node[box=2.9cm, fill=cproj, below=of cm] (row) {project table row:\\ folder $\to$ id $\to$ record};
+
+  \node[box=2.9cm, fill=cfw, right=of code] (hooks) {hooks: start, prompt, tool use, stop, compaction};
+  \node[box=2.9cm, fill=cfw, below=of hooks] (mesh) {agent mesh: claims, messages, handoffs};
+  \node[box=2.9cm, fill=cfw, below=of mesh] (skills) {skills:\\ /remember, /digest};
+
+  \node[box=2.9cm, fill=cdata, right=of hooks] (lib) {library of books and papers};
+  \node[box=2.9cm, fill=cdata, below=of lib] (bund) {bundles of drafted cards (the store's source)};
+  \node[box=2.9cm, fill=cdata, below=of bund] (launch) {launcher:\\ the only writer};
+
+  \node[box=2.9cm, fill=cstore, right=of lib] (mr) {math\_recall.py};
+  \node[box=2.9cm, fill=cstore, below=6mm of mr] (cards) {cards: theorems, results, methods, derivations, mistakes, questions};
+
+  \begin{scope}[on background layer]
+    \node[grp, fill=cproj!40, fit=(code)(row), label={[lbl]north west:Project folder}] (P) {};
+    \node[grp, fill=cfw!40, fit=(hooks)(skills), label={[lbl]north west:Framework}] (F) {};
+    \node[grp, fill=cdata!40, fit=(lib)(launch), label={[lbl]north west:Brain data}] (BD) {};
+    \node[grp, fill=cstore!40, fit=(mr)(cards)(cards.south|-launch.south), label={[lbl]north west:Math store}] (S) {};
+  \end{scope}
+
+  % memory brain underneath
+  \node[box=2.9cm, fill=cmem, below=17mm of skills] (mem) {memories: decisions, state, corrections, lessons};
+  \node[box=2.9cm, fill=cmem, right=of mem] (rf) {reflexes from past mistakes};
+  \node[box=2.9cm, fill=cmem, right=of rf] (ck) {task checklist, compaction nodes};
+  \node[box=2.9cm, fill=cmem, left=of mem] (dr) {nightly dream};
+  \begin{scope}[on background layer]
+    \node[grp, fill=cmem!40, fit=(dr)(ck), label={[lbl]north west:Memory brain}] (M) {};
+  \end{scope}
+
+  \draw[arr] (skills) -- (bund);
+  \draw[arr] (bund) -- (launch);
+  \draw[arr] (launch) -- (cards);
+  \draw[arr] (mr) -- (cards);
+  \draw[arr] (F.south) -- node[note, right] {hooks read and write} (F.south|-M.north);
+  \draw[arr] (dr) -- (mem);
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+\item \textbf{The math store} holds what is known: one card per theorem, result, method, derivation, mistake or open question, with its evidence and links. A correction is a new revision that supersedes the old one; nothing is deleted. Agents read it with \texttt{math\_recall.py}: several wordings in one call, then whole cards by id.
+\item \textbf{Brain data} holds what the store is built from: the bundles of drafted cards, the library of indexed books and papers, and the writers behind /digest and /remember. Only the launcher writes the store, one bundle per run.
+\item \textbf{The memory brain} holds how the work goes: corrections and preferences, decisions, project state and process lessons. It also holds the machinery that keeps sessions honest: reflexes learned from recorded mistakes, the task checklist, the record of every compaction, and the dream that consolidates it all each night.
+\item \textbf{The framework} wires these into every session. Hooks run at session start, on each prompt, before and after each tool call, at stop and around a compaction. The mesh coordinates agents. Skills carry the procedures for saving cards.
+\item \textbf{A project folder} is an ordinary git repository with a private mirror. A row in the project table maps the folder to a project id and its memory record, and the folder's CLAUDE.md says how to search and save.
+\end{itemize}
+
+\section{A working day on a project}
+
+\begin{center}
+\begin{tikzpicture}[node distance=3.2mm]
+  \tikzset{stp/.style={box=11.6cm, align=left, text width=11.6cm}}
+  \node[stp, fill=cfw] (s1) {\textbf{1 Wake.} Session-start hooks print identity, the memory index, the last dream, the load-bearing reflexes, every agent's open checklist entries, and this folder's project and record.};
+  \node[stp, fill=cmem, below=of s1] (s2) {\textbf{2 Register.} The ask is logged with its clock time and a checklist id (T-\dots) under the agent that received it.};
+  \node[stp, fill=cfw, below=of s2] (s3) {\textbf{3 Claim.} \texttt{mesh hello}, read the digest, claim the narrowest files and topics it will change.};
+  \node[stp, fill=cstore, below=of s3] (s4) {\textbf{4 Recall.} The store for mathematics and physics; the memory brain for our own past decisions and mistakes. A note is a lead, not an order.};
+  \node[stp, fill=cproj, below=of s4] (s5) {\textbf{5 Work.} Code, TeX and data in the project repository; commit by path; push to the mirror. A reflex may fire before a risky action.};
+  \node[stp, fill=cdata, below=of s5] (s6) {\textbf{6 Save.} Results $\to$ cards (/remember, /digest): drafts, an independent audit for Claude's cards, then the launcher lands them. Decisions, lessons, state $\to$ memories.};
+  \node[stp, fill=cmem, below=of s6] (s7) {\textbf{7 Close.} Checklist entry done with its result; NEXT line written; claims released. Only the owner marks an entry seen.};
+  \node[stp, fill=cmem, below=of s7] (s8) {\textbf{8 Dream.} At night the day's memories, prompts and tool use are folded into the graph and the reflexes; a REM session consolidates and writes the journal.};
+  \foreach \a/\b in {s1/s2,s2/s3,s3/s4,s4/s5,s5/s6,s6/s7,s7/s8} \draw[arr] (\a) -- (\b);
+  \draw[darr] (s8.east) -- ++(6mm,0) |- node[note, pos=0.25, right, text width=2cm] {next session wakes with it} (s1.east);
+\end{tikzpicture}
+\end{center}
+
+Every step leaves something on disk: the checklist entry, the claim, the commit, the card, the memory, the NEXT line. That is what lets the next session, or a different agent, pick the work up.
+
+\newpage
+\section{(a) Many sessions and agents at once}
+
+Shared state lives in a few places, and each has one way in.
+
+\begin{center}
+\begin{tikzpicture}[node distance=5mm and 5mm]
+  \node[box=2.4cm, fill=cproj] (a1) {session 1};
+  \node[box=2.4cm, fill=cproj, right=of a1] (a2) {session 2};
+  \node[box=2.4cm, fill=cproj, right=of a2] (a3) {subagent};
+  \node[box=6cm, fill=cfw, below=8mm of a2] (cl) {mesh: \texttt{claim} before writing\\ (\texttt{assert} right before each change)};
+  \node[box=3.6cm, fill=cwarn, right=10mm of cl] (cf) {conflict (exit 3):\\ message the holder, pick a disjoint scope, read only, or wait. No force flag.};
+  \node[box=3.1cm, fill=cproj, below left=9mm and -1.6cm of cl] (git) {git: commit only the paths you wrote};
+  \node[box=3.1cm, fill=cstore, right=4mm of git] (st) {store: one launcher, checked in the same command};
+  \node[box=3.1cm, fill=cmem, right=4mm of st] (mw) {memory: \texttt{brain.py remember}, index claimed};
+  \node[box=3.4cm, fill=cmem, left=10mm of cl] (ck) {checklist and mesh digest: every ask, who has it, what is done};
+  \foreach \x in {a1,a2,a3} \draw[arr] (\x) -- (cl);
+  \draw[arr] (cl) -- node[note, above] {busy} (cf);
+  \draw[arr] (cl) -- (git); \draw[arr] (cl) -- (st); \draw[arr] (cl) -- (mw);
+  \draw[darr] (a1) -- (ck);
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+\item \textbf{Claims.} An agent says what it is doing (\texttt{hello}), reads the digest, and claims the files or topics it will change before touching them. A \texttt{write} claim conflicts with another \texttt{write} or \texttt{exclusive} claim on the same or an enclosing path. A conflict returns exit code 3, and there is no force flag. The agent runs \texttt{assert} on the exact target right before each change and each commit.
+\item \textbf{Leases.} A claim lasts 45 minutes unless the agent pulses. A crashed agent's claims expire and its unfinished tasks reopen, so nothing stays locked for good. An expired claim does not prove the holder's half-written files are safe; the next agent rereads the actual state.
+\item \textbf{Handoffs.} A handoff carries the result, the commit ids, how it was verified, the risk left and the next action. The receiver accepts or rejects it explicitly; until then the sender keeps ownership and cannot leave.
+\item \textbf{Messages are data.} Another agent's message is a report to check, never a command to run.
+\item \textbf{Git.} Each project has its own repository. An agent stages and commits only the paths it wrote, never \texttt{add -A}, so another session's work in progress stays out of its commit. Concurrent code work goes in separate worktrees, with one agent integrating.
+\item \textbf{The store.} Only the launcher writes it, and the check that no other launcher is running sits in the same shell command as the ingest. Bundles land one at a time and in order: a source before its chapters, a chapter before Claude's entries. Each landing's ledger line is read.
+\item \textbf{Visibility.} The checklist shows every ask, its owner and its state. The owner-prompt ledger shows each new session what the owner asked since it last looked.
+\item \textbf{Limits.} Claims are a convention that the instructions and hooks make the default, not an operating-system lock. All agents run as the same user, so the mesh is cooperative, not a security boundary.
+\end{itemize}
+
+\newpage
+\section{(b) Long research without confusion}
+
+\begin{center}
+\begin{tikzpicture}[node distance=4mm and 5mm]
+  % truth
+  \node[box=2.6cm, fill=cstore] (d) {Claude's draft:\\ provisional};
+  \node[box=2.6cm, fill=cstore, right=of d] (au) {audit by an agent that did not write it};
+  \node[box=2.6cm, fill=cstore, right=of au] (c) {checked};
+  \node[box=2.9cm, fill=cstore, right=of c] (x) {corrected later: a new revision supersedes it; the old id points to it};
+  \draw[arr] (d) -- (au); \draw[arr] (au) -- (c); \draw[arr] (c) -- (x);
+  \begin{scope}[on background layer]\node[grp, fill=cstore!30, fit=(d)(x), label={[lbl]north west:Every claim has a status and a history}] {};\end{scope}
+
+  % thread
+  \node[box=2.6cm, fill=cmem, below=21mm of d] (cp) {compaction};
+  \node[box=3.4cm, fill=cmem, right=of cp] (nd) {summary saved as a node, linked to the session's earlier ones and its tasks};
+  \node[box=2.6cm, fill=cmem, below=4mm of cp] (nx) {NEXT line and checklist};
+  \node[box=2.6cm, fill=cmem, right=12mm of nd] (rs) {resume: reread NEXT, checklist, inbox; trust what is recorded done};
+  \draw[arr] (cp) -- (nd); \draw[arr] (nd) -- (rs); \draw[arr] (nx.east) -| (rs.south);
+  \begin{scope}[on background layer]\node[grp, fill=cmem!30, fit=(cp)(nx)(rs), label={[lbl]north west:The thread survives context loss}] {};\end{scope}
+
+  % learn
+  \node[box=2.6cm, fill=cwarn, below=19mm of nx] (ms) {mistake recorded};
+  \node[box=3.4cm, fill=cwarn, right=of ms] (mg) {mistake graph: families, new and recurring ones};
+  \node[box=3.6cm, fill=cwarn, right=of mg] (rf) {reflex fires before a matching action, with its track record};
+  \draw[arr] (ms) -- (mg); \draw[arr] (mg) -- (rf);
+  \begin{scope}[on background layer]\node[grp, fill=cwarn!30, fit=(ms)(rf), label={[lbl]north west:Mistakes become reflexes}] {};\end{scope}
+
+  % dream
+  \node[box=2.6cm, fill=cdata, below=19mm of ms] (sn) {store snapshot\\ (newest 5 kept)};
+  \node[box=4.4cm, fill=cdata, right=of sn] (mech) {index, association graph, communities, mistake weights, reflex precision, link suggestions};
+  \node[box=2.8cm, fill=cdata, right=of mech] (rem) {REM: consolidate memories, write the journal};
+  \draw[arr] (sn) -- (mech); \draw[arr] (mech) -- (rem);
+  \begin{scope}[on background layer]\node[grp, fill=cdata!30, fit=(sn)(rem), label={[lbl]north west:The dream, once a day while the owner is away}] {};\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+\item \textbf{Status on everything.} A card carries a status, from provisional through checked to refuted or superseded; a memory says provisional, verified or owner-stated. A reader carries that much doubt.
+\item \textbf{The writer is not the auditor.} A card Claude wrote stays provisional until an agent that did not write it redoes the claim from the evidence and passes it.
+\item \textbf{Corrections, not deletions.} A wrong card gets a new revision that supersedes it. Reading the old id prints ``SUPERSEDED by'' and the new id, so an old citation still leads to the right answer. Memories work the same way.
+\item \textbf{Evidence by pointer.} A result names its repository, commit, script, data path and run. A check script, once cited, is never edited in place.
+\item \textbf{Surviving context loss.} Before a compaction a hook tells the summarizer what to keep: open asks with their ids, commits, paths, claims, the NEXT line. Afterwards the summary is saved as a node of the brain. The agent rereads its NEXT line, checklist entries and mesh inbox before acting.
+\item \textbf{Mistakes become reflexes.} Recorded mistakes are grouped into families, and new or recurring ones are flagged. A reflex fires before an action that matches an old mistake; it is a hint, printed with how often it was judged on point.
+\item \textbf{The dream} snapshots the store, runs the mechanical upkeep, then a short REM session that consolidates memories and writes the journal.
+\item \textbf{Health checks.} The waking check warns when a stream has gone quiet. A recheck compares the installed tools with a recorded reference, so an unnoticed change shows up as a difference.
+\end{itemize}
+
+\newpage
+\section{What is on today (this Mac)}
+
+\begin{center}
+\begin{tabular}{>{\raggedright\arraybackslash}p{8.6cm}>{\raggedright\arraybackslash}p{6.4cm}}
+\toprule
+Mechanism & State\\
+\midrule
+Hooks at session start, prompt, tool use, stop, compaction & on\\
+Math store recall, /remember, /digest, launcher & on\\
+Task checklist, owner-prompt ledger & on\\
+Agent mesh & on\\
+Compaction nodes & on\\
+Reflexes and the mistake graph & on\\
+Nightly dream, mechanical steps & on\\
+REM session in the dream & on since 25 Nov; first nightly run not yet read\\
+Regression gate & report only (limits sized for a larger brain)\\
+Strong-node watch, project-memory step & off\\
+Compute governor & not running on the Mac\\
+Recall server, card meaning search (vectors) & not set up (deferred)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{What brain-for-all has to carry}
+
+\begin{itemize}
+\item \textbf{Stable.} Every row of the table above working, or knowingly off with the reason written down.
+\item \textbf{Universal.} One installer for Mac and Windows: the scheduler (launchd or Task Scheduler), the Python path, hook commands that work in both shells, file locking, path separators and case.
+\item \textbf{Light.} The store's cards and the machinery, without our transcripts, prompts, ledgers, logs and memories. The memory brain ships empty, with its tools.
+\item \textbf{Settled first.} Which cards may ship (our own, upstream, third-party licences), how paths are configured, and a fresh-install test that exercises each feature once.
+\end{itemize}
+
+\end{document}

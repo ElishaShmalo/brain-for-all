@@ -1,0 +1,42 @@
+name: install
+
+# A fresh install on each system from an answers file, then the framework smoke tests from the installed copy.
+# No Claude: this is the half of the install test that needs none (docs/TEST_PLAN.md).
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/install.yml
+      - brain/**
+      - features.json
+      - installer/**
+      - kits/**
+      - tests/install/**
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: psutil (the fleet supervisor needs it)
+        run: python -m pip install psutil
+      - name: the card export (release cards-v1)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download cards-v1 -R "${{ github.repository }}" -p bfa-cards-v1.tar.gz -D "$RUNNER_TEMP"
+      - name: install, smoke, cards, landing, uninstall
+        env:
+          BFA_CARDS_EXPORT: ${{ runner.temp }}/bfa-cards-v1.tar.gz
+        run: python tests/install/run_install_test.py

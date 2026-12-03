@@ -1,0 +1,379 @@
+"""Install brain-for-all from an answers file. Dry run unless --apply.
+
+    python installer/install.py answers.json            # show what would be written
+    python installer/install.py answers.json --apply    # write it
+    python installer/install.py --uninstall <brain folder> [--apply]
+
+It does every write and nothing else; the questions are asked by /install (INSTALL.md), which writes the answers
+file. Steps:
+  1. check the answers (folder names limited to letters, digits, '.', '_' and '-', since they land inside Python,
+     shell, XML, JSON and regular expressions);
+  2. copy brain/ into the brain folder (~/<brain_parent>/<brain_name>) with the package tokens expanded;
+  3. run the framework's own installer from there (framework/bootstrap/install.py), which installs the runtime,
+     the state folders, the seed memories and the hook wiring, and expands its own tokens;
+  4. write install_record.json (every file written, with its sha256) and answers.json into the brain folder.
+Uninstall removes the files the record lists whose content is unchanged since install and leaves everything else:
+memories, cards and any file changed since.
+"""
+import argparse
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(PKG, "brain")
+SAFE = re.compile(r"^[A-Za-z0-9._-]+$")
+BINARY_EXT = {".png", ".jpg", ".jpeg", ".gif", ".pdf", ".npz", ".npy", ".pkl", ".sqlite", ".sqlite3", ".db", ".gz",
+              ".zip", ".onnx", ".bin", ".ico", ".woff", ".woff2", ".ttf"}
+CREATOR_TASK_NAMES = {
+    "brain-dream": "BrainDream", "brain-governor": "ComputeGovernor",
+    "brain-governor-alivecheck": "ComputeGovernorAliveCheck", "brain-highbroadcast": "HighMethodBroadcast",
+    "brain-fleet-autorecover": "FleetAutoRecover", "brain-mathtransport": "BrainMathTransport15m",
+    "brain-graph-capture": "BrainGraphCapture1h", "brain-embeddingrefresh": "BrainEmbeddingRefresh",
+}
+FRAMEWORK_TOKENS = {"{{BRAIN_SLUG}}", "{{brain_slug}}", "{{USERPROFILE}}", "{{TIMEZONE}}", "{{PYTHON}}"}
+REQUIRED = ("system", "brain_parent", "brain_name", "project_dir", "timezone")
+
+
+def sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def load_answers(path):
+    with io.open(path, encoding="utf-8") as f:
+        a = json.load(f)
+    bad = [k for k in REQUIRED if not a.get(k)]
+    if bad:
+        raise SystemExit("answers file is missing: %s" % ", ".join(bad))
+    for k in ("brain_parent", "brain_name"):
+        if not SAFE.match(a[k]):
+            raise SystemExit("%s %r: use letters, digits, '.', '_' or '-' only" % (k, a[k]))
+    if a["system"] not in ("mac", "windows"):
+        raise SystemExit("system must be mac or windows, not %r" % a["system"])
+    for k in ("gh_owner", "upstream_owner"):
+        if a.get(k) and not SAFE.match(a[k]):
+            raise SystemExit("%s %r: use letters, digits, '.', '_' or '-' only" % (k, a[k]))
+    return a
+
+
+def slug_for(project_dir):
+    # the framework installer's rule (framework/bootstrap/install.py, slug_for): ':' and separators become '-'
+    return project_dir.replace(":", "-").replace("\\", "-").replace("/", "-")
+
+
+def tokens(a, home):
+    proj = os.path.abspath(os.path.expanduser(a["project_dir"]))
+    return {
+        # the framework installer's own tokens, for files that run in place outside framework/ (copy_tree); paths
+        # with forward slashes, which Python, shells and JSON all take on either system without escaping
+        "{{BRAIN_SLUG}}": slug_for(proj), "{{brain_slug}}": slug_for(proj).lower(),
+        "{{USERPROFILE}}": home.replace(os.sep, "/"), "{{TIMEZONE}}": a["timezone"],
+        "{{PYTHON}}": (a.get("python") or sys.executable).replace(os.sep, "/"),
+        "{{BRAIN_PARENT}}": a["brain_parent"], "{{BRAIN_NAME}}": a["brain_name"],
+        "{{brain_parent}}": a["brain_parent"].lower(), "{{brain_name}}": a["brain_name"].lower(),
+        "{{GH_OWNER}}": a.get("gh_owner") or "<your-github-account>",
+        "{{UPSTREAM_OWNER}}": a.get("upstream_owner") or "<upstream>",
+    }
+
+
+def windows_xml_tokens(tok):
+    """The tokens for the Task Scheduler XML files: paths with backslashes (wscript and Task Scheduler are given
+    Windows paths) and every value XML-escaped. Two more, for these files only: {{WIN_USER}}, the account the tasks
+    run as and whose logon starts them (DOMAIN\\user, as the framework's task installers name it), and
+    {{START_DATE}}, tomorrow, for the daily tasks, so registering one never counts today's hour as a missed run."""
+    import datetime
+    import getpass
+    from xml.sax.saxutils import escape
+    out = {}
+    for k, v in tok.items():
+        if k in ("{{USERPROFILE}}", "{{PYTHON}}"):
+            v = v.replace("/", "\\")
+        out[k] = escape(v)
+    user = os.environ.get("USERNAME") or getpass.getuser()
+    domain = os.environ.get("USERDOMAIN")
+    out["{{WIN_USER}}"] = escape(domain + "\\" + user if domain else user)
+    out["{{START_DATE}}"] = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
+    return out
+
+
+def expand(text, tok):
+    for k, v in tok.items():
+        text = text.replace(k, v)
+    return text
+
+
+def copy_tree(dest, tok, apply_):
+    """brain/ -> dest with the package tokens expanded. Returns the files written (or that would be)."""
+    out = []
+    for root, dirs, files in os.walk(SRC):
+        dirs[:] = [d for d in dirs if d not in ("__pycache__", ".git")]
+        for fn in files:
+            s = os.path.join(root, fn)
+            d = os.path.join(dest, os.path.relpath(s, SRC))
+            out.append(d)
+            if not apply_:
+                continue
+            os.makedirs(os.path.dirname(d), exist_ok=True)
+            if os.path.splitext(fn)[1].lower() in BINARY_EXT:
+                shutil.copy2(s, d)
+                continue
+            try:
+                text = io.open(s, encoding="utf-8").read()
+            except UnicodeDecodeError:
+                shutil.copy2(s, d)
+                continue
+            rel = os.path.relpath(s, SRC).replace(os.sep, "/")
+            # framework/ keeps the framework installer's tokens: that installer expands them in what it copies, and
+            # its own source names them (install.py's token table)
+            use = {k: v for k, v in tok.items() if k not in FRAMEWORK_TOKENS} if rel.startswith("framework/") else tok
+            io.open(d, "w", encoding="utf-8", newline="").write(expand(text, use))
+            shutil.copymode(s, d)
+    return out
+
+
+def snapshot(roots):
+    """{path: (size, mtime_ns)} under the given folders, for telling which files the framework installer wrote."""
+    seen = {}
+    for r in roots:
+        for root, dirs, files in os.walk(r):
+            dirs[:] = [d for d in dirs if d != "__pycache__"]
+            for fn in files:
+                p = os.path.join(root, fn)
+                try:
+                    st = os.stat(p)
+                except OSError:
+                    continue
+                seen[p] = (st.st_size, st.st_mtime_ns)
+    return seen
+
+
+def install(a, apply_):
+    home = os.path.abspath(os.path.expanduser(a.get("home") or "~"))
+    dest = os.path.join(home, a["brain_parent"], a["brain_name"])
+    tok = tokens(a, home)
+    print("brain folder: %s\nsystem: %s\napply: %s\n" % (dest, a["system"], apply_))
+    if apply_ and os.path.exists(os.path.join(dest, "install_record.json")):
+        raise SystemExit("%s already holds an install; uninstall it first, or choose another folder" % dest)
+    copied = copy_tree(dest, tok, apply_)
+    print("package files %s: %d" % ("copied" if apply_ else "to copy", len(copied)))
+    # The math library ships once, in src/ (docs/INVENTORY.md section 5: framework/mathbrain is a duplicate). The
+    # framework installer and the scripts look for it at framework/mathbrain/src, so it is placed there too.
+    mb_src = os.path.join(dest, "framework", "mathbrain", "src", "math_brain")
+    if apply_ and not os.path.isdir(mb_src) and os.path.isdir(os.path.join(dest, "src", "math_brain")):
+        shutil.copytree(os.path.join(dest, "src", "math_brain"), mb_src,
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        copied += [os.path.join(r, f) for r, _, fs in os.walk(mb_src) for f in fs]
+    # the integrator reads the bundle spec from the inbox (tools/integrate_drafts.py SPEC_PATH); the package ships it
+    # as brain-data/bundle_spec.md, and brain-data/readme.md asks for this copy
+    spec_src = os.path.join(dest, "brain-data", "bundle_spec.md")
+    spec_dst = os.path.join(dest, "brain-data", "inbox", "BUNDLE_SPEC.md")
+    if apply_ and os.path.isfile(spec_src) and not os.path.exists(spec_dst):
+        os.makedirs(os.path.dirname(spec_dst), exist_ok=True)
+        shutil.copy2(spec_src, spec_dst)
+        copied.append(spec_dst)
+    watch = [dest, os.path.join(home, ".claude"), os.path.join(home, ".codex"), os.path.join(home, "CrashGuard")]
+    before = snapshot(watch) if apply_ else {}
+    inner = os.path.join(dest if apply_ else SRC, "framework", "bootstrap", "install.py")
+    cmd = [sys.executable, inner, "--home", home, "--project-dir", os.path.expanduser(a["project_dir"]),
+           "--timezone", a["timezone"], "--python", a.get("python") or sys.executable,
+           "--partner", a.get("partner_name") or "your partner"]
+    if apply_:
+        cmd.append("--apply")
+        if a.get("merge_settings"):
+            cmd.append("--merge-settings")
+        r = subprocess.run(cmd, capture_output=True, text=True)
+    else:
+        r = subprocess.CompletedProcess(cmd, 0, "framework installer runs here with --apply:\n  " + " ".join(cmd), "")
+    print(r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "")
+    if r.returncode:
+        print(r.stdout[-2000:], r.stderr[-2000:], sep="\n")
+        raise SystemExit("the framework installer failed (exit %d)" % r.returncode)
+    if not apply_:
+        print("\ndry run: nothing written")
+        return 0
+    # scheduled jobs (Mac): the package's launchd plists, expanded, into ~/Library/LaunchAgents. Loaded only when the
+    # answers say so and this is the real home: a scratch install must never load jobs whose labels the user's
+    # live brain may already use.
+    if a["system"] == "mac" and a.get("install_jobs"):
+        agents = os.path.join(home, "Library", "LaunchAgents")
+        jobs_dir = os.path.join(PKG, "installer", "schedulers", "launchd")
+        os.makedirs(agents, exist_ok=True)
+        for fn in sorted(os.listdir(jobs_dir)):
+            if not fn.endswith(".plist"):
+                continue
+            d = os.path.join(agents, fn)
+            if os.path.exists(d):
+                print("job %s: already in LaunchAgents, left as it is" % fn)
+                continue
+            io.open(d, "w", encoding="utf-8").write(expand(io.open(os.path.join(jobs_dir, fn), encoding="utf-8").read(), tok))
+            copied.append(d)
+            if a.get("load_jobs") and home == os.path.expanduser("~"):
+                subprocess.run(["launchctl", "bootstrap", "gui/%d" % os.getuid(), d])
+        print("launchd jobs written: %s" % ("loaded" if a.get("load_jobs") and home == os.path.expanduser("~")
+                                            else "not loaded"))
+    # scheduled jobs (Windows): the package's Task Scheduler XML and its hidden launcher, expanded, into
+    # <brain folder>/local/scheduler. Registered as \Brain\brain-<job> only when the answers say so and this is the
+    # real home, for the same reason as on the Mac. A task already registered under the name is left as it is.
+    if a["system"] == "windows" and a.get("install_jobs"):
+        sched = os.path.join(dest, "local", "scheduler")
+        jobs_dir = os.path.join(PKG, "installer", "schedulers", "windows")
+        os.makedirs(sched, exist_ok=True)
+        register = (bool(a.get("load_jobs")) and os.name == "nt"
+                    and os.path.normcase(home) == os.path.normcase(os.path.expanduser("~")))
+        xml_tok = windows_xml_tokens(tok)
+        tasks, failed = [], []
+        for fn in sorted(os.listdir(jobs_dir)):
+            if not fn.endswith((".vbs", ".xml")):
+                continue
+            src_text = io.open(os.path.join(jobs_dir, fn), encoding="utf-8").read()
+            d = os.path.join(sched, fn)
+            if fn.endswith(".vbs"):
+                io.open(d, "w", encoding="utf-8", newline="\r\n").write(expand(src_text, tok))
+            else:
+                # Task Scheduler and wscript get backslash paths; every value is XML-escaped (a home may hold '&');
+                # UTF-16 with a BOM, as Task Scheduler writes its own exports
+                body = expand(src_text, xml_tok).replace('encoding="UTF-8"', 'encoding="UTF-16"', 1)
+                io.open(d, "w", encoding="utf-16", newline="\r\n").write(body)
+                tasks.append((fn[:-4], d))
+            copied.append(d)
+        done = 0
+        for name, d in tasks if register else []:
+            # the creator's own task names where the framework's scripts look a task up by name (the governor's
+            # uninstall, the high-method self-test, fleet recovery); the others under the \Brain\ folder
+            tn = "\\" + CREATOR_TASK_NAMES[name] if name in CREATOR_TASK_NAMES else "\\Brain\\" + name
+            if subprocess.run(["schtasks", "/query", "/tn", tn], capture_output=True,
+                              stdin=subprocess.DEVNULL).returncode == 0:
+                print("task %s: already registered, left as it is" % tn)
+                continue
+            r3 = subprocess.run(["schtasks", "/create", "/tn", tn, "/xml", d], capture_output=True, text=True,
+                                stdin=subprocess.DEVNULL)
+            if r3.returncode:
+                failed.append(name)
+                print("task %s: not registered: %s" % (tn, (r3.stderr or r3.stdout).strip()))
+            else:
+                done += 1
+        print("scheduled tasks written to %s: %s" % (
+            sched, "registered %d of %d%s" % (done, len(tasks), (", failed: " + ", ".join(failed)) if failed else "")
+            if register else "not registered"))
+    # the session environment (installer/settings_env.json): merged into ~/.claude/settings.json key by key, only
+    # where the user's file lacks the key, with a dated backup first; without merge_settings it is written beside
+    # the brain for the user to merge
+    env = {k: expand(v, tok) for k, v in json.load(io.open(os.path.join(PKG, "installer", "settings_env.json"),
+                                                            encoding="utf-8")).items()}
+    if a["system"] == "windows":
+        # the recall keeper serves only clients whose MATHBRAIN_* values match its own byte for byte, and its task
+        # sets them with backslash paths
+        fwd = home.replace(os.sep, "/")
+        env = {k: (v.replace("/", "\\") if v.startswith(fwd) else v) for k, v in env.items()}
+    sp = os.path.join(home, ".claude", "settings.json")
+    if a.get("merge_settings"):
+        try:
+            cur = json.load(io.open(sp, encoding="utf-8"))
+        except (OSError, ValueError):
+            cur = {}
+        have = cur.setdefault("env", {})
+        new = {k: v for k, v in env.items() if k not in have}
+        if new:
+            if os.path.exists(sp):
+                shutil.copy2(sp, sp + ".bak_" + time.strftime("%Y%m%d_%H%M%S"))
+            have.update(new)
+            os.makedirs(os.path.dirname(sp), exist_ok=True)
+            io.open(sp, "w", encoding="utf-8").write(json.dumps(cur, indent=2) + "\n")
+        print("settings environment: %d keys added, %d already set" % (len(new), len(env) - len(new)))
+    else:
+        ep = os.path.join(dest, "settings_env.generated.json")
+        io.open(ep, "w", encoding="utf-8").write(json.dumps({"env": env}, indent=2) + "\n")
+        copied.append(ep)
+        print("settings environment written beside the brain: %s" % ep)
+    # the three-hourly recall refresh for either system (the Mac also has embedding_refresh_job.sh)
+    jr = os.path.join(dest, "brain-data", "tools", "embedding_refresh_job.py")
+    os.makedirs(os.path.dirname(jr), exist_ok=True)
+    shutil.copy2(os.path.join(PKG, "installer", "jobs", "embedding_refresh_job.py"), jr)
+    copied.append(jr)
+    # the fundamental hook: the user's own text (INSTALL.md step 5). Absent from the answers: the example line stays;
+    # an empty string: no line.
+    if a.get("fundamental_hook") is not None:
+        fh = os.path.join(dest, "fundamental_hook.md")
+        io.open(fh, "w", encoding="utf-8").write(a["fundamental_hook"].strip() + "\n")
+        copied.append(fh)
+    # the switch table and the feature command go into the brain folder; the answers' feature choices are applied
+    for name, src in (("features.json", os.path.join(PKG, "features.json")),
+                      ("brain.py", os.path.join(PKG, "installer", "brain.py"))):
+        shutil.copy2(src, os.path.join(dest, name))
+        copied.append(os.path.join(dest, name))
+    # a feature the answers leave out takes its row's "default" when it has one (the GPU refusal ships off)
+    feats = {}
+    for row in json.load(io.open(os.path.join(PKG, "features.json"), encoding="utf-8"))["features"]:
+        if row.get("default") in ("on", "off"):
+            feats[row["id"]] = row["default"]
+    feats.update(a.get("features") or {})
+    for fid, val in sorted(feats.items()):
+        r2 = subprocess.run([sys.executable, os.path.join(dest, "brain.py"), "feature", val, fid],
+                            capture_output=True, text=True)
+        print((r2.stdout or r2.stderr).strip())
+    after = snapshot(watch)
+    # created: removed again by uninstall when unchanged. changed: files that were there before (a merged
+    # settings.json); uninstall never removes them, the framework installer kept a dated backup of each.
+    created = sorted(set(copied) | {p for p in after if p not in before})
+    changed = sorted(p for p, v in after.items() if p in before and before[p] != v)
+    record = {"installed_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "package": PKG, "brain_folder": dest,
+              "files": {p: sha(p) for p in created if os.path.isfile(p)}, "changed_not_owned": changed}
+    io.open(os.path.join(dest, "install_record.json"), "w", encoding="utf-8").write(json.dumps(record, indent=1))
+    io.open(os.path.join(dest, "answers.json"), "w", encoding="utf-8").write(json.dumps(a, indent=1))
+    print("install record: %d files" % len(record["files"]))
+    return 0
+
+
+def uninstall(folder, apply_):
+    rec_path = os.path.join(os.path.abspath(os.path.expanduser(folder)), "install_record.json")
+    rec = json.load(io.open(rec_path, encoding="utf-8"))
+    gone, kept = [], []
+    for p, h in rec["files"].items():
+        if not os.path.isfile(p):
+            continue
+        (gone if sha(p) == h else kept).append(p)
+    print("%s %d files; %d changed since install stay" % ("removing" if apply_ else "would remove", len(gone),
+                                                           len(kept)))
+    if apply_:
+        for p in gone:
+            os.remove(p)
+        os.remove(rec_path)
+        ans = os.path.join(os.path.dirname(rec_path), "answers.json")
+        if os.path.isfile(ans):
+            os.remove(ans)
+        for root, dirs, files in os.walk(rec["brain_folder"], topdown=False):
+            if not os.listdir(root):
+                os.rmdir(root)
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("answers", nargs="?")
+    ap.add_argument("--apply", action="store_true")
+    ap.add_argument("--uninstall", metavar="BRAIN_FOLDER")
+    a = ap.parse_args()
+    if not a.uninstall and sys.version_info < (3, 11):
+        # the hooks and jobs run with the Python that installs them, and the math store needs 3.11
+        print("Python 3.11 or newer is needed; this is %d.%d (the python3 macOS ships is 3.9). Install a newer one "
+              "(python.org or Homebrew) and run the installer with it." % sys.version_info[:2])
+        return 1
+    if a.uninstall:
+        return uninstall(a.uninstall, a.apply)
+    if not a.answers:
+        ap.error("give an answers file, or --uninstall <brain folder>")
+    return install(load_answers(a.answers), a.apply)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

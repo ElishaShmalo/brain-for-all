@@ -1,0 +1,6 @@
+{
+  "env": {
+    "MATHBRAIN_LEAD_POPULATIONS": "population.wikipedia-harvest,population.probability-codex-ledger-attempts,population.probability-codex-ledger-problems",
+    "MATHBRAIN_ENUM_MIN_SHARE": "0"
+  }
+}

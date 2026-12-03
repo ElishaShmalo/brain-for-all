@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The hourly document expansion (Mac twin of doc_expand_launcher.vbs, 2026-11-30): doc_expand.py (new memories only) writes three
+     plain-words questions for each new or changed memory into brain_graph/doc_expansion/expansions.jsonl, which bm25.py
+     adds to the text its word index sees. Headless Haiku calls on the subscription, at most 400 memories an hour.
+     Not installed until the owner says yes:
+     cp this file to ~/Library/LaunchAgents/, then launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.brain.docexpand.plist
+     Off: touch ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/doc_expansion/OFF, or launchctl bootout gui/$(id -u)/local.brain.docexpand -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.brain.docexpand</string>
+  <key>ProgramArguments</key><array>
+    <string>/bin/zsh</string><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/bin/doc_expand_hourly.sh</string>
+  </array>
+  <key>WorkingDirectory</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/bin</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>/Library/Frameworks/Python.framework/Versions/3.13/bin:{{USERPROFILE}}/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>PYTHONUTF8</key><string>1</string>
+  </dict>
+  <key>StartInterval</key><integer>3600</integer>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>15</integer>
+  <key>StandardOutPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/logs/launchd_docexpand.log</string>
+  <key>StandardErrorPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/logs/launchd_docexpand.log</string>
+</dict></plist>

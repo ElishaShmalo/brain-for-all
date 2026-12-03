@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- brain-embeddingrefresh: written into <brain folder>/local/scheduler by installer/install.py (tokens expanded, paths with
+     backslashes, saved as UTF-16) and registered as \BrainEmbeddingRefresh, the creator's task name. Our reading of the creator's published
+     framework; see README.md in this folder. -->
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>The recall refresh every 3 hours (the creator's BrainEmbeddingRefresh): the incremental memory-embedding build and publish, then the lexical index if stale.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <TimeTrigger>
+      <Repetition>
+        <Interval>PT3H</Interval>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+      <StartBoundary>2026-01-01T00:02:00</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{{WIN_USER}}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT30M</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>%SystemRoot%\System32\wscript.exe</Command>
+      <Arguments>//B //Nologo "{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\scheduler\run_hidden.vbs" /dir:"{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming" /log:"{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\logs\embedding_refresh.log" /off:"{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\EMBEDDING_REFRESH_OFF" /env:"PYTHONUTF8=1|OMP_NUM_THREADS=1|BRAIN_SLUG={{BRAIN_SLUG}}" "{{PYTHON}}" "-s" "{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\brain-data\tools\embedding_refresh_job.py"</Arguments>
+      <WorkingDirectory>{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>

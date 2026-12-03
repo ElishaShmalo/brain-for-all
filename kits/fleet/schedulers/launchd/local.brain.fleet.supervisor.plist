@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The fleet supervisor (fleet kit), the Mac twin of the framework's FleetContinuitySupervisor task: at login and
+     every minute it starts supervisor.py, which resumes the Codex threads enrolled in the kit's manifest
+     (~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/fleet/supervisor/manifest.json) with a read-only `codex exec resume`.
+     launchd never starts a second copy while one runs, and the supervisor's own lock refuses one too.
+     State, roster rows and the STOP file are in ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/fleet/supervisor.
+     Written by the kit's setup step, not by the install: the kit starts not set up.
+     Load it only after a real worker is enrolled (until then every run fails on the placeholders):
+       launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.brain.fleet.supervisor.plist
+     Off: touch ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/fleet/supervisor/STOP (every run then exits at once;
+     the supervisor writes it itself when every worker is done), or
+     launchctl bootout gui/$(id -u)/local.brain.fleet.supervisor -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.brain.fleet.supervisor</string>
+  <key>ProgramArguments</key><array>
+    <!-- no -s: psutil is often installed in the user site, which -s hides -->
+    <string>{{PYTHON}}</string>
+    <string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/fleet/supervisor/supervisor.py</string>
+    <string>--manifest</string><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/fleet/supervisor/manifest.json</string>
+  </array>
+  <key>WorkingDirectory</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/fleet/supervisor</string>
+  <key>EnvironmentVariables</key><dict>
+    <!-- the supervisor finds codex on this PATH; a codex elsewhere (nvm, say) goes in FLEET_NATIVE_CODEX_EXE here -->
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>StartInterval</key><integer>60</integer>
+  <key>RunAtLoad</key><true/>
+  <key>LimitLoadToSessionType</key><string>Aqua</string>
+  <!-- a Codex turn the supervisor started lives in its own session; when the supervisor exits, launchd leaves it be -->
+  <key>AbandonProcessGroup</key><true/>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>10</integer>
+  <key>StandardOutPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/fleet/supervisor/launchd.log</string>
+  <key>StandardErrorPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/fleet/supervisor/launchd.log</string>
+</dict></plist>

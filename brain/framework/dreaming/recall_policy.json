@@ -1,0 +1,547 @@
+{
+  "schema_version": 1,
+  "nodes": {
+    "canonical_brain_work_contract_2026_11_30": {
+      "mode": "parent_only",
+      "intent_gate": {
+        "canonical_groups": [
+          [
+            "canonical",
+            "brain",
+            "improvement"
+          ],
+          [
+            "canonical",
+            "brain",
+            "prompt"
+          ],
+          [
+            "canonical",
+            "brain",
+            "contract"
+          ],
+          [
+            "canonical",
+            "contract"
+          ],
+          [
+            "brain",
+            "work",
+            "contract"
+          ],
+          [
+            "brain",
+            "improvement",
+            "contract"
+          ],
+          [
+            "brain",
+            "improvement",
+            "prompt"
+          ]
+        ],
+        "action_terms": [
+          "improve",
+          "fix",
+          "build",
+          "implement",
+          "port",
+          "overhaul",
+          "work",
+          "add",
+          "remove",
+          "delete",
+          "change",
+          "modify",
+          "edit",
+          "update",
+          "upgrade",
+          "repair",
+          "restore",
+          "refactor",
+          "rewrite",
+          "extend",
+          "tune",
+          "retune",
+          "optimize",
+          "speed",
+          "patch",
+          "rebuild",
+          "reindex",
+          "migrate",
+          "wire",
+          "install",
+          "reinstall",
+          "create",
+          "enhance",
+          "strengthen",
+          "harden",
+          "clean",
+          "debug",
+          "replace",
+          "rework",
+          "redesign",
+          "develop",
+          "grow",
+          "expand",
+          "adjust",
+          "recalibrate",
+          "reconfigure",
+          "configure",
+          "make",
+          "touch",
+          "alter",
+          "commit",
+          "push",
+          "deploy",
+          "enable",
+          "disable",
+          "revert",
+          "prune",
+          "audit",
+          "unbreak",
+          "reconnect",
+          "schedule",
+          "automate",
+          "integrate",
+          "merge",
+          "finish",
+          "complete",
+          "simplify",
+          "streamline",
+          "reorganize",
+          "rename"
+        ],
+        "consume_terms": [
+          "follow",
+          "apply",
+          "execute",
+          "resume",
+          "adopt",
+          "obey"
+        ],
+        "plan_terms": [
+          "contract",
+          "prompt",
+          "plan",
+          "program",
+          "programme",
+          "roadmap",
+          "checklist",
+          "gates",
+          "agenda",
+          "spec"
+        ],
+        "terminal_veto_terms": [
+          "change",
+          "modify",
+          "edit",
+          "touch",
+          "alter"
+        ],
+        "anaphora_terms": [
+          "it",
+          "this",
+          "that",
+          "them",
+          "these",
+          "those",
+          "there"
+        ],
+        "ai_anchors": [
+          "ai",
+          "claude",
+          "codex",
+          "llm",
+          "gpt",
+          "chatgpt",
+          "agent",
+          "assistant",
+          "mathandphys",
+          "dream",
+          "mesh",
+          "reflex",
+          "bm25",
+          "launchd",
+          "compaction",
+          "supersession",
+          "mathbrain"
+        ],
+        "component_terms": [
+          "recall",
+          "hook",
+          "hooks",
+          "keeper",
+          "governor",
+          "checklist",
+          "ledger",
+          "runtime",
+          "wake",
+          "journal",
+          "gist",
+          "substrate",
+          "router",
+          "launcher",
+          "skill",
+          "skills",
+          "lease",
+          "leases",
+          "claim",
+          "claims",
+          "protocol",
+          "embeddings",
+          "association",
+          "instinct",
+          "consolidation",
+          "reflex",
+          "compaction"
+        ],
+        "human_terms": [
+          "health",
+          "healthy",
+          "patient",
+          "patients",
+          "dementia",
+          "alzheimer",
+          "alzheimers",
+          "aging",
+          "ageing",
+          "elderly",
+          "adults",
+          "injury",
+          "injuries",
+          "surgery",
+          "surgeon",
+          "concussion",
+          "tumor",
+          "tumour",
+          "stroke",
+          "neuron",
+          "neurons",
+          "hippocampus",
+          "mri",
+          "fmri",
+          "clinical",
+          "disease",
+          "diet",
+          "exercise",
+          "child",
+          "children",
+          "baby",
+          "therapy",
+          "damage",
+          "scan",
+          "scans",
+          "neuroscience",
+          "neurology",
+          "neurological",
+          "doctor",
+          "medical",
+          "medicine",
+          "medication",
+          "craniotomy",
+          "mental",
+          "fog",
+          "freeze",
+          "teaser",
+          "drain",
+          "dead",
+          "cortex",
+          "lobe",
+          "tissue",
+          "trauma",
+          "bleed",
+          "operation",
+          "biology",
+          "anatomy",
+          "cells",
+          "chemistry"
+        ],
+        "negators": [
+          "not",
+          "no",
+          "dont",
+          "never",
+          "without",
+          "cant",
+          "wont",
+          "nothing",
+          "avoid",
+          "neither",
+          "nor",
+          "doesn",
+          "didn",
+          "isn",
+          "aren",
+          "shouldn",
+          "mustn",
+          "wasn",
+          "needn",
+          "refrain"
+        ],
+        "descriptive_terms": [
+          "how",
+          "why",
+          "what",
+          "when",
+          "whether",
+          "explain",
+          "describe",
+          "described",
+          "history",
+          "historically",
+          "earlier",
+          "yesterday",
+          "said",
+          "say",
+          "says",
+          "phrase",
+          "quote",
+          "quoted",
+          "mean",
+          "means",
+          "meaning",
+          "called",
+          "named",
+          "did",
+          "does",
+          "had",
+          "were",
+          "been",
+          "summarize",
+          "summarise",
+          "list",
+          "show",
+          "tell",
+          "report",
+          "remind",
+          "recap"
+        ],
+        "directive_leads": [
+          "please",
+          "can",
+          "could",
+          "would",
+          "will",
+          "let",
+          "lets",
+          "go",
+          "try",
+          "help",
+          "we",
+          "you",
+          "kindly",
+          "now"
+        ],
+        "referent_groups": [
+          [
+            "math",
+            "store"
+          ],
+          [
+            "math",
+            "recall"
+          ],
+          [
+            "memory",
+            "index"
+          ],
+          [
+            "association",
+            "network"
+          ],
+          [
+            "task",
+            "checklist"
+          ],
+          [
+            "self",
+            "correction"
+          ],
+          [
+            "mistake",
+            "detection"
+          ],
+          [
+            "dream",
+            "cycle"
+          ],
+          [
+            "mesh",
+            "claim"
+          ],
+          [
+            "recall",
+            "policy"
+          ]
+        ],
+        "request_sequences": [
+          [
+            "keep"
+          ],
+          [
+            "continue"
+          ],
+          [
+            "want",
+            "you",
+            "to"
+          ],
+          [
+            "need",
+            "you",
+            "to"
+          ],
+          [
+            "need",
+            "to"
+          ],
+          [
+            "have",
+            "to"
+          ],
+          [
+            "time",
+            "to"
+          ],
+          [
+            "go",
+            "ahead"
+          ],
+          [
+            "i",
+            "would",
+            "like"
+          ],
+          [
+            "get",
+            "back",
+            "to"
+          ],
+          [
+            "please"
+          ]
+        ],
+        "prohibition_sequences": [
+          [
+            "no",
+            "change"
+          ],
+          [
+            "dont",
+            "change",
+            "anything"
+          ],
+          [
+            "do",
+            "not",
+            "change",
+            "anything"
+          ],
+          [
+            "change",
+            "nothing"
+          ],
+          [
+            "dont",
+            "change",
+            "the",
+            "brain"
+          ],
+          [
+            "do",
+            "not",
+            "change",
+            "the",
+            "brain"
+          ],
+          [
+            "dont",
+            "touch",
+            "the",
+            "brain"
+          ],
+          [
+            "do",
+            "not",
+            "touch",
+            "the",
+            "brain"
+          ],
+          [
+            "leave",
+            "the",
+            "brain",
+            "alone"
+          ]
+        ],
+        "normalization_map": {
+          "brian": "brain",
+          "brians": "brain",
+          "brains": "brain",
+          "barin": "brain",
+          "brain2": "brain",
+          "maht": "math",
+          "cononical": "canonical",
+          "cannonical": "canonical",
+          "canonnical": "canonical",
+          "improvements": "improvement",
+          "improvments": "improvement",
+          "improvment": "improvement",
+          "imporve": "improve",
+          "dreaming": "dream",
+          "dreams": "dream",
+          "reflexes": "reflex",
+          "memories": "memory",
+          "agents": "agent",
+          "nodes": "node",
+          "cards": "card",
+          "compactions": "compaction",
+          "optimise": "optimize",
+          "reorganise": "reorganize"
+        },
+        "action_normalization": {
+          "improving": "improve",
+          "improves": "improve",
+          "fixing": "fix",
+          "fixes": "fix",
+          "building": "build",
+          "builds": "build",
+          "working": "work",
+          "works": "work",
+          "implementing": "implement",
+          "porting": "port",
+          "overhauling": "overhaul",
+          "adding": "add",
+          "removing": "remove",
+          "deleting": "delete",
+          "changing": "change",
+          "changes": "change",
+          "modifying": "modify",
+          "editing": "edit",
+          "edits": "edit",
+          "updating": "update",
+          "upgrading": "upgrade",
+          "repairing": "repair",
+          "restoring": "restore",
+          "refactoring": "refactor",
+          "rewriting": "rewrite",
+          "extending": "extend",
+          "tuning": "tune",
+          "optimizing": "optimize",
+          "rebuilding": "rebuild",
+          "migrating": "migrate",
+          "wiring": "wire",
+          "installing": "install",
+          "cleaning": "clean",
+          "debugging": "debug",
+          "touching": "touch",
+          "making": "make",
+          "auditing": "audit",
+          "patching": "patch"
+        },
+        "negation_window": 4
+      }
+    }
+  }
+}

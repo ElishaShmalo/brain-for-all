@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/brain.py recall *)",
+      "Bash(python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/brain.py node *)",
+      "Bash(python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_recall.py *)"
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "hooks": {
+    "BeforeAgent": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{{PYTHON}}\" -s \"{{DREAMING}}/gemini_brain_hook.py\"",
+            "timeout": 600000
+          }
+        ]
+      }
+    ],
+    "BeforeTool": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{{PYTHON}}\" -s \"{{DREAMING}}/gemini_brain_hook.py\"",
+            "timeout": 600000
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{{PYTHON}}\" -s \"{{DREAMING}}/gemini_brain_hook.py\"",
+            "timeout": 600000
+          }
+        ]
+      }
+    ]
+  }
+}

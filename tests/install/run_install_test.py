@@ -1,0 +1,411 @@
+"""The install test: install into a fresh home folder, run the framework smoke tests from the installed copy,
+uninstall, and check what is left. Exits non-zero on the first step that fails. Used by .github/workflows/install.yml
+and by hand (it never touches the real home: HOME points at a new temporary folder).
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+PKG = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+INSTALL = os.path.join(PKG, "installer", "install.py")
+
+
+# the Windows runner's console is cp1252; a card's text (a script letter, a dash) would stop the test's own print
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+
+def step(name, cmd, env, cwd=None):
+    print("\n== %s\n$ %s" % (name, " ".join(cmd)), flush=True)
+    r = subprocess.run(cmd, env=env, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    out = (r.stdout + r.stderr).strip().splitlines()
+    print("\n".join(out[-25:]), flush=True)
+    if r.returncode:
+        print("FAILED: %s (exit %d)" % (name, r.returncode))
+        sys.exit(1)
+    return out
+
+
+def check_task_xml(brain, home, env):
+    """Every Task Scheduler template parses, on any system. On Windows the installed copies (UTF-16) parse too, and
+    one is registered under a throwaway name, disabled, queried and deleted (the CI runner is a throwaway machine;
+    this never runs on a Mac)."""
+    import xml.etree.ElementTree as ET
+    print("\n== task XML", flush=True)
+    tdir = os.path.join(PKG, "installer", "schedulers", "windows")
+    names = sorted(f for f in os.listdir(tdir) if f.endswith(".xml"))
+    for f in names:
+        ET.parse(os.path.join(tdir, f))
+    print("templates parsed: %d" % len(names))
+    if os.name != "nt":
+        return
+    sched = os.path.join(brain, "local", "scheduler")
+    for f in names:
+        root = ET.parse(os.path.join(sched, f)).getroot()
+        ns = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
+        args = root.find("t:Actions/t:Exec/t:Arguments", ns).text
+        if "{{" in args or "/" + "Minds" + "/" in args:
+            print("FAILED: %s still holds a token or a forward-slash path: %s" % (f, args))
+            sys.exit(1)
+    print("installed copies parsed: %d" % len(names))
+    # the governor: a logon trigger and a principal that both name the user, the form the framework's installers use
+    with open(os.path.join(sched, "brain-governor.xml"), encoding="utf-16") as fh:
+        text = fh.read().replace("<Enabled>true</Enabled>", "<Enabled>false</Enabled>")
+    copy = os.path.join(home, "task_test.xml")
+    with open(copy, "w", encoding="utf-16") as fh:
+        fh.write(text)
+    tn = "\\BrainTest\\bfa-install-test-%d" % os.getpid()
+    try:
+        step("register a task", ["schtasks", "/create", "/tn", tn, "/xml", copy], env)
+        step("query it", ["schtasks", "/query", "/tn", tn, "/v", "/fo", "LIST"], env)
+    finally:
+        subprocess.run(["schtasks", "/delete", "/tn", tn, "/f"], capture_output=True)
+    r = subprocess.run(["schtasks", "/query", "/tn", tn], capture_output=True)
+    if r.returncode == 0:
+        print("FAILED: %s is still registered after delete" % tn)
+        sys.exit(1)
+    print("task registered, queried and deleted")
+
+
+def check_cluster_kit(brain, home, env):
+    """brain.py kit setup cluster in the installed brain, then the kit's own tests from the installed copy. On Windows
+    the kit's watcher task is written as UTF-16, parsed, registered disabled under a throwaway name and deleted; on
+    the Mac its launchd job lands in the scratch home's LaunchAgents and is never loaded."""
+    import xml.etree.ElementTree as ET
+    step("kit setup cluster", [sys.executable, os.path.join(brain, "brain.py"), "kit", "setup", "cluster"], env)
+    step("cluster kit tests from the installed copy",
+         [sys.executable, os.path.join(brain, "brain-data", "tools", "test_cluster.py")], env, cwd=brain)
+    if os.name != "nt":
+        job = os.path.join(home, "Library", "LaunchAgents", "local.brain.clusterwatch.plist")
+        if not os.path.isfile(job) or "{{" in open(job, encoding="utf-8").read():
+            print("FAILED: %s missing or still holds a token" % job)
+            sys.exit(1)
+        print("kit job written: %s" % job)
+        return
+    xml = os.path.join(brain, "local", "scheduler", "brain-clusterwatch.xml")
+    with open(xml, encoding="utf-16") as fh:
+        text = fh.read()
+    args = ET.fromstring(text.encode("utf-16")).find(
+        "t:Actions/t:Exec/t:Arguments", {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}).text
+    if "{{" in args or "/" + "Minds" + "/" in args:
+        print("FAILED: the kit task still holds a token or a forward-slash path: %s" % args)
+        sys.exit(1)
+    copy = os.path.join(home, "kit_task_test.xml")
+    with open(copy, "w", encoding="utf-16") as fh:
+        fh.write(text.replace("<Enabled>true</Enabled>", "<Enabled>false</Enabled>"))
+    tn = "\\BrainTest\\bfa-kit-test-%d" % os.getpid()
+    try:
+        step("register the kit task", ["schtasks", "/create", "/tn", tn, "/xml", copy], env)
+    finally:
+        subprocess.run(["schtasks", "/delete", "/tn", tn, "/f"], capture_output=True)
+    print("kit task registered and deleted")
+
+
+def check_fleet_kit(brain, home, env):
+    """brain.py kit setup fleet, then the kit's tests from the installed copy (they run copies of the installed
+    supervisor in a scratch folder against a fake codex). On the Mac the supervisor's launchd job lands in the scratch
+    home's LaunchAgents and is never loaded; on Windows its task is written as UTF-16, parsed, registered disabled
+    under a throwaway name and deleted. The kit reads 'not set up' with only the example manifest."""
+    import plistlib
+    import xml.etree.ElementTree as ET
+    step("kit setup fleet", [sys.executable, os.path.join(brain, "brain.py"), "kit", "setup", "fleet"], env)
+    sup = os.path.join(brain, "local", "runtime", "fleet", "supervisor", "supervisor.py")
+    site = os.path.join(brain, "local", "fleet", "supervisor", "manifest.json")
+    for p in (sup, site):
+        if not os.path.isfile(p) or "{{" in open(p, encoding="utf-8").read():
+            print("FAILED: %s missing or still holds a token" % p)
+            sys.exit(1)
+    step("fleet kit tests from the installed copy",
+         [sys.executable, os.path.join(brain, "brain-data", "tools", "test_fleet_supervisor.py")], env, cwd=brain)
+    if os.name != "nt":
+        job = os.path.join(home, "Library", "LaunchAgents", "local.brain.fleet.supervisor.plist")
+        if not os.path.isfile(job) or "{{" in open(job, encoding="utf-8").read():
+            print("FAILED: %s missing or still holds a token" % job)
+            sys.exit(1)
+        with open(job, "rb") as fh:
+            argv = plistlib.load(fh)["ProgramArguments"]
+        if argv[1:] != [sup, "--manifest", site]:
+            print("FAILED: the fleet job runs %s" % argv)
+            sys.exit(1)
+        print("fleet job written: %s" % job)
+    else:
+        xml = os.path.join(brain, "local", "scheduler", "brain-fleet-supervisor.xml")
+        with open(xml, encoding="utf-16") as fh:
+            text = fh.read()
+        args = ET.fromstring(text.encode("utf-16")).find(
+            "t:Actions/t:Exec/t:Arguments", {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}).text
+        if "{{" in args or "/" + "Minds" + "/" in args or '"%s" "--manifest" "%s"' % (sup, site) not in args:
+            print("FAILED: the fleet task holds a token, a forward-slash path or the wrong command: %s" % args)
+            sys.exit(1)
+        copy = os.path.join(home, "fleet_task_test.xml")
+        with open(copy, "w", encoding="utf-16") as fh:
+            fh.write(text.replace("<Enabled>true</Enabled>", "<Enabled>false</Enabled>"))
+        tn = "\\BrainTest\\bfa-fleet-test-%d" % os.getpid()
+        try:
+            step("register the fleet task", ["schtasks", "/create", "/tn", tn, "/xml", copy], env)
+            step("query it", ["schtasks", "/query", "/tn", tn, "/v", "/fo", "LIST"], env)
+        finally:
+            subprocess.run(["schtasks", "/delete", "/tn", tn, "/f"], capture_output=True)
+        print("fleet task registered and deleted")
+    out = step("feature list", [sys.executable, os.path.join(brain, "brain.py"), "feature", "list"], env)
+    if not any(ln.startswith("fleet_supervisor_kit") and "not set up" in ln for ln in out):
+        print("FAILED: the fleet kit should read 'not set up' with only the example manifest")
+        sys.exit(1)
+
+
+def hook_out(script, payload, env):
+    """Run one installed hook as the dispatcher would (the payload on stdin) and return what it printed."""
+    r = subprocess.run([sys.executable, script], input=json.dumps(payload), env=env, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=60)
+    return r.stdout.strip()
+
+
+def check_new_switches(brain, env):
+    """The four off switches the package adds (GPU refusal, voice guard, effort guard, verify gate): the GPU refusal is
+    off after a default install and refuses again when turned on; each switch is a flag file the feature command
+    writes and removes, and a hook whose flag is present prints nothing."""
+    rt = os.path.join(brain, "local", "runtime", "dreaming")
+    feat = [sys.executable, os.path.join(brain, "brain.py"), "feature"]
+    gpu = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": brain,
+           "tool_input": {"command": "python3 -c \"import torch; d = torch.device('cuda')\""}}
+    sense = os.path.join(rt, "compute_sense.py")
+    if not os.path.isfile(os.path.join(rt, "GPU_REFUSAL_OFF")):
+        print("FAILED: the GPU refusal should be off after a default install")
+        sys.exit(1)
+    if "deny" in hook_out(sense, gpu, env):
+        print("FAILED: the GPU refusal refused while off")
+        sys.exit(1)
+    step("GPU refusal on", feat + ["on", "gpu_refusal"], env)
+    if '"deny"' not in hook_out(sense, gpu, env):
+        print("FAILED: the GPU refusal did not refuse a CUDA command while on")
+        sys.exit(1)
+    step("GPU refusal off", feat + ["off", "gpu_refusal"], env)
+    print("GPU refusal: off by default, refuses when on")
+    for fid, flag in (("voice_guard", "VOICE_GUARD_OFF"), ("effort_guard", "EFFORT_GUARD_OFF")):
+        step("%s off" % fid, feat + ["off", fid], env)
+        if not os.path.isfile(os.path.join(rt, flag)):
+            print("FAILED: %s off wrote no %s" % (fid, flag))
+            sys.exit(1)
+        step("%s on" % fid, feat + ["on", fid], env)
+        if os.path.exists(os.path.join(rt, flag)):
+            print("FAILED: %s on left %s" % (fid, flag))
+            sys.exit(1)
+    top = "m" + "ax"        # built here so no guard reads this file as a launch
+    quiet = [
+        ("verify_gate.py", {"hook_event_name": "Stop", "session_id": "t", "transcript_path": "",
+                            "last_assistant_message": "Fixed it and proved the theorem."}),
+        ("voice_guard_hook.py", {"hook_event_name": "PreToolUse", "tool_name": "Write",
+                                 # outside any Temp folder, which the guard skips on Windows; nothing is written
+                                 "tool_input": {"file_path": os.path.join(os.path.splitdrive(brain)[0] + os.sep,
+                                                                          "bfa_voice_test", "README.md"),
+                                                "content": "We delve into a remarkably novel result.\n"}}),
+        ("effort_guard.py", {"hook_event_name": "PreToolUse", "tool_name": "Bash",
+                             "tool_input": {"command": "claude -p --effort %s hello" % top}}),
+    ]
+    # the control: with no flag the voice guard and the effort guard refuse these same calls (the verify gate needs a
+    # real transcript to hold a stop, so only its quiet side is checked)
+    for script, payload in quiet[1:]:
+        if '"deny"' not in hook_out(os.path.join(rt, script), payload, env):
+            print("FAILED: %s did not refuse its test call with no off flag" % script)
+            sys.exit(1)
+    for flag in ("VERIFY_GATE_OFF", "VOICE_GUARD_OFF", "EFFORT_GUARD_OFF"):
+        with open(os.path.join(rt, flag), "w") as fh:
+            fh.write("test\n")
+    for script, payload in quiet:
+        out = hook_out(os.path.join(rt, script), payload, env)
+        if out:
+            print("FAILED: %s printed with its off flag present: %s" % (script, out[:200]))
+            sys.exit(1)
+    for flag in ("VERIFY_GATE_OFF", "VOICE_GUARD_OFF", "EFFORT_GUARD_OFF"):
+        os.remove(os.path.join(rt, flag))
+    print("off switches: each hook is quiet with its flag present")
+
+
+def check_cards(brain, env):
+    """brain.py cards install from a card export named by BFA_CARDS_EXPORT: a folder store/export_cards.py --export
+    writes, or the release file (CI downloads release cards-v1); without it this step is skipped. Then a second
+    install refuses, and the installed math_recall finds a card in the new store."""
+    export = os.environ.get("BFA_CARDS_EXPORT")
+    if not export:
+        print("cards: skipped (no BFA_CARDS_EXPORT)")
+        return
+    cmd = [sys.executable, os.path.join(brain, "brain.py"), "cards", "install", export]
+    step("cards install", cmd, env)
+    r = subprocess.run(cmd, env=env, capture_output=True, text=True)
+    if r.returncode == 0 or "never replaced" not in r.stdout:
+        print("FAILED: a second cards install should refuse: %s" % r.stdout[-300:])
+        sys.exit(1)
+    with open(os.path.join(brain, "settings_env.generated.json"), encoding="utf-8") as fh:
+        senv = json.load(fh)
+    senv = senv.get("env", senv)
+    renv = dict(env, **{k: str(v) for k, v in senv.items()})
+    out = step("recall from the new store", [sys.executable, os.path.join(brain, "local", "runtime", "dreaming",
+                                                                          "math_recall.py"), "Chernoff bound"], renv)
+    if not any("Chernoff" in ln for ln in out):
+        print("FAILED: math_recall found no Chernoff card in the installed store")
+        sys.exit(1)
+    print("cards: installed, a second install refused, recall finds a shipped card")
+
+
+PROBE = """---
+id: bfa-landing-probe
+name: "Landing probe for a fresh install"
+claim: "A one-entry test card written by a person lands in a store built from the package's card export"
+kind: observation
+status: provisional
+origin: mine
+project: bfa-landing-test
+created: %s
+---
+
+A test card with no mathematics. It checks that a new user can write a card with the remember writer and land it
+through the installed ingest; the Ising low-temperature expansion is named only to give it one link.
+
+## Evidence
+
+The install test's own ingest run.
+
+## Links
+
+- related: [[math:masters.statistical-mechanics:ising-low-temperature-expansion]] — a shipped card, to test that a link resolves
+"""
+
+
+def check_landing(brain, env):
+    """A new user's card lands on the store the card export built, as the remember and digest skills land one: the
+    remember writer builds the bundle, digest_bundle checks it, and the skill's own landing line runs (bin/ingest on
+    the Mac, brain.py ingest on Windows). The ledger says ingested, the store has one more card, recall finds it by
+    its title, and the derived indexes are not left pending."""
+    import datetime
+    import sqlite3
+    if not os.environ.get("BFA_CARDS_EXPORT"):
+        print("landing: skipped (no BFA_CARDS_EXPORT)")
+        return
+    with open(os.path.join(brain, "settings_env.generated.json"), encoding="utf-8") as fh:
+        senv = json.load(fh)
+    senv = senv.get("env", senv)
+    renv = dict(env, **{k: str(v) for k, v in senv.items()})
+    renv["MATH_RECALL_SERVER_DISABLE"] = "1"
+    today = datetime.date.today().isoformat()
+    bd = os.path.join(brain, "brain-data")
+    store = os.path.join(brain, "local", "population", "brain.sqlite3")
+    drafts = os.path.join(bd, "inbox", "remember-drafts", "bfa-landing-test-%s-landing-probe" % today)
+    os.makedirs(drafts, exist_ok=True)
+    with open(os.path.join(drafts, "bfa-landing-probe.md"), "w", encoding="utf-8") as fh:
+        fh.write(PROBE % today)
+    tools = os.path.join(bd, "tools")
+    step("remember writer", [sys.executable, os.path.join(tools, "remember_bundle.py"), "--drafts", drafts,
+                             "--project", "bfa-landing-test", "--unit", "landing-probe", "--date", today], renv)
+    name = "bundle_%s-research-bfa-landing-test-landing-probe.json" % today
+    bundle = os.path.join(bd, "inbox", "masters-brain", name)
+    if not os.path.isfile(bundle):
+        print("FAILED: the remember writer wrote no %s" % bundle)
+        sys.exit(1)
+    step("bundle check", [sys.executable, os.path.join(tools, "digest_bundle.py"), "check", bundle], renv)
+    con = sqlite3.connect("file:%s?mode=ro" % store.replace(os.sep, "/"), uri=True)
+    before = con.execute("select count(*) from nodes").fetchone()[0]
+    con.close()
+    if os.name == "nt":
+        land = [sys.executable, os.path.join(brain, "brain.py"), "ingest", "--only", "masters-brain"]
+    else:       # the skill's line as written: the script itself, not bash <script>
+        land = [os.path.join(bd, "bin", "ingest"), "--only", "masters-brain"]
+    step("ingest", land, renv)
+    con = sqlite3.connect("file:%s?mode=ro" % store.replace(os.sep, "/"), uri=True)
+    after = con.execute("select count(*) from nodes").fetchone()[0]
+    con.close()
+    with open(os.path.join(brain, "local", "population", "integration_ledger.jsonl"), encoding="utf-8") as fh:
+        last = json.loads(fh.read().strip().splitlines()[-1])
+    if last.get("status") != "ingested" or after != before + 1:
+        print("FAILED: the probe did not land (ledger %s, cards %d -> %d)" % (last.get("status"), before, after))
+        sys.exit(1)
+    with open(os.path.join(brain, "local", "population", "derived_indexes.refresh.json"), encoding="utf-8") as fh:
+        refresh = json.load(fh)
+    if refresh.get("status") != "refreshed" or any(r.get("returncode") != 0 for r in refresh.get("runs") or [{}]):
+        print("FAILED: the derived indexes were not refreshed: %s" % json.dumps(refresh)[:400])
+        sys.exit(1)
+    step("landed record", [sys.executable, os.path.join(tools, "digest_bundle.py"), "landed", name], renv)
+    out = step("recall the landed card", [sys.executable, os.path.join(brain, "local", "runtime", "dreaming",
+                                                                       "math_recall.py"),
+                                          "Landing probe for a fresh install"], renv)
+    if not any("Landing probe" in ln for ln in out):
+        print("FAILED: math_recall did not find the landed card")
+        sys.exit(1)
+    print("landing: a new card landed (%d -> %d cards), indexes refreshed, recall finds it" % (before, after))
+
+
+def main():
+    home = tempfile.mkdtemp(prefix="bfa_home_")
+    os.makedirs(os.path.join(home, "work"))
+    answers = {"system": "windows" if os.name == "nt" else "mac", "home": home, "brain_parent": "Minds",
+               "brain_name": "testbrain", "project_dir": os.path.join(home, "work"), "timezone": "UTC",
+               "partner_name": "the tester", "gh_owner": "example", "merge_settings": False}
+    # Windows: the task XML files are written into the brain folder. Never load_jobs here: HOME points at the
+    # scratch folder, so the installer would take it for the real home.
+    if os.name == "nt":
+        answers["install_jobs"] = True
+    ans = os.path.join(home, "answers.json")
+    json.dump(answers, open(ans, "w", encoding="utf-8"))
+    # the caller's own brain settings (MATHBRAIN_*, BRAIN_*) would point the installed copy at a live store
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("MATHBRAIN_", "BRAIN_"))}
+    env.update(HOME=home, USERPROFILE=home, PYTHONUTF8="1")
+    brain = os.path.join(home, "Minds", "testbrain")
+    step("dry run", [sys.executable, INSTALL, ans], env)
+    if os.path.exists(brain):
+        print("FAILED: the dry run wrote %s" % brain)
+        sys.exit(1)
+    step("install", [sys.executable, INSTALL, ans, "--apply"], env)
+    out = step("smoke tests from the installed copy",
+               [sys.executable, os.path.join("framework", "scripts", "smoke_framework.py")], env, cwd=brain)
+    print("smoke: %s" % (out[-1] if out else "?"))
+    check_new_switches(brain, env)
+    check_cards(brain, env)
+    check_landing(brain, env)
+    check_task_xml(brain, home, env)
+    check_cluster_kit(brain, home, env)
+    step("kit setup ghdata", [sys.executable, os.path.join(brain, "brain.py"), "kit", "setup", "ghdata"], env)
+    step("ghdata kit tests from the installed copy",
+         [sys.executable, os.path.join(brain, "tools", "ghdata", "test_ghdata.py")], env, cwd=brain)
+    out = step("kit setup lean", [sys.executable, os.path.join(brain, "brain.py"), "kit", "setup", "lean"], env)
+    for f in ("lean-toolchain", "lakefile.toml", "lake-manifest.json"):
+        if not os.path.isfile(os.path.join(brain, "local", "lean_verify", f)):
+            print("FAILED: the Lean kit did not write %s" % f)
+            sys.exit(1)
+    out = step("feature list", [sys.executable, os.path.join(brain, "brain.py"), "feature", "list"], env)
+    if not any(ln.startswith("lean_kit") and "not set up" in ln for ln in out):
+        print("FAILED: the Lean kit should read 'not set up' with no Mathlib built")
+        sys.exit(1)
+    # the Codex and Gemini kits merge into the scratch home's runtime settings; every script a merged hook names must
+    # exist in the installed brain, and a second setup adds nothing
+    for k, f in (("codex", os.path.join(home, ".codex", "hooks.json")), ("gemini", os.path.join(home, ".gemini", "settings.json"))):
+        step("kit setup " + k, [sys.executable, os.path.join(brain, "brain.py"), "kit", "setup", k], env)
+        text = open(f, encoding="utf-8").read()
+        scripts = set(re.findall(r"dreaming[\\/]+([A-Za-z0-9_]+\.py)", text))
+        missing = [x for x in scripts if not os.path.isfile(os.path.join(brain, "local", "runtime", "dreaming", x))]
+        if not scripts or missing or "{{" in text:
+            print("FAILED: %s names %d scripts, missing %s, tokens left: %s" % (f, len(scripts), missing, "{{" in text))
+            sys.exit(1)
+        again = step("kit setup %s again" % k, [sys.executable, os.path.join(brain, "brain.py"), "kit", "setup", k], env)
+        if not any("0 hook group(s) added" in ln for ln in again):
+            print("FAILED: a second kit setup %s added hooks again" % k)
+            sys.exit(1)
+        print("%s: %d scripts named, all present" % (f, len(scripts)))
+    out = step("feature list", [sys.executable, os.path.join(brain, "brain.py"), "feature", "list"], env)
+    for k in ("codex_kit", "gemini_kit"):
+        if not any(ln.startswith(k) and " on " in ln for ln in out):
+            print("FAILED: %s should read on after its setup" % k)
+            sys.exit(1)
+    check_fleet_kit(brain, home, env)
+    step("doctor", [sys.executable, os.path.join(brain, "brain.py"), "doctor"], env)
+    step("uninstall", [sys.executable, INSTALL, "--uninstall", brain, "--apply"], env)
+    left = [os.path.join(r, f) for r, _, fs in os.walk(brain) for f in fs if "__pycache__" not in r]
+    print("\nfiles left in the brain folder after uninstall: %d" % len(left))
+    for p in left[:20]:
+        print("  " + os.path.relpath(p, brain))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

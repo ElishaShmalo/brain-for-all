@@ -1,0 +1,21 @@
+{
+  "_about": "The ghdata kit's site file. Copy to <brain folder>/local/agents_work/ghdata-agent/site.json and fill every value; the setup step (SETUP.md) does this with you. Keys starting with _ are comments and are ignored. While any value still holds <...>, the kit stays not set up. The state folder itself is not set here: it is always the folder this file sits in (GHDATA_STATE names another, for tests).",
+  "_about_account": "The GitHub account (a user or an organisation) that owns the data repositories. Publishing goes only to repositories in this account or in other_owners; the tool and the audit hook both refuse any other. `gh api user --jq .login` prints the account gh is logged in as.",
+  "account": "<account>",
+  "_about_other_owners": "Further accounts or organisations data may be published to (a lab's organisation, say). Usually empty.",
+  "other_owners": [],
+  "_about_repo_name": "The naming rule for data repositories: one private repository per project, holding only releases. {project} stands for the code repository's folder name. The audit hook protects every repository whose name follows this rule from release deletes and overwrites, in any account.",
+  "repo_name": "{project}-data",
+  "_about_public_ok": "Repositories (account/name) that may be public. Empty means every data repository must be private; only the user adds to this list.",
+  "public_ok": [],
+  "_about_manifest_dir": "The folder, inside each code repository, where the manifests (<dataset>.json) are committed.",
+  "manifest_dir": "data_manifest",
+  "_about_stage_root": "Where packed stages go before publishing (<stage_root>/<project>/<dataset>/), outside any git repository. ~ is your home folder.",
+  "stage_root": "~/ghdata_stage",
+  "_about_big_data_dir": "A folder (an external drive, say) where fetched data over big_data_gb goes, as <big_data_dir>/<project>/; null to keep all data in the project's own data folder.",
+  "big_data_dir": null,
+  "_about_big_data_gb": "The size in GB above which fetched data goes under big_data_dir.",
+  "big_data_gb": 1,
+  "_about_tasks_glob": "Where Claude Code keeps the output of a Bash call sent to the background, with {session} and {task} in it; the hooks read it to see how a background publish ended. null uses /tmp/claude-*/*/{session}/tasks/{task}.output on a Mac or Linux and a guess under the temporary folder on Windows.",
+  "tasks_glob": null
+}

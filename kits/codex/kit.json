@@ -1,0 +1,16 @@
+{
+  "_about": "What the Codex kit's setup step does (`brain.py kit setup codex`): it renders the framework's Codex hook wiring (framework/hooks/hooks.codex.template.json) for this brain and merges it into Codex's user hooks (~/.codex/hooks.json, backed up first; hooks already there are kept). The kit is set up once that file names this brain.",
+  "name": "codex",
+  "state": "not set up",
+  "setup": "SETUP.md",
+  "ready_file": "~/.codex/hooks.json",
+  "ready_text": "<brain>/local/runtime/dreaming",
+  "files": {},
+  "hooks": [],
+  "hook_files": [
+    {
+      "template": "<brain>/framework/hooks/hooks.codex.template.json",
+      "to": "~/.codex/hooks.json"
+    }
+  ]
+}

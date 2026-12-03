@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The meaning sidecar and the lexical index every 3 hours, as the creator's BrainEmbeddingRefresh (3 Dec 2026).
+     embedding_refresh_job.sh runs the incremental embedding build and publish, then bm25_refresh_if_stale.py.
+     Install: cp this file to ~/Library/LaunchAgents/, then launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.brain.embeddingrefresh.plist
+     Off: touch ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/EMBEDDING_REFRESH_OFF, or launchctl bootout gui/$(id -u)/local.brain.embeddingrefresh -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.brain.embeddingrefresh</string>
+  <key>ProgramArguments</key><array>
+    <string>/bin/zsh</string><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/tools/embedding_refresh_job.sh</string>
+  </array>
+  <key>WorkingDirectory</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>/Library/Frameworks/Python.framework/Versions/3.13/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>PYTHONUTF8</key><string>1</string>
+  </dict>
+  <key>StartInterval</key><integer>10800</integer>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>10</integer>
+  <key>StandardOutPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/logs/launchd_embeddingrefresh.log</string>
+  <key>StandardErrorPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/logs/launchd_embeddingrefresh.log</string>
+</dict></plist>

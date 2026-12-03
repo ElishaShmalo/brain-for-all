@@ -1,0 +1,8 @@
+# Dream steps switched off or made report-only on this Mac (read by run_dream.py). One line each:
+#   <step name> | off|report | <why>
+# Delete a line to switch the step back on. Set on the maker's "skip what isn't vital".
+strong-node observe watch | off | observe-only watch; its brain runtime path/generation pin is a Windows install artifact, invalid here
+regression gate | report | 38 of 42 checks passed on 25 Nov; the topic floor (1500) is sized for a far larger brain, and the judge checks had no verdicts to read; from 26 Nov the REM's verdicts are merged into judged_nightly.jsonl (judged_inbox_merge.py), none yet; read its VERDICT in the dream log
+project-memory hourly | off | not ported: needs ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-framework/private/projects.json and a governor state file, neither on this Mac; no hook reads its cache (hook_dispatch_list.json, settings.json); project context comes from brain-data hooks/project_wake (2026-11-25, T-20261125-003)
+eval_memory_age | report | 2 Dec 2026: exits 1 while its verdict is DATA-GATED (not enough exact-create evidence yet); the creator logs it as nonfatal (run_dream.ps1)
+math transport | off | the maker: the transport runs every 15 minutes (twice a day until 11:4x) from launchd local.brain.mathtransport (brain-data/tools/math_transport_job.sh) instead of in the dream; delete this line to hand it back to the dream

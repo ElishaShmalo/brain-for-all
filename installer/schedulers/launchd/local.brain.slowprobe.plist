@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The slowness probe's Mac half (slow_probe_mac.py), the laptop's SlowProbe10m task: every 10 minutes it writes
+     ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/compute/slow_state.json for the slow_sense hook and appends a row to
+     slow_history.jsonl beside it. Measures only; it stops and kills nothing. About 1-10 s a run.
+     Not installed until the owner says yes:
+     cp this file to ~/Library/LaunchAgents/, then launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.brain.slowprobe.plist
+     Off: launchctl bootout gui/$(id -u)/local.brain.slowprobe, then remove compute/slow_state.json, or slow_sense will
+     report the probe STALE to every session (it does that 35 minutes after the last run). -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.brain.slowprobe</string>
+  <key>ProgramArguments</key><array>
+    <string>{{PYTHON}}</string><string>-s</string><string>-B</string>
+    <string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/slow_probe_mac.py</string>
+  </array>
+  <key>WorkingDirectory</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/compute</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>/Library/Frameworks/Python.framework/Versions/3.13/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>StartInterval</key><integer>600</integer>
+  <key>RunAtLoad</key><true/>
+  <!-- Standard, not Background and not niced, on purpose: the laptop probe opts itself out of power throttling because
+       the hooks it times run at normal priority, and a throttled probe would time the throttle. It is light: about
+       0.1 s of CPU a run, plus an 8 s capped walk of the scratch folder every 6 hours. -->
+  <key>ProcessType</key><string>Standard</string>
+  <key>StandardOutPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/compute/slow_probe_launchd.log</string>
+  <key>StandardErrorPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/compute/slow_probe_launchd.log</string>
+</dict></plist>

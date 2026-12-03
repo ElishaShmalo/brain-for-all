@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The brain graph's hourly capture (run_graph.py capture: new transcript bytes -> touch events, the learner, the
+     memories into the sidecar, the fast layer), nice 10 and low-priority I/O. Not installed until the owner says yes:
+     cp this file to ~/Library/LaunchAgents/, then launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.brain.graph.capture.plist
+     Off: launchctl bootout gui/$(id -u)/local.brain.graph.capture -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.brain.graph.capture</string>
+  <key>ProgramArguments</key><array>
+    <string>{{PYTHON}}</string><string>-s</string>
+    <string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/bin/run_graph.py</string><string>capture</string>
+  </array>
+  <key>WorkingDirectory</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>/Library/Frameworks/Python.framework/Versions/3.13/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>BRAIN_SLUG</key><string>{{BRAIN_SLUG}}</string>
+  </dict>
+  <key>StartCalendarInterval</key><dict><key>Minute</key><integer>7</integer></dict>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>10</integer>
+  <key>StandardOutPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/logs/launchd_capture.log</string>
+  <key>StandardErrorPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/logs/launchd_capture.log</string>
+</dict></plist>

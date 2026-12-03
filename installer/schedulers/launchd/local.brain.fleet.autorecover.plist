@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Fleet crash recovery at login (Mac twin of autorecover.vbs, 2026-11-30): runs once when the owner logs in. Three
+     gates before anything opens: the opt-in flag fleet/AUTORECOVER_ON, once per boot (watch/autorecover_lastboot.txt),
+     and evidence that this boot followed a crash (a kernel panic report written at boot). Only then, after 45 s, one
+     faithful relaunch pass (fleet_mac.py relaunch, faithful mode), which skips live sessions and holds a 10-minute pass lock. Log: watch/autorecover.log.
+     Not installed until the owner says yes:
+     cp this file to ~/Library/LaunchAgents/, then launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.brain.fleet.autorecover.plist
+     Off: rm ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/fleet/AUTORECOVER_ON (the default), or launchctl bootout gui/$(id -u)/local.brain.fleet.autorecover -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.brain.fleet.autorecover</string>
+  <key>ProgramArguments</key><array>
+    <string>{{PYTHON}}</string><string>-s</string>
+    <string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/fleet/fleet_mac.py</string><string>autorecover</string>
+  </array>
+  <key>WorkingDirectory</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/fleet</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>/Library/Frameworks/Python.framework/Versions/3.13/bin:{{USERPROFILE}}/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>LimitLoadToSessionType</key><string>Aqua</string>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>10</integer>
+  <key>StandardOutPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/fleet/watch/launchd_autorecover.log</string>
+  <key>StandardErrorPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/fleet/watch/launchd_autorecover.log</string>
+</dict></plist>

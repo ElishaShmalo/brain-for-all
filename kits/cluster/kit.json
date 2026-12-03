@@ -1,0 +1,75 @@
+{
+  "_about": "What the cluster kit's setup step installs (brain.py kit setup cluster). Paths on the left are in this kit, on the right in the brain folder; {{...}} are the package's install tokens.",
+  "name": "cluster",
+  "state": "not set up",
+  "setup": "SETUP.md",
+  "site_file": "<brain>/local/agents_work/cluster-agent/site.json",
+  "site_example": "site.example.json",
+  "files": {
+    "brain-data/tools/cluster.py": "<brain>/brain-data/tools/cluster.py",
+    "brain-data/tools/test_cluster.py": "<brain>/brain-data/tools/test_cluster.py",
+    "brain-data/hooks/cluster/": "<brain>/brain-data/hooks/cluster/",
+    "agent_tools/skills/cluster/": "~/.claude/skills/cluster/",
+    "site.example.json": "<brain>/local/agents_work/cluster-agent/site.example.json"
+  },
+  "hooks": [
+    {
+      "event": "PreToolUse",
+      "matcher": "Bash",
+      "script": "brain-data/hooks/cluster/cluster_guard.py"
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Bash",
+      "script": "brain-data/hooks/cluster/cluster_stage.py"
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "Bash",
+      "script": "brain-data/hooks/cluster/cluster_stage.py"
+    },
+    {
+      "event": "PostToolUseFailure",
+      "matcher": "Bash",
+      "script": "brain-data/hooks/cluster/cluster_stage.py"
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "Bash",
+      "script": "brain-data/hooks/cluster/cluster_record.py"
+    },
+    {
+      "event": "UserPromptSubmit",
+      "matcher": "",
+      "script": "brain-data/hooks/cluster/cluster_news.py"
+    },
+    {
+      "event": "Stop",
+      "matcher": "",
+      "script": "brain-data/hooks/cluster/cluster_stop.py"
+    }
+  ],
+  "jobs": {
+    "mac": {
+      "template": "schedulers/launchd/local.brain.clusterwatch.plist",
+      "to": "~/Library/LaunchAgents/local.brain.clusterwatch.plist"
+    },
+    "windows": {
+      "template": "schedulers/windows/brain-clusterwatch.xml",
+      "to": "<brain>/local/scheduler/brain-clusterwatch.xml",
+      "task": "\\Brain\\brain-clusterwatch"
+    }
+  },
+  "allow": "Bash(python3 <brain>/brain-data/tools/cluster.py:*) - optional, asked at setup; without it every call asks",
+  "off": {
+    "tool": "<state>/OFF",
+    "guard": "<state>/GUARD_OFF",
+    "stage": "<state>/STAGE_OFF",
+    "record": "<state>/RECORD_OFF",
+    "news": "<state>/NEWS_OFF",
+    "stop": "<state>/STOP_HOOK_OFF",
+    "watcher": "<state>/WATCH_OFF",
+    "keep awake while waiting (Mac)": "<state>/AWAKE_OFF"
+  },
+  "test": "python3 brain-data/tools/test_cluster.py"
+}

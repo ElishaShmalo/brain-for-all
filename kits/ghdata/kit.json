@@ -1,0 +1,76 @@
+{
+  "_about": "What the ghdata kit's setup step installs (`brain.py kit setup ghdata`). Paths on the left are in this kit, on the right in the brain folder; {{...}} are the package's install tokens, expanded when the files are copied.",
+  "name": "ghdata",
+  "state": "not set up",
+  "setup": "SETUP.md",
+  "site_file": "<brain>/local/agents_work/ghdata-agent/site.json",
+  "site_example": "site.example.json",
+  "files": {
+    "tools/ghdata/ghdata.py": "<brain>/tools/ghdata/ghdata.py",
+    "tools/ghdata/test_ghdata.py": "<brain>/tools/ghdata/test_ghdata.py",
+    "brain-data/hooks/ghdata/": "<brain>/brain-data/hooks/ghdata/",
+    "agent_tools/skills/ghdata/": "~/.claude/skills/ghdata/",
+    "site.example.json": "<brain>/local/agents_work/ghdata-agent/site.example.json"
+  },
+  "hooks": [
+    {
+      "event": "PreToolUse",
+      "matcher": "Bash",
+      "script": "brain-data/hooks/ghdata/ghdata_audit.py"
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "Bash",
+      "script": "brain-data/hooks/ghdata/ghdata_log.py"
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "Bash",
+      "script": "brain-data/hooks/ghdata/ghdata_audit.py"
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "Bash",
+      "script": "brain-data/hooks/ghdata/ghdata_check.py"
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "Bash",
+      "script": "brain-data/hooks/ghdata/ghdata_offer.py"
+    },
+    {
+      "event": "PostToolUseFailure",
+      "matcher": "Bash",
+      "script": "brain-data/hooks/ghdata/ghdata_log.py"
+    },
+    {
+      "event": "PostToolUseFailure",
+      "matcher": "Bash",
+      "script": "brain-data/hooks/ghdata/ghdata_check.py"
+    },
+    {
+      "event": "Stop",
+      "matcher": "",
+      "script": "brain-data/hooks/ghdata/ghdata_log.py"
+    },
+    {
+      "event": "Stop",
+      "matcher": "",
+      "script": "brain-data/hooks/ghdata/ghdata_check.py"
+    },
+    {
+      "event": "Stop",
+      "matcher": "",
+      "script": "brain-data/hooks/ghdata/ghdata_offer.py"
+    }
+  ],
+  "jobs": {},
+  "allow": "Bash(python3 <brain>/tools/ghdata/ghdata.py:*) - optional, asked at setup; without it every call asks. The audit hook still checks every publish.",
+  "off": {
+    "log": "<state>/LOG_OFF",
+    "audit (the publish guard)": "<state>/AUDIT_OFF",
+    "check after a publish": "<state>/CHECK_OFF",
+    "offer after a cluster fetch": "<state>/OFFER_OFF"
+  },
+  "test": "python3 tools/ghdata/test_ghdata.py"
+}

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The cluster watcher (cluster kit): every 10 minutes one `cluster.py watch` poll over the user's connection. It polls
+     only while a job is queued or running or a submission is unresolved, so an unused shared connection still closes
+     by itself. State changes go to ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/agents_work/cluster-agent/events.jsonl, which
+     the cluster_news hook reads.
+     Written by the kit's setup step, not by the install: the kit starts not set up.
+     Load: launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.brain.clusterwatch.plist
+     Off: touch ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/agents_work/cluster-agent/WATCH_OFF (a pause), or
+     launchctl bootout gui/$(id -u)/local.brain.clusterwatch -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.brain.clusterwatch</string>
+  <key>ProgramArguments</key><array>
+    <string>{{PYTHON}}</string><string>-s</string>
+    <string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/tools/cluster.py</string><string>--agent</string><string>watcher</string><string>watch</string>
+  </array>
+  <key>WorkingDirectory</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/agents_work/cluster-agent</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin</string>
+  </dict>
+  <key>StartInterval</key><integer>600</integer>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>15</integer>
+  <key>StandardOutPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/agents_work/cluster-agent/logs/watch.log</string>
+  <key>StandardErrorPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/agents_work/cluster-agent/logs/watch.log</string>
+</dict></plist>

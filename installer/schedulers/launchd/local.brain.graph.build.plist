@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The brain graph's six-hourly build (run_graph.py build: store/ rebuilt from all touch events, then the sidecar the
+     membrane reads, the recall walk and the fast layer), nice 10 and low-priority I/O. Not installed until the owner says yes:
+     cp this file to ~/Library/LaunchAgents/, then launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.brain.graph.build.plist
+     Off: launchctl bootout gui/$(id -u)/local.brain.graph.build -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.brain.graph.build</string>
+  <key>ProgramArguments</key><array>
+    <string>{{PYTHON}}</string><string>-s</string>
+    <string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/bin/run_graph.py</string><string>build</string>
+  </array>
+  <key>WorkingDirectory</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>/Library/Frameworks/Python.framework/Versions/3.13/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>BRAIN_SLUG</key><string>{{BRAIN_SLUG}}</string>
+  </dict>
+  <key>StartCalendarInterval</key><array><dict><key>Hour</key><integer>0</integer><key>Minute</key><integer>37</integer></dict><dict><key>Hour</key><integer>6</integer><key>Minute</key><integer>37</integer></dict><dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>37</integer></dict><dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>37</integer></dict></array>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>10</integer>
+  <key>StandardOutPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/logs/launchd_build.log</string>
+  <key>StandardErrorPath</key><string>{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/logs/launchd_build.log</string>
+</dict></plist>

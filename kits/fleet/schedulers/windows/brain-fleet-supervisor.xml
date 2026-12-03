@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- brain-fleet-supervisor (fleet kit): written into <brain folder>/local/scheduler by `brain.py kit setup fleet`
+     (tokens expanded, paths with backslashes, saved as UTF-16), not by the install: the kit starts not set up.
+     Our reading of the framework's fleet/supervisor/install_task.ps1: at logon and every minute, hidden, as the
+     logged-on user with least privilege, a new run never started while one is going, two days at most.
+     Register it once a real worker is enrolled in the kit's manifest, under the creator's name, which the
+     supervisor uses to disable its own task when every worker is done:
+       schtasks /create /tn "\FleetContinuitySupervisor" /xml "<brain folder>\local\scheduler\brain-fleet-supervisor.xml"
+     Off: create STOP in local\runtime\fleet\supervisor (the supervisor then disables this task), or disable the task. -->
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>At logon and every minute: the fleet supervisor (supervisor.py), which resumes the Codex threads enrolled in the fleet kit's manifest with a read-only codex exec resume.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      <UserId>{{WIN_USER}}</UserId>
+    </LogonTrigger>
+    <TimeTrigger>
+      <Repetition>
+        <Interval>PT1M</Interval>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+      <StartBoundary>2026-01-01T00:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{{WIN_USER}}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>P2D</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>%SystemRoot%\System32\wscript.exe</Command>
+      <Arguments>//B //Nologo "{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\scheduler\run_hidden.vbs" /dir:"{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\fleet\supervisor" /log:"{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\fleet\supervisor\task.log" "{{PYTHON}}" "{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\fleet\supervisor\supervisor.py" "--manifest" "{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\fleet\supervisor\manifest.json"</Arguments>
+      <WorkingDirectory>{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\fleet\supervisor</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>

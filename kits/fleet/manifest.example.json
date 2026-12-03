@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "controller": {
+    "max_concurrent": 2,
+    "sample_interval_seconds": 60,
+    "accounting_poll_seconds": 5
+  },
+  "workers": [
+    {
+      "thread_id": "<the Codex thread id to resume, a UUID>",
+      "runtime": "codex",
+      "mesh_agent_id": "<the worker's mesh id: letters, digits and . _ : ->",
+      "task": "<one line: the read-only work the thread continues>",
+      "cwd": "<absolute path of the folder the thread works in>",
+      "enabled": false,
+      "service_until": "<end of service in UTC, like 2030-01-31T18:00:00Z>",
+      "active_seconds_required": 0,
+      "enrollment_id": "<a new UUID for this enrollment>"
+    }
+  ]
+}
