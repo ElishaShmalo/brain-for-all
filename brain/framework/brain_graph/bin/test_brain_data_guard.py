@@ -15,7 +15,7 @@ import brain_data_guard as G  # noqa: E402
 
 DENY = [
     r"rm -rf ~/.claude/projects/{{BRAIN_SLUG}}/abc.jsonl",
-    r"rm -f {{USERPROFILE}}/.claude/brain_graph/events_touch.jsonl",
+    r"rm -f {{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/events_touch.jsonl",
     r"cd /tmp && rm -r ~/.codex/sessions/2026/07",
     r"Remove-Item ~\.codex\sessions\2026\09 -Recurse -Force",
     r"Get-ChildItem ~\.claude\projects -Filter *.jsonl | Remove-Item",
@@ -23,7 +23,7 @@ DENY = [
     r"del ~\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\instinct_fires.2026-07.tsv",
     r"git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo rm -r 11_raw_session_transcripts/claude_projects",
     r"find ~/.claude/projects -name '*.jsonl' -mtime +30 -delete",
-    r"find {{USERPROFILE}}/.claude/dreaming/.math_sense_sessions -type f -exec rm {} +",
+    r"find {{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/.math_sense_sessions -type f -exec rm {} +",
     r"sudo rm ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo/12_cognitive_architecture/brain_graph/results/LIVE_MEMBRANE_STUDY_x.json",
     r"rm ~/bank_recall_keys_quarantine/recall_keys.jsonl",
     # 30 Nov: wrapped python delete calls (expanduser, os.path.join, environ HOME, Path(...).unlink), both quote styles
@@ -53,7 +53,7 @@ ALLOW = [
     r"rm -rf ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/study/store_wfB_hist",
     r"""python -c "import os; d=open(os.path.expanduser(r'~/.claude/projects/x.jsonl')).read(); os.remove('/tmp/y')" """,
     r"git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo rm --cached 05_other/file.txt",
-    r"rm -f {{USERPROFILE}}/.claude/brain_graph/repo_roots_cache.json",
+    r"rm -f {{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/repo_roots_cache.json",
     # 30 Nov controls for the wrapped forms: reads, prints, copies, derived files, temp and unanchored joins
     r"""python3 -c 'import os; print(os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/STATUS.json"))'""",
     r"""python3 -c "import os; os.remove(os.path.join('/tmp', 'brain_graph', 'x.json'))" """,

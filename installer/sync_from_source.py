@@ -216,7 +216,9 @@ PACKAGE_OWN = {
 
 
 def patch(rel, text):
-    for old, new in PATCHES.get(rel.replace(os.sep, "/"), []):
+    # the inventory spells some paths in lower case (skill.md for SKILL.md); this disk and NTFS ignore case
+    key = rel.replace(os.sep, "/").lower()
+    for old, new in next((v for k, v in PATCHES.items() if k.lower() == key), []):
         if text.count(old) != 1:
             raise SystemExit("PATCH NO LONGER FITS: %s: %r found %d times" % (rel, old[:60], text.count(old)))
         text = text.replace(old, new)

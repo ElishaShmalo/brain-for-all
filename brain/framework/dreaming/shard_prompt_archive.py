@@ -35,8 +35,7 @@ import os
 import sys
 
 LIVE = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "memory", "prompts", "PROMPTS.jsonl")
-REPO_PROMPTS = os.path.expanduser(
-    r"~\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\brain-repo\01_ai_consciousness\claude\memory\prompts")
+REPO_PROMPTS = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "brain-repo", "01_ai_consciousness", "claude", "memory", "prompts")
 ARCHIVE = os.path.join(REPO_PROMPTS, "archive")
 UNDATED = "UNDATED"
 

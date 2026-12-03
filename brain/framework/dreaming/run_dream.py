@@ -136,6 +136,9 @@ TAIL = [
     # staged generation through the authority pointer - the builder alone never replaces the live sidecar
     EMB_REFRESH,
     ("embedding publish", ["publish_memory_embeddings.py", "--staged", os.path.join(BASE, "memory_embeddings.next.npz")]),
+    # the creator's rotation (prune_embedding_generations.py): keep the 6 newest generations and the live one, only
+    # after a publish that passed this run (the maker's yes)
+    ("embedding generation prune", ["prune_embedding_generations.py", "--keep", "6", "--apply"]),
     # the creator's measurement tail (run_dream.ps1:805-894), ported 2 Dec 2026 (hole #6 of the 1 Dec scan) in his order and
     # with his gating (AFTER_OK below): the memory-access ledger is promoted only after its regression eval passes, and
     # the surface-conversion observer runs only on a fresh ledger; the eligibility sidecar only after its eval. All are
@@ -176,6 +179,7 @@ AFTER_OK = {
     "build_memory_access (ledger promotion)": "eval_memory_access",
     "eval_surface_conversion": "build_memory_access (ledger promotion)",
     "eligibility_credit write": "eval_eligibility_credit",
+    "embedding generation prune": "embedding publish",
 }
 
 
