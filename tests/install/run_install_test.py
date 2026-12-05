@@ -184,7 +184,8 @@ def check_new_switches(brain, env):
         sys.exit(1)
     step("GPU refusal off", feat + ["off", "gpu_refusal"], env)
     print("GPU refusal: off by default, refuses when on")
-    for fid, flag in (("voice_guard", "VOICE_GUARD_OFF"), ("effort_guard", "EFFORT_GUARD_OFF")):
+    for fid, flag in (("voice_guard", "VOICE_GUARD_OFF"), ("effort_guard", "EFFORT_GUARD_OFF"),
+                      ("codex_profile_hooks", "CODEX_PROFILE_HOOKS_OFF")):
         step("%s off" % fid, feat + ["off", fid], env)
         if not os.path.isfile(os.path.join(rt, flag)):
             print("FAILED: %s off wrote no %s" % (fid, flag))
@@ -204,6 +205,8 @@ def check_new_switches(brain, env):
                                                 "content": "We delve into a remarkably novel result.\n"}}),
         ("effort_guard.py", {"hook_event_name": "PreToolUse", "tool_name": "Bash",
                              "tool_input": {"command": "claude -p --effort %s hello" % top}}),
+        ("codex_profile_hooks.py", {"hook_event_name": "PreToolUse", "tool_name": "Bash",
+                                    "tool_input": {"command": "codex exec --disable hooks hello"}}),
     ]
     # the control: with no flag the voice guard and the effort guard refuse these same calls (the verify gate needs a
     # real transcript to hold a stop, so only its quiet side is checked)
@@ -211,7 +214,7 @@ def check_new_switches(brain, env):
         if '"deny"' not in hook_out(os.path.join(rt, script), payload, env):
             print("FAILED: %s did not refuse its test call with no off flag" % script)
             sys.exit(1)
-    for flag in ("VERIFY_GATE_OFF", "VOICE_GUARD_OFF", "EFFORT_GUARD_OFF"):
+    for flag in ("VERIFY_GATE_OFF", "VOICE_GUARD_OFF", "EFFORT_GUARD_OFF", "CODEX_PROFILE_HOOKS_OFF"):
         with open(os.path.join(rt, flag), "w") as fh:
             fh.write("test\n")
     for script, payload in quiet:
@@ -219,7 +222,7 @@ def check_new_switches(brain, env):
         if out:
             print("FAILED: %s printed with its off flag present: %s" % (script, out[:200]))
             sys.exit(1)
-    for flag in ("VERIFY_GATE_OFF", "VOICE_GUARD_OFF", "EFFORT_GUARD_OFF"):
+    for flag in ("VERIFY_GATE_OFF", "VOICE_GUARD_OFF", "EFFORT_GUARD_OFF", "CODEX_PROFILE_HOOKS_OFF"):
         os.remove(os.path.join(rt, flag))
     print("off switches: each hook is quiet with its flag present")
 

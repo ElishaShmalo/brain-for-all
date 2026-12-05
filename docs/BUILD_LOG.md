@@ -381,3 +381,28 @@ on the Mac, `brain.py ingest` on Windows), and checks the ledger, the card count
 Still open: the source brain's `brain-data` is a git repository and has the remember skill's `projects.json`; a new
 install has neither, so the skills' commit steps do not apply there. The audited route (pass, release, a recorded
 read through `brain.py his`) ran by hand on the Mac only, not in the test.
+
+## 5 December 2026
+
+The creator answered the open questions (brain-framework-public 8836660). What came in directly:
+
+- `proof_audit_knowledge.json`, proof_sense's notes on 299 named results, ships beside proof_sense.py.
+- `dream_git_sync.ps1` is his current copy, with Clear-StaleIndexLock. It calls `merge_branch_api.py`, which is not
+  public; without it the script logs that the tool is missing and keeps the dream commit local.
+- The governor has one tree, `local/brain-repo/12_cognitive_architecture/compute_governor`. The installer, both
+  launchers and both tasks now use it, and the launchers start PowerShell by its full path, which is what the
+  install's 60-second identity check expects. `azure_poll` is retired: the governor no longer starts it and the
+  install no longer requires it, which on a new machine had stopped the install before it began.
+- `codex_profile_hooks.py` and `push_reminder.py` are public, and the hook list already named them, so they ship.
+  `push_reminder.py` is the package's own version, a plain reminder that names `<brain>/PUSH_ROUTING.md`.
+  `codex_profile_hooks.py` refuses a Codex launch with its hooks turned off, so it gets an off switch like the other
+  hooks that refuse a call (`CODEX_PROFILE_HOOKS_OFF`, in `features.json`); the install test checks it refuses with
+  no flag and is quiet with one.
+- No task in `installer/schedulers/windows` starts `fleet/wake_after_limit.ps1`, and on his machine nothing does.
+
+The two governor tasks now start in that same folder.
+
+Tested: the install test on the Mac, and the install CI on both systems (green). The Windows CI does not run the
+governor's or the dream sync's own PowerShell tests, so those changes were read, not run.
+Still to do: his Windows task exports, the merge of his `math_transport.py` into the Mac port, the hook template
+against his 60 public hooks, and the rest of his two repositories.

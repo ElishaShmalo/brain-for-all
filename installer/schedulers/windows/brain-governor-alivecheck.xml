@@ -46,7 +46,7 @@
     <Exec>
       <Command>%SystemRoot%\System32\wscript.exe</Command>
       <Arguments>//B //Nologo "{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\brain-repo\12_cognitive_architecture\compute_governor\launch_alive_check.vbs"</Arguments>
-      <WorkingDirectory>{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\framework-tree\governor</WorkingDirectory>
+      <WorkingDirectory>{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\brain-repo\12_cognitive_architecture\compute_governor</WorkingDirectory>
     </Exec>
   </Actions>
 </Task>

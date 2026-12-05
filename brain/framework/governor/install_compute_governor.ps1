@@ -27,9 +27,8 @@ function Test-CanonicalGovernorProcess($Process, [string]$GovScript) {
         return $false
     }
     $powerShellExe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
-    # (The maker approved): launch_compute_governor.vbs starts a bare powershell.exe, so that spelling is
-    # accepted too; the -File script must still match exactly.
-    $pattern = '^\s*(?:"{0}"|{0}|powershell\.exe)\s+-NoProfile\s+-NonInteractive\s+' +
+    # The launcher starts PowerShell by this full path (the creator's install), and the -File script must match.
+    $pattern = '^\s*(?:"{0}"|{0})\s+-NoProfile\s+-NonInteractive\s+' +
         '-ExecutionPolicy\s+Bypass\s+-File\s+"{1}"\s*$'
     $pattern = $pattern -f [regex]::Escape($powerShellExe), [regex]::Escape($GovScript)
     return [bool]($Process.CommandLine -match $pattern)
@@ -80,11 +79,9 @@ $ErrorActionPreference = 'Stop'
 $Base = (Join-Path $env:USERPROFILE '{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\brain-repo\12_cognitive_architecture\compute_governor')
 $GovLauncher   = Join-Path $Base 'launch_compute_governor.vbs'
 $CheckLauncher = Join-Path $Base 'launch_alive_check.vbs'
-# (The maker approved): the governor the launcher runs is the framework-tree copy, so the identity check
-# below must name that one, not the brain-repo copy beside this script.
-$GovScript     = (Join-Path $env:USERPROFILE '{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\framework-tree\governor\compute_governor.ps1')
+# One governor tree: the installer, both launchers and both tasks use this folder (the creator's install).
+$GovScript     = Join-Path $Base 'compute_governor.ps1'
 $AliveScript   = Join-Path $Base 'governor_alive_check.ps1'
-$AzurePoll     = Join-Path $Base 'azure_poll.ps1'
 # (The maker approved): no installer creates brain-repo\12_cognitive_architecture\dreaming; bootstrap/install.py
 # puts compute_sense.py straight into the runtime dreaming folder, the hook's live home. Source and target are then
 # the same file, and the copy below is skipped.
@@ -92,12 +89,12 @@ $HookSource    = (Join-Path $env:USERPROFILE '{{BRAIN_PARENT}}\{{BRAIN_NAME}}\lo
 $HookTarget    = (Join-Path $env:USERPROFILE '{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\compute_sense.py')
 $StateFile = (Join-Path $env:USERPROFILE '{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\compute\compute_state.json')
 
-foreach ($f in @($GovLauncher, $CheckLauncher, $GovScript, $AliveScript, $AzurePoll, $HookSource)) {
+foreach ($f in @($GovLauncher, $CheckLauncher, $GovScript, $AliveScript, $HookSource)) {
     if (-not (Test-Path $f)) { throw "missing launcher: $f" }
 }
 
 # Parse every replaced/live executable before stopping the working protector.
-foreach ($f in @($GovScript, $AliveScript, $AzurePoll)) { Assert-PowerShellSyntax $f }
+foreach ($f in @($GovScript, $AliveScript)) { Assert-PowerShellSyntax $f }
 Assert-PythonSyntax $HookSource
 
 # Consumer first: the live hook must understand the state schema before either producer

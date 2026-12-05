@@ -11,7 +11,6 @@ the compute doctrine and the governor apparatus.
 |---|---|---|
 | `compute_governor.ps1` | <hostname>, hidden loop (task `ComputeGovernor`, at logon) | samples cpu/mem/input/hung-windows every ~20s; keeps AI compute at BelowNormal (Idle during owner contention); publishes `<HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\compute\compute_state.json`; ledgered demote-only medicine, self-suspends past 30 changes/hr |
 | `governor_alive_check.ps1` | task `ComputeGovernorAliveCheck`, every 30 min | relaunches the loop if pid dead or heartbeat stale (>3 min) |
-| `azure_poll.ps1` | detached child of the governor, every ~5 min | fetches box health over ssh with a hard 15s kill; writes `azure_last.json`; degraded fallback can prove distress only from CPU PSI, never bare load; the loop never blocks on the network |
 | `azure/compute_sentinel.py` | <box-host>, `compute-sentinel.timer` (60s, root) | publishes `/var/local/compute_health.json`: pressure `status/reasons/mode`, separate `protected_health/protected_alerts`, PSI, load, 8 protected-units observed (never touched), and renice-only user.slice medicine (owner's user-1001.slice exempt), 20/hr ledger cap |
 | `azure/research.slice` | <box-host> | CPUWeight=25 home for research: `systemd-run --slice=research.slice -- <cmd>` |
 | `compute_sense.py` | `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/`, hook on UserPromptSubmit + PreToolUse | injects pressure distress/warn/stale-governor plus a distinct non-authoritative protected-health observation; pressure always has priority |

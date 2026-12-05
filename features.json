@@ -797,6 +797,38 @@
       ]
     },
     {
+      "id": "codex_profile_hooks",
+      "name": "Codex agents keep their hooks",
+      "what_it_does": "Refuses a Codex launch that turns hooks off (--disable hooks, features.hooks=false) unless it is a picture job, and a write that turns hooks off in a Codex config; copies ~/.codex's hook list to the account profiles ~/.codex-img-acc2..5 when they exist.",
+      "classes": [
+        4
+      ],
+      "what_can_go_wrong": "A Codex launch the user wants without hooks is refused.",
+      "safer_alternative": "The off switch.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/CODEX_PROFILE_HOOKS_OFF",
+          "off": "present"
+        },
+        "windows": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/CODEX_PROFILE_HOOKS_OFF",
+          "off": "present"
+        }
+      },
+      "new_switch": true,
+      "live": "on",
+      "recommended": "on",
+      "ask": false,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/codex_profile_hooks.py:225-262"
+      ]
+    },
+    {
       "id": "gpu_refusal",
       "name": "Refusing local GPU work",
       "what_it_does": "Refuses a command that would run CUDA or diffusers work on the local GPU.",

@@ -677,14 +677,8 @@ while ($true) {
             }
         }
 
-        # ---- azure health: fire-and-forget poller writes azure_last.json; we only READ ----
-        if (($cycleN % $AzureEveryCycles) -eq 1) {
-            try {
-                $poller = Join-Path $ScriptDir 'azure_poll.ps1'
-                Start-Process -WindowStyle Hidden -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" `
-                    -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File', $poller) -ErrorAction SilentlyContinue
-            } catch {}
-        }
+        # ---- azure health: read azure_last.json when something writes it. The poller that wrote it
+        # (azure_poll.ps1) is retired and not started; without the file nothing below fires ----
         $azure = $null
         try {
             $azFile = Join-Path $StateDir 'azure_last.json'

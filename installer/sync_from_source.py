@@ -154,6 +154,15 @@ PATCHES = {
          '        if not os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "GPU_REFUSAL_OFF")) \\\n'
          '                and _clause_is_local_gpu(clause, cwd):    # GPU_REFUSAL_OFF: the off switch\n'),
     ],
+    # codex_profile_hooks.py ships (public in the same list) with an off switch like the other hooks that refuse a
+    # call (the maker's ruling, 3 December): a flag file beside the hook turns it off
+    "framework/dreaming/codex_profile_hooks.py": [
+        ('def main():\n    if "--check" in sys.argv:',
+         'def main():\n'
+         '    if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "CODEX_PROFILE_HOOKS_OFF")):  # off switch\n'
+         '        return\n'
+         '    if "--check" in sys.argv:'),
+    ],
     # two comments that tied a date to a person (the no-names rule): the dates go, the rest stays
     "framework/dreaming/error_graph/hook.py": [
         ("(2 Dec 2026, hole #10 of the 1 Dec scan, ", "(hole #10 of a scan of the brain's least-used parts, "),
@@ -212,6 +221,7 @@ KIT_OWNED = {
 PACKAGE_OWN = {
     "framework/fleet/supervisor/supervisor.py": "the Mac port (kits/fleet)",
     "framework/fleet/supervisor/integration_probe.py": "the Mac port (kits/fleet)",
+    "framework/dreaming/push_reminder.py": "the live copy's routing text is the owner's own (his mirrors and names); the package says push each repository to its own remote and names <brain>/PUSH_ROUTING.md",
 }
 
 
