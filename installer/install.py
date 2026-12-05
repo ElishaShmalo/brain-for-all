@@ -51,6 +51,37 @@ REPLACED_TASKS = {
 VBS_PLACES = {"run_graph.vbs": ("local", "runtime", "brain_graph", "bin")}
 
 
+def _task_xml(raw):
+    """The text of `schtasks /query /xml` output, whichever encoding the console gave it."""
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00<" in raw[:64]:
+        return raw.decode("utf-16", "ignore")
+    return raw.decode("utf-8", "ignore")
+
+
+def retire_old_task(name, tn, dest, run=subprocess.run):
+    """Remove the task an earlier install registered for the job `name` (REPLACED_TASKS), now that `tn` exists.
+    Only a task whose XML names this brain's folder is removed: the old names are global, and a second brain on
+    the machine may own one. Returns what was done: None (nothing to retire), "removed", "kept: <why>"."""
+    was = REPLACED_TASKS.get(name)
+    if not was:
+        return None
+    q = run(["schtasks", "/query", "/tn", was, "/xml"], capture_output=True, stdin=subprocess.DEVNULL)
+    if q.returncode:
+        return None
+    here = os.path.normpath(dest).replace("/", "\\").lower()
+    if here not in _task_xml(q.stdout or b"").replace("/", "\\").lower():
+        print("task %s: left as it is, it does not run from %s (another brain's?); remove it by hand if it is "
+              "this brain's old copy of %s" % (was, dest, tn))
+        return "kept: not this brain's"
+    r = run(["schtasks", "/delete", "/tn", was, "/f"], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if r.returncode:
+        why = ((r.stderr or r.stdout) or "").strip()
+        print("task %s: not removed, the next install tries again: %s" % (was, why))
+        return "kept: " + why
+    print("task %s: removed, replaced by %s" % (was, tn))
+    return "removed"
+
+
 def task_name(stem):
     """The Task Scheduler path a task file <stem>.xml is registered under."""
     if stem in KEPT_TASK_NAMES:
@@ -278,6 +309,7 @@ def install(a, apply_):
             if subprocess.run(["schtasks", "/query", "/tn", tn], capture_output=True,
                               stdin=subprocess.DEVNULL).returncode == 0:
                 print("task %s: already registered, left as it is" % tn)
+                retire_old_task(name, tn, dest)
                 continue
             r3 = subprocess.run(["schtasks", "/create", "/tn", tn, "/xml", d], capture_output=True, text=True,
                                 stdin=subprocess.DEVNULL)
@@ -286,13 +318,7 @@ def install(a, apply_):
                 print("task %s: not registered: %s" % (tn, (r3.stderr or r3.stdout).strip()))
             else:
                 done += 1
-                was = REPLACED_TASKS.get(name)
-                if was and subprocess.run(["schtasks", "/query", "/tn", was], capture_output=True,
-                                          stdin=subprocess.DEVNULL).returncode == 0:
-                    r4 = subprocess.run(["schtasks", "/delete", "/tn", was, "/f"], capture_output=True, text=True,
-                                        stdin=subprocess.DEVNULL)
-                    print("task %s: %s" % (was, "removed, replaced by " + tn if r4.returncode == 0 else
-                                            "not removed: " + (r4.stderr or r4.stdout).strip()))
+                retire_old_task(name, tn, dest)
         print("scheduled tasks written to %s: %s" % (
             sched, "registered %d of %d%s" % (done, len(tasks), (", failed: " + ", ".join(failed)) if failed else "")
             if register else "not registered"))
@@ -326,6 +352,15 @@ def install(a, apply_):
         io.open(ep, "w", encoding="utf-8").write(json.dumps({"env": env}, indent=2) + "\n")
         copied.append(ep)
         print("settings environment written beside the brain: %s" % ep)
+    # the framework's compaction_guard warns at every session's first prompt until automatic compaction is set up
+    # (framework/hooks/README.md); the installer leaves the setting to the user, as the creator's does
+    try:
+        acw = json.load(io.open(sp, encoding="utf-8")).get("autoCompactWindow")
+    except (OSError, ValueError, AttributeError):
+        acw = None
+    if acw is None:
+        print("automatic compaction: not set up. Add \"autoCompactWindow\": 300000 at the top level of %s, or every "
+              "session opens with a setup warning (framework/hooks/README.md)" % sp)
     # the three-hourly recall refresh for either system (the Mac also has embedding_refresh_job.sh)
     jr = os.path.join(dest, "brain-data", "tools", "embedding_refresh_job.py")
     os.makedirs(os.path.dirname(jr), exist_ok=True)

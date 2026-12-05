@@ -60,6 +60,49 @@ def task_targets(text, brain, installed):
     return out
 
 
+def check_retire_old_task(install):
+    """An upgrade removes the task an earlier install gave the same job, whether the new task was just created or
+    was already there, and only when the old task runs from this brain (another brain on the machine may own the
+    name); a delete that fails is left for the next install. schtasks is replaced by a fake, so this runs anywhere."""
+    import subprocess as sp
+    dest = "D:\\brains\\b1"
+    xml_ours = ('<Exec><Command>wscript.exe</Command><Arguments>"D:\\brains\\b1\\local\\scheduler\\'
+                'run_hidden.vbs" x</Arguments></Exec>').encode("utf-16")
+    xml_other = '<Arguments>"D:\\brains\\b2\\local\\scheduler\\run_hidden.vbs"</Arguments>'.encode("utf-8")
+
+    def fake(old_xml, delete_rc=0):
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append(cmd[1])
+            if cmd[1] == "/query":
+                return sp.CompletedProcess(cmd, 1 if old_xml is None else 0, old_xml or b"", b"")
+            return sp.CompletedProcess(cmd, delete_rc, "", "Access is denied." if delete_rc else "")
+        return run, calls
+
+    cases = [("an old copy of ours", xml_ours, 0, "removed", ["/query", "/delete"]),
+             ("no old task", None, 0, None, ["/query"]),
+             ("another brain's task", xml_other, 0, "kept: not this brain's", ["/query"]),
+             ("a delete that fails", xml_ours, 1, "kept: Access is denied.", ["/query", "/delete"])]
+    for label, xml, rc, want, want_calls in cases:
+        run, calls = fake(xml, rc)
+        got = install.retire_old_task("BrainGraphFast5m", "\\BrainGraphFast5m", dest, run=run)
+        if got != want or calls != want_calls:
+            print("FAILED: retiring the old task, %s: got %r with calls %s" % (label, got, calls))
+            sys.exit(1)
+    run, calls = fake(xml_ours)
+    if install.retire_old_task("BrainDream", "\\BrainDream", dest, run=run) is not None or calls:
+        print("FAILED: a task with no earlier name looked one up")
+        sys.exit(1)
+    # the install loop calls it on both branches: just created, and already registered
+    src = open(install.__file__, encoding="utf-8").read()
+    if src.count("retire_old_task(name, tn, dest)") != 2:
+        print("FAILED: the install loop does not retire the old task on both branches")
+        sys.exit(1)
+    print("old task names: removed when ours (created or already registered), kept when another brain's or when "
+          "the delete fails (%d cases)" % (len(cases) + 1))
+
+
 def check_task_xml(brain, home, env):
     """Every Task Scheduler template parses, on any system; each names the creator's task or one of the package's own,
     under the name the installer registers; no spelling of the creator's own machine is left (.claude\\ paths, his
@@ -97,6 +140,7 @@ def check_task_xml(brain, home, env):
         print("FAILED: tasks name files the install does not have:\n  " + "\n  ".join(missing))
         sys.exit(1)
     print("templates parsed: %d, task names as the installer registers them, every target present" % len(names))
+    check_retire_old_task(install)
     if os.name != "nt":
         return
     sched = os.path.join(brain, "local", "scheduler")

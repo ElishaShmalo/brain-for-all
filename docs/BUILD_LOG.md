@@ -434,5 +434,9 @@ Later the same day, the rest of his reply:
   memory's creation record, since memories here are written that way. It stays report-only in the dream.
 
 The paper hook W73 (a cloud-credits reminder) was held back for the maker and, on his yes the same evening, put
-back as the creator has it. Tested: the install test on the Mac after
+back as the creator has it. After an independent check of the day's own work: an upgrade now removes an
+old task name whenever the new task is there (just created or registered before), and only when the old task
+runs from this brain, since the names are global and a second brain may own one; a failed removal is tried again
+at the next install. The test covers these cases with a stand-in for schtasks. The installer also says when
+automatic compaction is not set up, which the framework warns about at every session. Tested: the install test on the Mac after
 the sync; the install CI on both systems.
