@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""pw_run.py - runner of the paper-writing hooks W01..W72 (an agent, 12 Nov 2026; W73 held out, see pw_hooks.py).
+"""pw_run.py - runner of the paper-writing hooks W01..W73 (an agent, 12 Nov 2026).
 
 Wired on PreToolUse (Bash, PowerShell, Edit, Write, MultiEdit, the browser tools) and UserPromptSubmit for Claude, and
 with --codex for Codex (which takes a hook's words only as JSON additionalContext). Reads the hook payload on stdin and
@@ -137,8 +137,8 @@ def selftest():
         if not cond:
             fails.append(name)
 
-    ok("72 hooks, ids W01..W72 (W73 held out)", sorted(h["id"] for h in hooks) == ["W%02d" % i for i in range(1, 73)])
-    ok("49 text and 23 event hooks", len(H.TEXT) == 49 and len(H.EVENT) == 23, "%d %d" % (len(H.TEXT), len(H.EVENT)))
+    ok("73 hooks, ids W01..W73", sorted(h["id"] for h in hooks) == ["W%02d" % i for i in range(1, 74)])
+    ok("50 text and 23 event hooks", len(H.TEXT) == 50 and len(H.EVENT) == 23, "%d %d" % (len(H.TEXT), len(H.EVENT)))
     tmp = tempfile.mkdtemp(prefix="pwselftest_")
     sub0 = os.path.join(tmp, "SUBS0.jsonl")               # the live record of submissions is not read by this test
     with open(sub0, "w", encoding="utf-8") as f:
@@ -454,6 +454,13 @@ def selftest():
        not fires("W58", rdoc("The author thanks the reviewer that read the manuscript carefully. ")))
     ok("QUIET W58 on 'the author is grateful to J. Smith, who checked the proofs'",
        not fires("W58", rdoc("The author is grateful to J. Smith, who checked the proofs. ")))
+    # W73: the Google Cloud education-credits sentence (rule of 18 Nov)
+    cred = "Computational resources were provided in part by Google Cloud through its education credits program. "
+    got73 = C.scan(hk["W73"], [rdoc(cred)])
+    ok("FIRE W73 once on the credit sentence", len(got73) == 1, str(got73)[:200])
+    ok("FIRE W73 on 'education credits programme' without the number",
+       fires("W73", rdoc("Resources came from Google Cloud through its education credits programme. ")))
+    ok("QUIET W73 on a plain grant line", not fires("W73", rdoc("Supported by a grant of the university credits program. ")))
     readme = os.path.join(rdir, "README.md")
     with open(readme, "w", encoding="utf-8") as f:
         f.write("# A walk on the path\nThe author has read the paper and the proofs.\n")

@@ -1,7 +1,7 @@
 # How a paper is written
 
 Read this before the first sentence of a paper and again before it is posted or submitted.
-The checks W01..W72 (`pw_run.py --list`, by hand `paper_lint.py <tex or folder>`) look for the
+The checks W01..W73 (`pw_run.py --list`, by hand `paper_lint.py <tex or folder>`) look for the
 faults below. A clean lint is the floor. It is not a reading: on three rounds of the same faults put
 in new words the checks caught 0 of 38, then 2 of 24, then 5 of 14. Only a reader who did not write
 the paper (`paper_audit.py run <tex>`) can say it is ready.
@@ -103,6 +103,9 @@ When the earlier paper is the author's own, this is the first thing an editor ch
 - The funding statement and the AI acknowledgment; a paper without them is not finished (W51).
   A paper the author has ruled should carry none gets a file `NO_AI_DECLARATION` beside its .tex.
 - The finished grant NSF OISE-2401227 is not acknowledged in new work (W53).
+- The Google Cloud education-credits sentence comes out of the acknowledgements
+  and funding text (W73, reported, not a MUST). A posted paper gets its source
+  and public repository fixed now and its hosted PDF at the next version.
 - No overfull line, no "??", no undefined reference, no TODO, a fresh log from the final source.
 - His name and affiliation, and the data and code line with the repository that really holds
   them. [house style]

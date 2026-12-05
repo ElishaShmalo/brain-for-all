@@ -433,5 +433,6 @@ Later the same day, the rest of his reply:
 - **Memory-age check.** It reads every Claude project folder and counts a successful `brain.py remember` as a
   memory's creation record, since memories here are written that way. It stays report-only in the dream.
 
-Held back for the maker: the paper hook W73 (a cloud-credits reminder). Tested: the install test on the Mac after
+The paper hook W73 (a cloud-credits reminder) was held back for the maker and, on his yes the same evening, put
+back as the creator has it. Tested: the install test on the Mac after
 the sync; the install CI on both systems.

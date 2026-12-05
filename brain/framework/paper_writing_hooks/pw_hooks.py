@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
-"""The paper-writing hooks W01..W72 (W01..W50 an agent, 12 Nov 2026; W57..W72 17-18 Nov). Engine: pw_core.py.
-W73 of the source (the cloud education-credits sentence) is held out of this copy until the owner rules on it.
+"""The paper-writing hooks W01..W73 (W01..W50 an agent, 12 Nov 2026; W57..W73 17-18 Nov). Engine: pw_core.py.
 
 W01..W38 read the LaTeX and fire only on something found in it. W39..W50 are one line each at a moment that matters.
 A text hook is a dict: id, kind ("line" runs on any text, "doc" only on a whole document), title, rule (what to do),
@@ -1106,6 +1105,22 @@ def f58(d):
     return out[:5]
 
 
+CREDIT = re.compile(r"education[\s~]+credits?[\s~]+program(?:me)?", re.I)
+
+
+def f73(d):
+    """W73 (18 Nov 2026): the cloud education-credits sentence comes out of the papers."""
+    out, seen = [], set()
+    for m in CREDIT.finditer(d.nc):
+        ln = d.nc_line(m.start())
+        if ln in seen or (ln - 1) in seen:  # the number and the phrase sit in one sentence: report it once
+            continue
+        seen.add(ln)
+        out.append((ln, "the Google Cloud education-credits sentence: %s"
+                    % C.excerpt(d.nc[max(0, m.start() - 90): m.end() + 20], 120)))
+    return out[:3]
+
+
 def f59(d):
     mk = read_ok_file(d.path)
     if mk and not read_ok_good(mk):
@@ -1482,6 +1497,9 @@ TEXT = [
     T(62, "doc", "the README, hosting description or cover letter says he read it",
       "the page beside the paper follows the paper: without AUTHOR_READ_OK it does not say he read, checked or "
       "verified anything", True, fn=f62),
+    T(73, "line", "the Google Cloud education-credits sentence (rule of 18 Nov 2026)",
+      "delete it from the acknowledgements or funding text. A posted paper: fix the source and its public repository now, the "
+      "hosted PDF at its next version", fn=f73),
 ]
 
 
