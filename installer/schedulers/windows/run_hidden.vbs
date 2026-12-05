@@ -1,5 +1,6 @@
 ' run_hidden.vbs - the package's hidden launcher, for the scheduled jobs whose own launcher the framework does not
-' ship (the graph runs, the math transport, the slow probe, the recall keeper). Same pattern as the framework's
+' ship (the math transport, the owner-prompt layers, the recall refresh, the slow probe, the recall keeper, the
+' fleet kit's supervisor). Same pattern as the framework's
 ' launchers: 0 = SW_HIDE at process creation (no window, not even a flash); True = wait, so the task's IgnoreNew
 ' policy and its time limit see the real run.
 '

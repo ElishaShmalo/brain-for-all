@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- brain-governor-alivecheck: written into <brain folder>/local/scheduler by installer/install.py (tokens expanded, paths with
-     backslashes, saved as UTF-16) and registered as \Brain\brain-governor-alivecheck. Our reading of the creator's published
-     framework; see README.md in this folder. -->
+     backslashes, saved as UTF-16) and registered as \ComputeGovernorAliveCheck, the name the framework's
+     governor/install_compute_governor.ps1 gives it. Not among the creator's task exports; see README.md here. -->
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Description>Every 30 minutes: restart the compute governor if its heartbeat is dead or stale.</Description>

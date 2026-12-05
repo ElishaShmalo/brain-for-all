@@ -139,12 +139,52 @@ class HeldMidRun(Exception):
     """A hold came into force after the run's first check; nothing more may be written."""
 
 
+def _lift_priority():
+    """While the write lock is held this process does not run below Normal priority (Windows only).
+
+    Task Scheduler starts the 15-minute pass at BelowNormal. On 12 Nov 2026, with every core busy, that pass got about
+    0.3 pct of a core while it held the lock through the prefilter rebuild: 1 h 55 min, and every manual ingest was
+    refused after its 120 s wait. A job that holds a lock others wait on must not be the lowest-priority job on the box.
+    Returns the class to put back on release, or None when nothing was changed."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        k.GetCurrentProcess.restype = ctypes.c_void_p
+        k.GetPriorityClass.argtypes = [ctypes.c_void_p]
+        k.GetPriorityClass.restype = ctypes.c_uint
+        k.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        h = k.GetCurrentProcess()
+        cur = k.GetPriorityClass(h)
+        if cur in (0x40, 0x4000) and k.SetPriorityClass(h, 0x20):     # IDLE or BELOW_NORMAL -> NORMAL
+            return cur
+    except Exception:
+        pass
+    return None
+
+
+def _drop_priority(prev):
+    """Put back the priority class _lift_priority replaced; nothing to do when it returned None."""
+    if prev is None:
+        return
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        k.GetCurrentProcess.restype = ctypes.c_void_p
+        k.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        k.SetPriorityClass(k.GetCurrentProcess(), prev)
+    except Exception:
+        pass
+
+
 @contextlib.contextmanager
 def _write_lock(timeout=LOCK_WAIT_S):
     """An exclusive OS lock on WRITE_LOCK, released when the block ends or the process dies."""
     fd = os.open(WRITE_LOCK, os.O_RDWR | os.O_CREAT, 0o644)
     t_end = time.time() + timeout
     locked = False
+    prio = None
     try:
         while True:
             try:
@@ -161,8 +201,10 @@ def _write_lock(timeout=LOCK_WAIT_S):
                 if time.time() >= t_end:
                     raise TimeoutError("the transport write lock was busy for %.0f s" % timeout)
                 time.sleep(0.05)
+        prio = _lift_priority()
         yield
     finally:
+        _drop_priority(prio)
         if locked:
             try:
                 if os.name == "nt":
@@ -282,13 +324,18 @@ SKIP_HEAD = re.compile(r"^\s*(\[?(FIRE WHEN|MECHANISM|SCAR|NAP GIST|GIST|METHOD|
 # (comma-separated, e.g. "fei_,janson_,cover_time_"); none by default.
 PROGRAM_GUARD = os.environ.get("MATH_TRANSPORT_PROGRAM_GUARD", "1").strip() not in ("0", "", "off", "false")
 PROGRAM_PREFIX = tuple(p.strip() for p in os.environ.get("MATH_TRANSPORT_PROGRAMS", "").split(",") if p.strip())
-# a program's ledger ids as a regular expression over the slug (e.g. "^[defp]\\d{4}_"); none by default
+# a program's ledger ids as a regular expression over the slug (e.g. "^[cdefip]\\d{4}_"); none by default
 PROGRAM_LEDGER_ID = re.compile(os.environ.get("MATH_TRANSPORT_LEDGER_ID_RX") or r"(?!)")
 PROGRAM_STATUS = ("verified", "owner-stated")
 PROGRAM_VERIFIED_HEAD = re.compile(r"^\s*\[?\s*VERIFIED\b", re.I)
 # deny words research programs use in their own sense: attack and referee lanes, a block-chaos engine, an annealed
 # defect identity, a simulation inside a refutation, frac(1.5 x), and the loss plateau of a deep-learning result.
-AMBIGUOUS_DENY = re.compile(r"^(lanes?|engines?|anneal\w*|sims?|simulations?|plateaus?|\d{1,4}(\.\d+)?x)$", re.I)
+# "beta 0.40" style exponents, "call", "put(s)", "ETF" and "borrowing" live in research rows too (an owner's
+# call, "simulations put the mean below b_n", an equiangular tight frame, borrowing in a queue). Over the creator's
+# corpus "beta 0.x" moved exactly two frontier rows and the four words exactly six research rows. These words act
+# only when a local deny file names them (see load_deny).
+AMBIGUOUS_DENY = re.compile(r"^(lanes?|engines?|anneal\w*|sims?|simulations?|plateaus?|\d{1,4}(\.\d+)?x|beta 0\.\d+"
+                            r"|call|puts?|etf|borrowing)$", re.I)
 
 
 # FRONTIER ROWS. A frontier campaign keeps one folder per open problem, rows/T### . Its verified row memories often
@@ -307,6 +354,10 @@ def frontier_row_known(num):
     """True when rows/T<num> exists, or, without the folder, when the row list names T<num>."""
     global _ROW_IDS
     if os.path.isdir(os.path.join(FRONTIER_ROWS, "T" + num)):
+        return True
+    # a row worked in its own folder beside the frontier folder (the grandparent of FRONTIER_ROWS: t104_..., T383_...)
+    # is a row too: verified row proofs read SKIP when frontier/rows had no T### for them and no row list was present
+    if glob.glob(os.path.join(os.path.dirname(os.path.dirname(FRONTIER_ROWS)), "[tT]%s_*" % num)):
         return True
     if _ROW_IDS is None:
         try:
@@ -634,6 +685,9 @@ def _rows(path):
     return out
 
 
+_SRCID_CACHE = {}
+
+
 def done_slugs(store=STORE):
     """Slugs that already live in the store (provenance) or were dismissed - never touched again."""
     done = set()
@@ -641,6 +695,15 @@ def done_slugs(store=STORE):
         db = sqlite3.connect("file:%s?mode=ro" % store.replace("\\", "/"), uri=True)
         for (ref,) in db.execute("select source_ref from claim_provenance where source_ref like 'memory:%'"):
             done.add(ref[len("memory:"):])
+        # _srcid47_ (8 Nov 2026, ledger row 47): a card imported by import_card_delta.py brings its claim node but
+        # no claim_provenance row; its node metadata still names the memory, so count that too
+        # read once per process per store (3-18 s on the 92k-node store; done_slugs runs once per ingest); a card
+        # imported while the process runs is seen by the next run, and this process's own ingests have provenance rows
+        if store not in _SRCID_CACHE:
+            _SRCID_CACHE[store] = {ref[len("memory:"):] for (ref,) in db.execute(
+                "select json_extract(metadata_json, '$.source_id') from nodes where kind='claim' "
+                "and instr(metadata_json, '\"memory:') > 0 and json_extract(metadata_json, '$.source_id') like 'memory:%'")}
+        done |= _SRCID_CACHE[store]
         db.close()
     except Exception:
         pass
@@ -672,6 +735,23 @@ def provisional_rows_uncarried(done=None):
         if _front(text)[1] == "provisional" and not overtaken(text)[0]:
             out.append(slug)
     return sorted(out)
+
+
+def _self_closing(q, store=STORE):
+    """[(slug, why)] for plain queue rows (not REVISED MEMORY / STALE IN STORE) whose memory is already in the store
+    or is overtaken - rows no ingest can ever clear."""
+    done = done_slugs(store)
+    out = []
+    for slug, row in sorted(q.items()):
+        if str(row.get("reason", "")).startswith(("REVISED MEMORY", "STALE IN STORE")):
+            continue
+        if slug in done:
+            out.append((slug, "already in the store"))
+            continue
+        ov, why = overtaken(_read(slug) or "")
+        if ov:
+            out.append((slug, "memory overtaken (%s); its successor is the one to carry" % why))
+    return out
 
 
 def queued():
@@ -1131,6 +1211,14 @@ def run(dry=False, full=False):
                 if str(row.get("reason", "")).startswith("STALE IN STORE") and slug not in stale_slugs:
                     with gate():
                         _append(QUEUE, {"ts": now, "slug": slug, "action": "dismissed", "why": "superseded in the store"})
+            # A PLAIN QUEUE ROW CLOSES ITSELF when its memory already lives in the store or its memory is overtaken
+            # (7 Nov): queued() pops a slug only on a decision row, and ingest() refuses both cases
+            # without writing one, so six results filed by another path and one overtaken memory sat queued for six
+            # days and the 48 h alarm could never clear. Revision and stale-in-store rows are for in-store slugs on
+            # purpose and are left alone.
+            for slug, why in _self_closing(q, STORE):
+                with gate():
+                    _append(QUEUE, {"ts": now, "slug": slug, "action": "dismissed", "why": why})
         # A STALE INDEX IS REBUILT WHATEVER WROTE THE STORE. An index rebuilt only after the transport's OWN ingests
         # stays blind to claims another session wrote straight into the store, such as conjecture nodes filed while
         # agents work on that conjecture. math_prefilter.select() now scores such nodes on the fly (its fresh-node lane), and this
@@ -1240,8 +1328,12 @@ def status():
                 bad.append(vec_line)
             else:
                 pf_note += ", " + vec_line
-    except ImportError:
-        pf_note += ", claim vectors not installed (math_claim_vecs.py absent: the meaning channel is off)"
+    except ModuleNotFoundError as exc:
+        if getattr(exc, "name", None) == "math_claim_vecs":
+            pf_note += ", claim vectors not installed (math_claim_vecs.py absent: the meaning channel is off)"
+        else:
+            # run under `python -s` a user-site numpy is absent, which read as a fault
+            pf_note += ", claim vectors not checked (%s missing in this interpreter; run without -s)" % exc.name
     except FileNotFoundError:
         bad.append("claim vectors: none beside the store")
     except Exception as exc:
@@ -1274,7 +1366,7 @@ def selftest():
         json.dump({"hard": r"\b(widgets?|gizmos?|sprockets?)\b", "soft": r"\b(shelf|shelves)\b"}, f)
     HARD_DENY, SOFT_DENY = load_deny(deny_file)
     MEM = os.path.join(scratch, "memory")
-    FRONTIER_ROWS = os.path.join(scratch, "rows")
+    FRONTIER_ROWS = os.path.join(scratch, "frontier", "rows")   # the row-folder glob reads its grandparent: scratch
     FRONTIER_ROW_LIST, _ROW_IDS = os.path.join(scratch, "no_row_list.txt"), None
     os.makedirs(MEM)
     os.makedirs(os.path.join(FRONTIER_ROWS, "T109"))

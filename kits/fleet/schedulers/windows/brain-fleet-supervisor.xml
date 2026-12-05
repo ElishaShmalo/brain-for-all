@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- brain-fleet-supervisor (fleet kit): written into <brain folder>/local/scheduler by `brain.py kit setup fleet`
      (tokens expanded, paths with backslashes, saved as UTF-16), not by the install: the kit starts not set up.
-     Our reading of the framework's fleet/supervisor/install_task.ps1: at logon and every minute, hidden, as the
-     logged-on user with least privilege, a new run never started while one is going, two days at most.
+     The framework's fleet/supervisor/install_task.ps1, checked against the creator's task export of the same name
+     (docs/brain_for_all/windows_tasks/FleetContinuitySupervisor.xml): at logon and every minute, hidden, as the
+     logged-on user with least privilege, a new run never started while one is going, two days at most. His action
+     runs fleet\codex_continuity\launch_supervisor.vbs, a folder this layout does not have (the supervisor is
+     installed to local\runtime\fleet\supervisor) and with no manifest, so the action is the package's run_hidden.vbs.
+     His export is disabled, the state his supervisor leaves it in when every worker is done; this one is written
+     enabled, since it is registered by hand once a worker is enrolled.
      Register it once a real worker is enrolled in the kit's manifest, under the creator's name, which the
      supervisor uses to disable its own task when every worker is done:
        schtasks /create /tn "\FleetContinuitySupervisor" /xml "<brain folder>\local\scheduler\brain-fleet-supervisor.xml"

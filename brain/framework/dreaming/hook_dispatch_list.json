@@ -51,8 +51,13 @@
       "hooks": [
         {
           "type": "command",
-          "command": "\"{{PYTHON}}\" -s -B -c \"import os,runpy,sys;os.environ['ERROR_GRAPH_MODE']='shadow';os.environ['ERROR_GRAPH_RUNTIME_HINT']='claude';p=bytes.fromhex('{{ERROR_GRAPH_HEX}}').decode('utf-8');sys.path.insert(0,p);runpy.run_path(os.path.join(p,'hook.py'),run_name='__main__')\"",
-          "timeout": 600
+          "command": "{{PYTHON}}",
+          "timeout": 600,
+          "args": [
+            "-s",
+            "-B",
+            "{{DREAMING}}/error_graph_hook.py"
+          ]
         }
       ]
     },
@@ -135,6 +140,33 @@
             "{{DREAMING}}/test_rigor_hook.py"
           ],
           "timeout": 10
+        }
+      ]
+    },
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\advisor_nudge.py"
+          ],
+          "timeout": 600
+        }
+      ]
+    },
+    {
+      "matcher": "mcp__claude-in-chrome__.*|Bash|PowerShell",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\submission_capture_hook.py"
+          ],
+          "timeout": 15
         }
       ]
     }
@@ -232,8 +264,13 @@
       "hooks": [
         {
           "type": "command",
-          "command": "\"{{PYTHON}}\" -s -B -c \"import os,runpy,sys;os.environ['ERROR_GRAPH_MODE']='shadow';os.environ['ERROR_GRAPH_RUNTIME_HINT']='claude';p=bytes.fromhex('{{ERROR_GRAPH_HEX}}').decode('utf-8');sys.path.insert(0,p);runpy.run_path(os.path.join(p,'hook.py'),run_name='__main__')\"",
-          "timeout": 600
+          "command": "{{PYTHON}}",
+          "timeout": 600,
+          "args": [
+            "-s",
+            "-B",
+            "{{DREAMING}}/error_graph_hook.py"
+          ]
         }
       ]
     },
@@ -352,6 +389,44 @@
             "{{DREAMING}}\\shared_edit_collision_hook.py"
           ],
           "timeout": 600
+        }
+      ]
+    },
+    {
+      "matcher": "Write|Edit|Read|Bash|PowerShell",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\here_and_now_hook.py"
+          ],
+          "timeout": 15
+        }
+      ]
+    },
+    {
+      "matcher": "Bash|PowerShell|Edit|Write|MultiEdit",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\paper_writing_hooks\\pw_run.py"
+          ],
+          "timeout": 30
+        },
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\paper_writing_hooks\\pw1k.py",
+            "hook"
+          ],
+          "timeout": 30
         }
       ]
     }
@@ -566,8 +641,13 @@
       "hooks": [
         {
           "type": "command",
-          "command": "\"{{PYTHON}}\" -s -B -c \"import os,runpy,sys;os.environ['ERROR_GRAPH_MODE']='shadow';os.environ['ERROR_GRAPH_RUNTIME_HINT']='claude';p=bytes.fromhex('{{ERROR_GRAPH_HEX}}').decode('utf-8');sys.path.insert(0,p);runpy.run_path(os.path.join(p,'hook.py'),run_name='__main__')\"",
-          "timeout": 600
+          "command": "{{PYTHON}}",
+          "timeout": 600,
+          "args": [
+            "-s",
+            "-B",
+            "{{DREAMING}}/error_graph_hook.py"
+          ]
         }
       ]
     },
@@ -661,9 +741,9 @@
           "command": "python",
           "args": [
             "-s",
-            "{{DREAMING}}\\keep_working_after_compact.py"
+            "{{DREAMING}}\\verify_gate.py"
           ],
-          "timeout": 30
+          "timeout": 600
         }
       ]
     },
@@ -674,9 +754,9 @@
           "command": "python",
           "args": [
             "-s",
-            "{{DREAMING}}\\verify_gate.py"
+            "{{DREAMING}}\\submission_capture_hook.py"
           ],
-          "timeout": 600
+          "timeout": 15
         }
       ]
     }
@@ -791,6 +871,24 @@
             "{{FLEET}}\\mailbox_hook.py"
           ],
           "timeout": 600
+        },
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\advisor_nudge.py"
+          ],
+          "timeout": 600
+        },
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\compaction_guard.py"
+          ],
+          "timeout": 600
         }
       ]
     },
@@ -811,8 +909,13 @@
       "hooks": [
         {
           "type": "command",
-          "command": "\"{{PYTHON}}\" -s -B -c \"import os,runpy,sys;os.environ['ERROR_GRAPH_MODE']='shadow';os.environ['ERROR_GRAPH_RUNTIME_HINT']='claude';p=bytes.fromhex('{{ERROR_GRAPH_HEX}}').decode('utf-8');sys.path.insert(0,p);runpy.run_path(os.path.join(p,'hook.py'),run_name='__main__')\"",
-          "timeout": 600
+          "command": "{{PYTHON}}",
+          "timeout": 600,
+          "args": [
+            "-s",
+            "-B",
+            "{{DREAMING}}/error_graph_hook.py"
+          ]
         }
       ]
     },
@@ -984,6 +1087,35 @@
             "{{DREAMING}}/test_rigor_hook.py"
           ],
           "timeout": 10
+        }
+      ]
+    },
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\motivation_hooks.py"
+          ],
+          "timeout": 20
+        }
+      ]
+    }
+  ],
+  "PostToolUseFailure": [
+    {
+      "matcher": ".*",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\motivation_hooks.py"
+          ],
+          "timeout": 20
         }
       ]
     }

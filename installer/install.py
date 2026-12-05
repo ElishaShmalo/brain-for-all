@@ -31,12 +31,33 @@ SRC = os.path.join(PKG, "brain")
 SAFE = re.compile(r"^[A-Za-z0-9._-]+$")
 BINARY_EXT = {".png", ".jpg", ".jpeg", ".gif", ".pdf", ".npz", ".npy", ".pkl", ".sqlite", ".sqlite3", ".db", ".gz",
               ".zip", ".onnx", ".bin", ".ico", ".woff", ".woff2", ".ttf"}
-CREATOR_TASK_NAMES = {
-    "brain-dream": "BrainDream", "brain-governor": "ComputeGovernor",
-    "brain-governor-alivecheck": "ComputeGovernorAliveCheck", "brain-highbroadcast": "HighMethodBroadcast",
-    "brain-fleet-autorecover": "FleetAutoRecover", "brain-mathtransport": "BrainMathTransport15m",
-    "brain-graph-capture": "BrainGraphCapture1h", "brain-embeddingrefresh": "BrainEmbeddingRefresh",
+# Task Scheduler names (installer/schedulers/windows/README.md). A task file named as one of the creator's task
+# exports registers under its own name at the root of the scheduler; the package's own files (brain-<job>.xml) under
+# \Brain\, except these four, which the framework names as the creator does (the governor's installer and
+# uninstaller look theirs up; the recall refresh is named in the liveness checks; the slowness probe's messages
+# name its task).
+KEPT_TASK_NAMES = {
+    "brain-governor": "ComputeGovernor", "brain-governor-alivecheck": "ComputeGovernorAliveCheck",
+    "brain-embeddingrefresh": "BrainEmbeddingRefresh", "brain-slowprobe": "SlowProbe10m",
 }
+# names an earlier install registered for the same job: removed once the new name is registered, so an upgraded
+# install does not run the job twice
+REPLACED_TASKS = {
+    "BrainDocExpand1h": "\\Brain\\brain-docexpand", "BrainGraphBuild6h": "\\Brain\\brain-graph-build",
+    "BrainGraphFast5m": "\\Brain\\brain-graph-fast", "brain-slowprobe": "\\Brain\\brain-slowprobe",
+}
+# launchers that go beside the scripts they start, not into local/scheduler: the creator's run_graph.vbs lives in
+# brain_graph\bin, where the graph tasks' actions and the framework's run_graph.py name it
+VBS_PLACES = {"run_graph.vbs": ("local", "runtime", "brain_graph", "bin")}
+
+
+def task_name(stem):
+    """The Task Scheduler path a task file <stem>.xml is registered under."""
+    if stem in KEPT_TASK_NAMES:
+        return "\\" + KEPT_TASK_NAMES[stem]
+    return "\\Brain\\" + stem if stem.startswith("brain-") else "\\" + stem
+
+
 FRAMEWORK_TOKENS = {"{{BRAIN_SLUG}}", "{{brain_slug}}", "{{USERPROFILE}}", "{{TIMEZONE}}", "{{PYTHON}}"}
 REQUIRED = ("system", "brain_parent", "brain_name", "project_dir", "timezone")
 
@@ -67,8 +88,9 @@ def load_answers(path):
 
 
 def slug_for(project_dir):
-    # the framework installer's rule (framework/bootstrap/install.py, slug_for): ':' and separators become '-'
-    return project_dir.replace(":", "-").replace("\\", "-").replace("/", "-")
+    # Claude Code's transcript folder name, as the framework installer builds it (framework/bootstrap/install.py,
+    # slug_for): every character other than a letter, digit or '-' becomes '-', so '_' and '.' do too
+    return re.sub(r"[^A-Za-z0-9-]", "-", project_dir)
 
 
 def tokens(a, home):
@@ -221,9 +243,10 @@ def install(a, apply_):
                 subprocess.run(["launchctl", "bootstrap", "gui/%d" % os.getuid(), d])
         print("launchd jobs written: %s" % ("loaded" if a.get("load_jobs") and home == os.path.expanduser("~")
                                             else "not loaded"))
-    # scheduled jobs (Windows): the package's Task Scheduler XML and its hidden launcher, expanded, into
-    # <brain folder>/local/scheduler. Registered as \Brain\brain-<job> only when the answers say so and this is the
-    # real home, for the same reason as on the Mac. A task already registered under the name is left as it is.
+    # scheduled jobs (Windows): the package's Task Scheduler XML and its hidden launchers, expanded, into
+    # <brain folder>/local/scheduler (run_graph.vbs beside run_graph.py). Registered (task_name: the creator's task
+    # names, the package's own under \Brain\) only when the answers say so and this is the real home, for the same
+    # reason as on the Mac. A task already registered under the name is left as it is.
     if a["system"] == "windows" and a.get("install_jobs"):
         sched = os.path.join(dest, "local", "scheduler")
         jobs_dir = os.path.join(PKG, "installer", "schedulers", "windows")
@@ -231,14 +254,17 @@ def install(a, apply_):
         register = (bool(a.get("load_jobs")) and os.name == "nt"
                     and os.path.normcase(home) == os.path.normcase(os.path.expanduser("~")))
         xml_tok = windows_xml_tokens(tok)
+        # the launchers get Windows paths too, not XML-escaped
+        vbs_tok = dict(tok, **{k: tok[k].replace("/", "\\") for k in ("{{USERPROFILE}}", "{{PYTHON}}")})
         tasks, failed = [], []
         for fn in sorted(os.listdir(jobs_dir)):
             if not fn.endswith((".vbs", ".xml")):
                 continue
             src_text = io.open(os.path.join(jobs_dir, fn), encoding="utf-8").read()
-            d = os.path.join(sched, fn)
+            d = os.path.join(dest, *VBS_PLACES[fn], fn) if fn in VBS_PLACES else os.path.join(sched, fn)
             if fn.endswith(".vbs"):
-                io.open(d, "w", encoding="utf-8", newline="\r\n").write(expand(src_text, tok))
+                os.makedirs(os.path.dirname(d), exist_ok=True)
+                io.open(d, "w", encoding="utf-8", newline="\r\n").write(expand(src_text, vbs_tok))
             else:
                 # Task Scheduler and wscript get backslash paths; every value is XML-escaped (a home may hold '&');
                 # UTF-16 with a BOM, as Task Scheduler writes its own exports
@@ -248,9 +274,7 @@ def install(a, apply_):
             copied.append(d)
         done = 0
         for name, d in tasks if register else []:
-            # the creator's own task names where the framework's scripts look a task up by name (the governor's
-            # uninstall, the high-method self-test, fleet recovery); the others under the \Brain\ folder
-            tn = "\\" + CREATOR_TASK_NAMES[name] if name in CREATOR_TASK_NAMES else "\\Brain\\" + name
+            tn = task_name(name)
             if subprocess.run(["schtasks", "/query", "/tn", tn], capture_output=True,
                               stdin=subprocess.DEVNULL).returncode == 0:
                 print("task %s: already registered, left as it is" % tn)
@@ -262,6 +286,13 @@ def install(a, apply_):
                 print("task %s: not registered: %s" % (tn, (r3.stderr or r3.stdout).strip()))
             else:
                 done += 1
+                was = REPLACED_TASKS.get(name)
+                if was and subprocess.run(["schtasks", "/query", "/tn", was], capture_output=True,
+                                          stdin=subprocess.DEVNULL).returncode == 0:
+                    r4 = subprocess.run(["schtasks", "/delete", "/tn", was, "/f"], capture_output=True, text=True,
+                                        stdin=subprocess.DEVNULL)
+                    print("task %s: %s" % (was, "removed, replaced by " + tn if r4.returncode == 0 else
+                                            "not removed: " + (r4.stderr or r4.stdout).strip()))
         print("scheduled tasks written to %s: %s" % (
             sched, "registered %d of %d%s" % (done, len(tasks), (", failed: " + ", ".join(failed)) if failed else "")
             if register else "not registered"))

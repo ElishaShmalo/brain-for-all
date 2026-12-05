@@ -49,7 +49,7 @@ Rows elsewhere land as follows:
 | `~/.claude/CLAUDE.md` | `templates/CLAUDE.md` |
 | `~/.claude/skills/<name>` | `brain/agent_tools/skills/<name>` (installed into `~/.claude/skills`) |
 | `~/Library/LaunchAgents/local.brain.*.plist` | `installer/schedulers/launchd/` |
-| Windows scheduled tasks | `installer/schedulers/windows/` (waits on the creator, PLAN.md) |
+| Windows scheduled tasks | `installer/schedulers/windows/` (the creator's task exports, mapped; README.md there) |
 | cluster tools under `brain-data` | `kits/cluster/` |
 | `local/` (runtime, state, snapshots, inboxes) | not shipped: made by the install and by use |
 | `memory/` | not shipped: seeded from `templates/` at install |

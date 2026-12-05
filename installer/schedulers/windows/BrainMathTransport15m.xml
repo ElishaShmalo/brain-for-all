@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- BrainMathTransport15m: the creator's task export (the framework's
+     docs/brain_for_all/windows_tasks/BrainMathTransport15m.xml), mapped to this brain's layout; the creator's
+     launcher (math_transport_launcher.vbs) is not public, so the action is the package's run_hidden.vbs, with
+     the Mac job's environment and off flag. installer/install.py writes it into <brain folder>\local\scheduler
+     (tokens expanded, backslash paths, UTF-16) and registers it as \BrainMathTransport15m. See README.md in
+     this folder. -->
+<Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Every 15 minutes: carry landed mathematical results from the memories into the math store (math_transport.py run), windowless. Off: create MATH_TRANSPORT_OFF in local\runtime\dreaming, or disable the task.</Description>
+  </RegistrationInfo>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{{WIN_USER}}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT20M</ExecutionTimeLimit>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <Priority>5</Priority>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <IdleSettings>
+      <Duration>PT10M</Duration>
+      <WaitTimeout>PT1H</WaitTimeout>
+      <StopOnIdleEnd>true</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <UseUnifiedSchedulingEngine>true</UseUnifiedSchedulingEngine>
+  </Settings>
+  <Triggers>
+    <TimeTrigger>
+      <StartBoundary>2026-09-22T13:23:28</StartBoundary>
+      <Repetition>
+        <Interval>PT15M</Interval>
+        <Duration>P3650D</Duration>
+        <StopAtDurationEnd>true</StopAtDurationEnd>
+      </Repetition>
+    </TimeTrigger>
+  </Triggers>
+  <Actions Context="Author">
+    <Exec>
+      <Command>wscript.exe</Command>
+      <Arguments>//B //Nologo "{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\scheduler\run_hidden.vbs" /dir:"{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming" /log:"{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\logs\math_transport.log" /off:"{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\MATH_TRANSPORT_OFF" /env:"MATHBRAIN_SRC={{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\src|MATH_RECALL_SPAWN=0|COMPACT_NO_SPAWN=1|OMP_NUM_THREADS=1|PYTHONUTF8=1|BRAIN_SLUG={{BRAIN_SLUG}}" "{{PYTHON}}" "-s" "{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\math_transport.py" "run"</Arguments>
+      <WorkingDirectory>{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>

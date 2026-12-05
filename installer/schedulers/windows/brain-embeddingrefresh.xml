@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- brain-embeddingrefresh: written into <brain folder>/local/scheduler by installer/install.py (tokens expanded, paths with
-     backslashes, saved as UTF-16) and registered as \BrainEmbeddingRefresh, the creator's task name. Our reading of the creator's published
-     framework; see README.md in this folder. -->
+     backslashes, saved as UTF-16) and registered as \BrainEmbeddingRefresh, the creator's task name. Not among his task exports: the
+     package's own reading of the framework; see README.md in this folder. -->
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Description>The recall refresh every 3 hours (the creator's BrainEmbeddingRefresh): the incremental memory-embedding build and publish, then the lexical index if stale.</Description>

@@ -147,10 +147,10 @@
         },
         "windows": {
           "kind": "scheduled task + flag file",
-          "job": "BrainDream (run_dream.ps1 through a hidden launcher)",
+          "job": "BrainDream (launch_dream.vbs runs run_dream.ps1; 02:30, 10:30, 18:30)",
           "path": "<rt>/dreaming/STOP",
           "off": "STOP present",
-          "note": "Our reading of what the creator published; his task export is asked for."
+          "note": "The creator's task export, mapped to this layout (installer/schedulers/windows)."
         }
       },
       "new_switch": false,
@@ -249,9 +249,9 @@
         },
         "windows": {
           "kind": "scheduled task",
-          "job": "autorecover (fleet/autorecover.ps1, relaunch.ps1 -Faithful)",
-          "off": "task disabled",
-          "note": "Our reading; the creator's task export is asked for."
+          "job": "FleetAutoRecover (autorecover.vbs runs fleet/autorecover.ps1, relaunch.ps1 -Faithful)",
+          "off": "task disabled (it is registered disabled), or AUTORECOVER_ON absent",
+          "note": "The creator's task export, mapped to this layout (installer/schedulers/windows). Registered disabled, as the creator exports it; autorecover.ps1 also does nothing unless fleet/AUTORECOVER_ON exists."
         }
       },
       "new_switch": false,
@@ -352,9 +352,9 @@
         },
         "windows": {
           "kind": "scheduled task",
-          "job": "doc_expand (doc_expand_launcher.vbs)",
+          "job": "BrainDocExpand1h (doc_expand_launcher.vbs)",
           "off": "task disabled",
-          "note": "Our reading; the creator's task export is asked for."
+          "note": "The creator's task export, mapped to this layout (installer/schedulers/windows)."
         }
       },
       "new_switch": false,
@@ -422,10 +422,11 @@
           "off": "MATH_TRANSPORT_OFF present"
         },
         "windows": {
-          "kind": "scheduled task",
-          "job": "BrainMathTransport15m",
-          "off": "task disabled",
-          "note": "Our reading; the creator's task export is asked for."
+          "kind": "flag file + scheduled task",
+          "job": "BrainMathTransport15m (math_transport.py run through the package's run_hidden.vbs; the creator's launcher is not public)",
+          "off": "MATH_TRANSPORT_OFF present, or the task disabled",
+          "note": "The creator's task export, mapped to this layout (installer/schedulers/windows).",
+          "path": "<rt>/dreaming/MATH_TRANSPORT_OFF"
         }
       },
       "new_switch": false,
@@ -1396,7 +1397,7 @@
           "path": "<rt>/fleet/supervisor/STOP",
           "job": "Task Scheduler \\FleetContinuitySupervisor (written by kit setup, registered by the user; the supervisor disables it itself on STOP or when every worker is done)",
           "off": "STOP present",
-          "note": "Our reading of the framework's install_task.ps1."
+          "note": "Checked against the creator's task export FleetContinuitySupervisor: same name, triggers and limits; the action stays the package's run_hidden.vbs (his launcher runs fleet/codex_continuity, which this layout does not have, with no --manifest)."
         }
       },
       "new_switch": false,
@@ -1434,9 +1435,9 @@
         },
         "windows": {
           "kind": "scheduled task",
-          "job": "humanness (humanness_check.ps1)",
-          "off": "task disabled",
-          "note": "Our reading; the creator's task export is asked for."
+          "job": "BrainHumannessWeekly (launch_humanness.vbs runs humanness_check.ps1; Mondays 03:30)",
+          "off": "task disabled (it is registered disabled); humanness_check.ps1 does not read HUMANNESS_OFF",
+          "note": "The creator's task export, mapped to this layout (installer/schedulers/windows). Registered disabled: it starts a headless Claude session."
         }
       },
       "new_switch": false,
@@ -1465,10 +1466,11 @@
           "off": "EMBEDDING_REFRESH_OFF present"
         },
         "windows": {
-          "kind": "scheduled task",
+          "kind": "flag file + scheduled task",
           "job": "BrainEmbeddingRefresh",
-          "off": "task disabled",
-          "note": "Our reading; the creator's task export is asked for."
+          "off": "EMBEDDING_REFRESH_OFF present, or the task disabled",
+          "note": "Not among the creator's task exports: the package's own task, registered under his name BrainEmbeddingRefresh.",
+          "path": "<rt>/dreaming/EMBEDDING_REFRESH_OFF"
         }
       },
       "new_switch": false,
@@ -1480,6 +1482,39 @@
       "evidence": [
         "brain-data/tools/embedding_refresh_job.sh",
         "framework/dreaming/bm25_refresh_if_stale.py"
+      ]
+    },
+    {
+      "id": "owner_prompts_hourly",
+      "name": "Owner-prompt layers",
+      "what_it_does": "Hourly: rebuilds the owner-prompt files beside the prompt ledger (the last 3000 and 1000 prompts, the threads they form, the digest the owner-prompts hook injects). Local files only; no model call.",
+      "classes": [],
+      "what_can_go_wrong": "Little: a few seconds of work an hour; the hook serves an older digest while it is off.",
+      "safer_alternative": "-",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "none",
+          "off": "-",
+          "note": "No job of its own: nightly_dream.sh rebuilds the layers when they are stale."
+        },
+        "windows": {
+          "kind": "flag file + scheduled task",
+          "path": "<rt>/dreaming/OWNER_PROMPTS_HOURLY_OFF",
+          "job": "BrainOwnerPromptsHourly (owner_prompts_hourly.py through the package's run_hidden.vbs; the creator's launcher is not public)",
+          "off": "OWNER_PROMPTS_HOURLY_OFF present, or the task disabled",
+          "note": "The creator's task export, mapped to this layout (installer/schedulers/windows)."
+        }
+      },
+      "new_switch": true,
+      "live": "the Mac rebuilds it in nightly_dream.sh",
+      "recommended": "on",
+      "ask": false,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/owner_prompts_hourly.py",
+        "brain-data/tools/nightly_dream.sh"
       ]
     }
   ],

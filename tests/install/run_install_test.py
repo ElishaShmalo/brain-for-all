@@ -29,45 +29,167 @@ def step(name, cmd, env, cwd=None):
     return out
 
 
+TASK_NS = "http://schemas.microsoft.com/windows/2004/02/mit/task"
+# the creator's task exports the package maps (the framework's docs/brain_for_all/windows_tasks; the eleventh,
+# FleetContinuitySupervisor, is the fleet kit's task), and the package's own tasks, which keep their files' names
+CREATOR_TASKS = {"BrainDocExpand1h", "BrainDream", "BrainGraphBuild6h", "BrainGraphCapture1h", "BrainGraphFast5m",
+                 "BrainHumannessWeekly", "BrainMathTransport15m", "BrainOwnerPromptsHourly", "FleetAutoRecover",
+                 "HighMethodBroadcast"}
+OWN_TASKS = {"brain-governor": "\\ComputeGovernor", "brain-governor-alivecheck": "\\ComputeGovernorAliveCheck",
+             "brain-embeddingrefresh": "\\BrainEmbeddingRefresh", "brain-recallkeeper": "\\Brain\\brain-recallkeeper",
+             "brain-slowprobe": "\\SlowProbe10m"}
+
+
+def task_targets(text, brain, installed):
+    """The launchers and scripts a task's command line names, as paths: as written in an installed copy; in a template,
+    {{USERPROFILE}}\\{{BRAIN_PARENT}}\\{{BRAIN_NAME}} read as the installed brain folder, except the package's own
+    launchers, which the install writes on Windows only (local\\scheduler, run_graph.vbs): those resolve to their
+    source in the package."""
+    sys.path.insert(0, os.path.join(PKG, "installer"))
+    import install
+    out = []
+    for p in re.findall(r'"([^"]+\.(?:vbs|py|ps1))"', text):
+        if installed:
+            out.append(p)
+            continue
+        parts = p.split("{{BRAIN_NAME}}\\", 1)[-1].split("\\")
+        if parts[:2] == ["local", "scheduler"] or tuple(parts[:-1]) == install.VBS_PLACES.get(parts[-1]):
+            out.append(os.path.join(PKG, "installer", "schedulers", "windows", parts[-1]))
+        else:
+            out.append(os.path.join(brain, *parts))
+    return out
+
+
 def check_task_xml(brain, home, env):
-    """Every Task Scheduler template parses, on any system. On Windows the installed copies (UTF-16) parse too, and
-    one is registered under a throwaway name, disabled, queried and deleted (the CI runner is a throwaway machine;
-    this never runs on a Mac)."""
+    """Every Task Scheduler template parses, on any system; each names the creator's task or one of the package's own,
+    under the name the installer registers; no spelling of the creator's own machine is left (.claude\\ paths, his
+    {{USER}} token, his Python folder); and every launcher or script a task runs is in the installed brain. On Windows
+    the installed copies (UTF-16) pass the same checks, and EVERY task is registered from its installed file under a
+    throwaway name, disabled, queried and deleted (the CI runner is a throwaway machine; this never runs on a Mac)."""
     import xml.etree.ElementTree as ET
+    sys.path.insert(0, os.path.join(PKG, "installer"))
+    import install
     print("\n== task XML", flush=True)
     tdir = os.path.join(PKG, "installer", "schedulers", "windows")
     names = sorted(f for f in os.listdir(tdir) if f.endswith(".xml"))
-    for f in names:
-        ET.parse(os.path.join(tdir, f))
-    print("templates parsed: %d" % len(names))
+    stems = {f[:-4] for f in names}
+    if stems != CREATOR_TASKS | set(OWN_TASKS):
+        print("FAILED: the task files are %s; expected %s" % (sorted(stems), sorted(CREATOR_TASKS | set(OWN_TASKS))))
+        sys.exit(1)
+    for s in sorted(stems):
+        want = OWN_TASKS.get(s, "\\" + s)
+        if install.task_name(s) != want:
+            print("FAILED: %s.xml registers as %s, not %s" % (s, install.task_name(s), want))
+            sys.exit(1)
+    ns = {"t": TASK_NS}
+    missing = []
+    for f in names + ["run_graph.vbs"]:
+        text = open(os.path.join(tdir, f), encoding="utf-8").read()
+        for bad in (".claude\\", "{{USER}}", "Python314", "%USERPROFILE%\\brain-repo"):
+            if bad in text:
+                print("FAILED: %s still holds %s" % (f, bad))
+                sys.exit(1)
+        if f.endswith(".xml"):
+            ET.parse(os.path.join(tdir, f))
+            args = ET.parse(os.path.join(tdir, f)).getroot().find("t:Actions/t:Exec/t:Arguments", ns).text
+            missing += ["%s: %s" % (f, p) for p in task_targets(args, brain, False) if not os.path.isfile(p)]
+    if missing:
+        print("FAILED: tasks name files the install does not have:\n  " + "\n  ".join(missing))
+        sys.exit(1)
+    print("templates parsed: %d, task names as the installer registers them, every target present" % len(names))
     if os.name != "nt":
         return
     sched = os.path.join(brain, "local", "scheduler")
+    rg = os.path.join(brain, *install.VBS_PLACES["run_graph.vbs"], "run_graph.vbs")
+    vbs = open(rg, encoding="utf-8").read()
+    if "{{" in vbs or not re.search(r'py = "[A-Za-z]:\\[^"/]+\.exe"', vbs):
+        print("FAILED: the installed run_graph.vbs holds a token or no Windows Python path")
+        sys.exit(1)
+    # the launcher itself runs: its read-only mode (run_graph.py status prints the last state and changes nothing),
+    # hidden, with the run's exit code as the launcher's
+    step("run_graph.vbs status", ["cscript.exe", "//B", "//Nologo", rg, "status"], env)
+    ET.register_namespace("", TASK_NS)
+    failed = []
     for f in names:
         root = ET.parse(os.path.join(sched, f)).getroot()
-        ns = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
         args = root.find("t:Actions/t:Exec/t:Arguments", ns).text
         if "{{" in args or "/" + "Minds" + "/" in args:
             print("FAILED: %s still holds a token or a forward-slash path: %s" % (f, args))
             sys.exit(1)
-    print("installed copies parsed: %d" % len(names))
-    # the governor: a logon trigger and a principal that both name the user, the form the framework's installers use
-    with open(os.path.join(sched, "brain-governor.xml"), encoding="utf-16") as fh:
-        text = fh.read().replace("<Enabled>true</Enabled>", "<Enabled>false</Enabled>")
-    copy = os.path.join(home, "task_test.xml")
-    with open(copy, "w", encoding="utf-16") as fh:
-        fh.write(text)
-    tn = "\\BrainTest\\bfa-install-test-%d" % os.getpid()
-    try:
-        step("register a task", ["schtasks", "/create", "/tn", tn, "/xml", copy], env)
-        step("query it", ["schtasks", "/query", "/tn", tn, "/v", "/fo", "LIST"], env)
-    finally:
-        subprocess.run(["schtasks", "/delete", "/tn", tn, "/f"], capture_output=True)
-    r = subprocess.run(["schtasks", "/query", "/tn", tn], capture_output=True)
-    if r.returncode == 0:
-        print("FAILED: %s is still registered after delete" % tn)
+        gone = [p for p in task_targets(args, brain, True) if not os.path.isfile(p)]
+        if gone:
+            print("FAILED: the installed %s runs files that are not there: %s" % (f, gone))
+            sys.exit(1)
+        # registered disabled: the task-wide Enabled (in Settings), which the creator's exports mostly leave out
+        st = root.find("t:Settings", ns)
+        en = st.find("t:Enabled", ns)
+        if en is None:
+            en = ET.SubElement(st, "{%s}Enabled" % TASK_NS)
+        en.text = "false"
+        copy = os.path.join(home, "task_test_%s" % f)
+        with open(copy, "w", encoding="utf-16") as fh:
+            fh.write('<?xml version="1.0" encoding="UTF-16"?>\n' + ET.tostring(root, encoding="unicode"))
+        tn = "\\BrainTest\\bfa-%s-%d" % (f[:-4], os.getpid())
+        try:
+            r = subprocess.run(["schtasks", "/create", "/tn", tn, "/xml", copy], capture_output=True, text=True,
+                               stdin=subprocess.DEVNULL)
+            q = subprocess.run(["schtasks", "/query", "/tn", tn, "/v", "/fo", "LIST"], capture_output=True, text=True,
+                               stdin=subprocess.DEVNULL) if r.returncode == 0 else r
+        finally:
+            subprocess.run(["schtasks", "/delete", "/tn", tn, "/f"], capture_output=True, stdin=subprocess.DEVNULL)
+        left = subprocess.run(["schtasks", "/query", "/tn", tn], capture_output=True, stdin=subprocess.DEVNULL)
+        if r.returncode or q.returncode or left.returncode == 0 or "Disabled" not in q.stdout:
+            failed.append(f)
+            print("%s: create %d, query %d, still there after delete: %s\n%s" % (
+                f, r.returncode, q.returncode, left.returncode == 0, ((r.stderr or r.stdout) + q.stdout)[-800:]))
+        else:
+            print("%s: registered disabled, queried, deleted" % f)
+    if failed:
+        print("FAILED: %d of %d tasks: %s" % (len(failed), len(names), ", ".join(failed)))
         sys.exit(1)
-    print("task registered, queried and deleted")
+    print("every task (%d) registered from its installed file, queried and deleted" % len(names))
+
+
+def check_windows_ps_tests(brain, home, env):
+    """Windows only: the framework's own PowerShell tests from the installed copy (tokens expanded). The compute
+    governor's two .ps1 tests, and the dream sync's controls, which drive dream_git_sync.ps1 through powershell.exe on
+    scratch repositories (each in the case that checks the current version, not the old-version controls)."""
+    if os.name != "nt":
+        return
+    gov = os.path.join(brain, "local", "framework-tree", "governor", "tests")
+    for t in sorted(f for f in os.listdir(gov) if f.endswith(".ps1")):
+        step("governor test " + t, ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                                    "-File", os.path.join(gov, t)], env, cwd=gov)
+    rt = os.path.join(brain, "local", "runtime", "dreaming")
+    # the dream passes its own folder to the sync (installer/sync_from_source.py PATCHES), and the script still parses
+    rd = os.path.join(rt, "run_dream.ps1")
+    if "-MachineryDir $base" not in open(rd, encoding="utf-8").read():
+        print("FAILED: the installed run_dream.ps1 does not pass -MachineryDir to the sync")
+        sys.exit(1)
+    step("run_dream.ps1 parses", ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                                  "$t = $null; $e = $null; [void][System.Management.Automation.Language.Parser]::"
+                                  "ParseFile('%s', [ref]$t, [ref]$e); if ($e.Count) { $e; exit 1 }" % rd], env)
+    work = os.path.join(home, "sync_tests")
+    py = [sys.executable, "-X", "utf8"]
+    # the sync skips its worktree rebase when the temp folder's drive has under 40 GB free (its disk gate); GitHub's
+    # Windows runner has about 29 GB on C: and more on the drive of RUNNER_TEMP, so the controls' temp folder goes there
+    env = dict(env)
+    if os.environ.get("RUNNER_TEMP"):
+        tmp = os.path.join(os.environ["RUNNER_TEMP"], "bfa_sync_tmp")
+        os.makedirs(tmp, exist_ok=True)
+        env.update(TEMP=tmp, TMP=tmp)
+    import shutil
+    print("temp folder for the dream sync controls: %s, %d GB free" % (
+        env.get("TEMP", ""), shutil.disk_usage(env.get("TEMP") or home).free // 2 ** 30))
+    runs = [("test_dream_sync_dropback.py", [rt, os.path.join(work, "dropback"), "fixed"]),
+            ("test_dream_sync_present.py", [rt, os.path.join(work, "present"), "moved"]),
+            ("test_dream_confirm_commit.py", [rt, os.path.join(work, "confirm")]),
+            ("test_push_with_resync_lease.py", []),
+            ("test_clear_stale_index_lock.py", [])]
+    runs += [("test_dream_sync_late_commits.py", [rt, os.path.join(work, "late_" + c), c])
+             for c in ("replay_window", "prep_disjoint", "prep_clash", "prep_edit", "scene_0621")]
+    for script, args in runs:
+        step("dream sync " + " ".join([script] + args[2:]), py + [os.path.join(rt, script)] + args, env, cwd=rt)
 
 
 def check_cluster_kit(brain, home, env):
@@ -154,6 +276,90 @@ def check_fleet_kit(brain, home, env):
     if not any(ln.startswith("fleet_supervisor_kit") and "not set up" in ln for ln in out):
         print("FAILED: the fleet kit should read 'not set up' with only the example manifest")
         sys.exit(1)
+
+
+SCRIPT_EXT = (".py", ".ps1", ".vbs", ".sh", ".cmd")
+
+
+def wired_scripts(path, home):
+    """The script files one installed hook file names, as {full path: event}, and what is wrong with them. Read from
+    each hook's command, args and commandWindows (enabled_if is a switch file, not a script). A `python -c` runpy entry
+    is resolved from its bytes.fromhex(...) folder and the file it runs. Every path must be absolute and inside the
+    scratch home (a '~' is the scratch home, never this process's own), and no install token may be left."""
+    import shlex
+    with open(path, encoding="utf-8") as fh:
+        wiring = json.load(fh)
+    wiring = wiring.get("hooks", wiring)
+    found, bad = {}, []
+    root = os.path.normcase(os.path.realpath(home)) + os.sep
+    for event, groups in wiring.items():
+        for g in groups:
+            for h in g.get("hooks", []):
+                parts = []
+                for key in ("command", "commandWindows"):
+                    s = h.get(key) or ""
+                    if "{{" in s:
+                        bad.append("%s %s: a token is left: %s" % (event, key, s[:120]))
+                    m = re.search(r"bytes\.fromhex\('([0-9a-fA-F]+)'\).*?'([A-Za-z0-9_]+\.py)'", s)
+                    if m:
+                        parts.append(os.path.join(bytes.fromhex(m.group(1)).decode("utf-8"), m.group(2)))
+                        continue
+                    try:
+                        parts += [x.strip('"\'') for x in shlex.split(s, posix=False)]
+                    except ValueError:
+                        bad.append("%s %s: cannot be split: %s" % (event, key, s[:120]))
+                for a in h.get("args") or []:
+                    if "{{" in str(a):
+                        bad.append("%s args: a token is left: %s" % (event, a))
+                    parts.append(str(a))
+                for p in parts:
+                    if not p.lower().endswith(SCRIPT_EXT):
+                        continue
+                    if p.startswith("~"):
+                        p = home + p[1:]
+                    if not os.path.isabs(p):
+                        bad.append("%s: not a full path: %s" % (event, p))
+                        continue
+                    if not (os.path.normcase(os.path.realpath(p)) + os.sep).startswith(root):
+                        bad.append("%s: outside the scratch home: %s" % (event, p))
+                    found.setdefault(p, event)
+    for p, event in sorted(found.items()):
+        if not os.path.isfile(p):
+            bad.append("%s: missing: %s" % (event, p))
+    return found, bad
+
+
+def check_wired_scripts(brain, home, when):
+    """Every script the installed hook wiring names exists in the scratch install: the dispatcher's list, the Claude
+    settings wiring the installer generates and the Codex wiring it generates. A floor on the count keeps the check from
+    passing on an empty or unread file. Then a control: with one wired script taken away the check must fail."""
+    print("\n== wired scripts exist (%s)" % when, flush=True)
+    files = ((os.path.join(brain, "local", "runtime", "dreaming", "hook_dispatch_list.json"), 50),
+             (os.path.join(brain, "framework", "bootstrap", "settings.hooks.generated.json"), 4),
+             (os.path.join(brain, "framework", "bootstrap", "hooks.codex.generated.json"), 20))
+    failed = False
+    for path, floor in files:
+        found, bad = wired_scripts(path, home)
+        if len(found) < floor:
+            bad.append("only %d scripts named, expected at least %d" % (len(found), floor))
+        print("%s: %d scripts named, %d problems" % (os.path.relpath(path, brain), len(found), len(bad)))
+        for b in bad[:30]:
+            print("  " + b)
+        failed = failed or bool(bad)
+    if failed:
+        print("FAILED: the installed hook wiring names scripts the install does not have")
+        sys.exit(1)
+    # the control: take one dispatched script away and the check must name it
+    victim = os.path.join(brain, "local", "runtime", "dreaming", "push_reminder.py")
+    os.rename(victim, victim + ".control")
+    try:
+        _, bad = wired_scripts(files[0][0], home)
+    finally:
+        os.rename(victim + ".control", victim)
+    if not any("missing" in b and b.endswith("push_reminder.py") for b in bad):
+        print("FAILED: the control did not fail: with push_reminder.py gone the check reported %s" % bad[:3])
+        sys.exit(1)
+    print("control: with push_reminder.py taken away the check names it")
 
 
 def hook_out(script, payload, env):
@@ -363,10 +569,12 @@ def main():
     out = step("smoke tests from the installed copy",
                [sys.executable, os.path.join("framework", "scripts", "smoke_framework.py")], env, cwd=brain)
     print("smoke: %s" % (out[-1] if out else "?"))
+    check_wired_scripts(brain, home, "after install")
     check_new_switches(brain, env)
     check_cards(brain, env)
     check_landing(brain, env)
     check_task_xml(brain, home, env)
+    check_windows_ps_tests(brain, home, env)
     check_cluster_kit(brain, home, env)
     step("kit setup ghdata", [sys.executable, os.path.join(brain, "brain.py"), "kit", "setup", "ghdata"], env)
     step("ghdata kit tests from the installed copy",
@@ -401,6 +609,7 @@ def main():
             print("FAILED: %s should read on after its setup" % k)
             sys.exit(1)
     check_fleet_kit(brain, home, env)
+    check_wired_scripts(brain, home, "after the kit setups")
     step("doctor", [sys.executable, os.path.join(brain, "brain.py"), "doctor"], env)
     step("uninstall", [sys.executable, INSTALL, "--uninstall", brain, "--apply"], env)
     left = [os.path.join(r, f) for r, _, fs in os.walk(brain) for f in fs if "__pycache__" not in r]

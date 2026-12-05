@@ -50,7 +50,10 @@ fundamental hook is allowed.
 
 **Step 4, schedulers and kits.**
 - The launchd writer's plists load (`launchctl bootstrap` in the scratch account) and run their job once.
-- The Task Scheduler writer's XML imports (`schtasks /create /xml`) and the task runs hidden (no window).
+- The Task Scheduler writer's XML imports (`schtasks /create /xml`) and the task runs hidden (no window). In CI
+  (windows-latest) every task is registered from its installed file, disabled, queried and deleted, and every
+  launcher or script a task names is checked to exist; the governor's PowerShell tests and the dream sync's controls
+  run from the installed copy. A task firing on schedule is not tested there.
 - Each kit in "not set up" refuses with one line naming `brain kit setup <name>`.
 
 **Step 5, the cards.** The exporter's bundles rebuild a store in a scratch home; cards, links, megabytes and recall

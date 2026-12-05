@@ -230,7 +230,7 @@ def hook():
         pass
     pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
     subprocess.Popen([pyw if os.path.exists(pyw) else sys.executable, os.path.abspath(__file__), "--inject", str(pid), path,
-                      sid], creationflags=0x08000000 | 0x00000008 | 0x00000200, stdin=subprocess.DEVNULL,
+                      sid], creationflags=(0x08000000 | 0x00000008 | 0x00000200) if os.name == "nt" else 0, stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
     log("%s: %s; helper started for claude.exe %d" % (sid[:8], why, pid))
     print("[compact-on-task-end] a task closed at a large context: this session will compact itself once it is idle "
@@ -310,18 +310,9 @@ def idle_records(recs):
 def owner_input_idle_s():
     """Seconds since the last keyboard or mouse input in this desktop session (keys we write to a console are not input
     here). He may be typing into the very box the keys would join, so nothing is typed until he has been still a while."""
-    if sys.platform == "darwin":
-        # macOS: IOHIDSystem's HIDIdleTime in ns, as the Mac twin (brain-data/hooks/compact_mac) and nightly_dream.sh
-        # read it; 0 when unknown, so an unreadable idle never counts as still
-        try:
-            out = subprocess.run(["ioreg", "-c", "IOHIDSystem", "-d", "4", "-r", "-k", "HIDIdleTime"],
-                                 capture_output=True, text=True, timeout=5).stdout
-            m = re.search(r'"HIDIdleTime"\s*=\s*(\d+)', out)
-            return int(m.group(1)) / 1e9 if m else 0.0
-        except (OSError, subprocess.SubprocessError, ValueError):
-            return 0.0
     if os.name != "nt":
-        return 0.0
+        import posix_proc
+        return posix_proc.idle_seconds()
     import ctypes
     from ctypes import wintypes
 

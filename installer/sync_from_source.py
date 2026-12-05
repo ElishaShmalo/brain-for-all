@@ -163,6 +163,12 @@ PATCHES = {
          '        return\n'
          '    if "--check" in sys.argv:'),
     ],
+    # the dream's sync is given the live dreaming folder for its machinery mirror: dream_git_sync.ps1's
+    # Sync-LocalMainToAdvertised falls back to %USERPROFILE%\.claude\dreaming, the creator's layout, when the caller
+    # passes none (plan item 2 of 5 December; installer/schedulers/windows/README.md)
+    "framework/dreaming/run_dream.ps1": [
+        ("-MemoryDir $memLive -Logger ${function:Log}", "-MemoryDir $memLive -MachineryDir $base -Logger ${function:Log}"),
+    ],
     # two comments that tied a date to a person (the no-names rule): the dates go, the rest stays
     "framework/dreaming/error_graph/hook.py": [
         ("(2 Dec 2026, hole #10 of the 1 Dec scan, ", "(hole #10 of a scan of the brain's least-used parts, "),
@@ -226,11 +232,15 @@ PACKAGE_OWN = {
 
 
 def patch(rel, text):
-    # the inventory spells some paths in lower case (skill.md for SKILL.md); this disk and NTFS ignore case
+    # the inventory spells some paths in lower case (skill.md for SKILL.md); this disk and NTFS ignore case.
+    # A patch is (old, new), where old must be found once, or (old, new, n), where it must be found exactly n times
+    # and every one is replaced.
     key = rel.replace(os.sep, "/").lower()
-    for old, new in next((v for k, v in PATCHES.items() if k.lower() == key), []):
-        if text.count(old) != 1:
-            raise SystemExit("PATCH NO LONGER FITS: %s: %r found %d times" % (rel, old[:60], text.count(old)))
+    for p in next((v for k, v in PATCHES.items() if k.lower() == key), []):
+        old, new, n = (p + (1,))[:3]
+        if text.count(old) != n:
+            raise SystemExit("PATCH NO LONGER FITS: %s: %r found %d times, expected %d"
+                             % (rel, old[:60], text.count(old), n))
         text = text.replace(old, new)
     return text
 

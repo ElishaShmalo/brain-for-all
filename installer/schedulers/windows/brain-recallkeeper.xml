@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- brain-recallkeeper: written into <brain folder>/local/scheduler by installer/install.py (tokens expanded, paths with
-     backslashes, saved as UTF-16) and registered as \Brain\brain-recallkeeper. Our reading of the creator's published
-     framework; see README.md in this folder. -->
+     backslashes, saved as UTF-16) and registered as \Brain\brain-recallkeeper. Not among the creator's task
+     exports: the package's own reading of the framework; see README.md in this folder. -->
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Description>At logon: keep one resident math recall server running (recall_keeper.py, never with python -s). Stop: create dreaming\RECALL_KEEPER_STOP.</Description>

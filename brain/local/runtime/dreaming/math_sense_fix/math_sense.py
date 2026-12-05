@@ -8,9 +8,19 @@ Standard library only; any error exits quietly with his output (or nothing). `--
 Usage (as a hook): python3 mb_pointer.py <his math_sense.py>, or with MB_POINTER_HOOK=<his math_sense.py>   (stdin: the event)"""
 import io, json, os, subprocess, sys
 
+
+def _pointer_python():
+    """The interpreter the line names: python on Windows; elsewhere the one running this hook, since a stock Mac has
+    no `python` (the same rule as _pointer_python in the math_sense.py this wraps)."""
+    exe = sys.executable or ""
+    if os.name == "nt" or not exe:
+        return "python"
+    return '"%s"' % exe if " " in exe else exe
+
+
 LINE = ("[math store] Nothing from the math store was shown for this prompt. If it asks about physics or mathematics, "
-        "search before you answer: python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_recall.py \"<wording 1>\" --or \"<wording 2>\" "
-        "(name the object, model, result or author as a card would), then read a card whole with --id <id>.")
+        "search before you answer: %s ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_recall.py \"<wording 1>\" --or \"<wording 2>\" "
+        "(name the object, model, result or author as a card would), then read a card whole with --id <id>." % _pointer_python())
 
 
 def detector(prompt, gate_file):

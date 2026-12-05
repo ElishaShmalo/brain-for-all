@@ -406,3 +406,32 @@ Tested: the install test on the Mac, and the install CI on both systems (green).
 governor's or the dream sync's own PowerShell tests, so those changes were read, not run.
 Still to do: his Windows task exports, the merge of his `math_transport.py` into the Mac port, the hook template
 against his 60 public hooks, and the rest of his two repositories.
+
+Later the same day, the rest of his reply:
+
+- **Windows tasks.** `installer/schedulers/windows` now holds his eleven task exports, mapped to the brain folder,
+  with his task names, his `run_graph.vbs` and his trigger and limit settings. Two of his launchers are not public
+  (math transport, owner prompts), so those two tasks start through the package's `run_hidden.vbs`. The five tasks
+  his exports lack keep their files; the slowness probe registers as `SlowProbe10m`, the name its messages use. An
+  install over an earlier one removes the four task names the old install gave the same jobs. The Windows CI now
+  registers, queries and deletes all fifteen from the installed files, runs `run_graph.vbs status`, and runs the
+  governor's and the dream sync's own PowerShell tests. `run_dream.ps1` passes its dreaming folder to the dream
+  sync, which otherwise falls back to his folder layout.
+- **math_transport.py.** His new lines (`_lift_priority` among them) are merged into the Mac port, with a
+  three-way merge read hunk by hunk and an independent review.
+- **Hooks.** The dispatch list wires error_graph through `error_graph_hook.py` and his new hooks:
+  `compaction_guard`, `here_and_now_hook`, `motivation_hooks` (prompt and failed-call events, plus a SessionStart
+  line in the settings template, which now routes every failed tool call to the dispatcher), `advisor_nudge` (off
+  until an `ENABLED` file exists), `submission_capture_hook`, and `pw1k` beside `pw_run`. The keep-working hook runs
+  from settings only. The install test checks that every script the installed hook lists name exists (65 after a
+  plain install).
+- **The rest of both repositories.** Each changed file was read against our copy and taken, merged or left with a
+  reason: his licence, two lessons documents, `hook_census`, the citation hooks C27 to C62, the paper hooks'
+  readability rules and submissions record, the no-window guard only on Windows, and neutral wording throughout.
+  `install.py` builds the project slug as Claude Code names its folders (every character outside letters, digits
+  and `-` becomes `-`); the package installer does the same.
+- **Memory-age check.** It reads every Claude project folder and counts a successful `brain.py remember` as a
+  memory's creation record, since memories here are written that way. It stays report-only in the dream.
+
+Held back for the maker: the paper hook W73 (a cloud-credits reminder). Tested: the install test on the Mac after
+the sync; the install CI on both systems.

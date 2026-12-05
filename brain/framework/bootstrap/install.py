@@ -38,6 +38,10 @@ FRAMEWORK_TREE = os.path.join(LOCAL, "framework-tree")
 
 SUBSYSTEMS = {
     "dreaming": os.path.join(RUNTIME, "dreaming"),
+    # The paper-writing rules (W01-W50, P0001-P1221). The dispatcher runs them from
+    # ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/paper_writing_hooks; without this entry a new install had the
+    # rule files in the repo but not where the hooks look.
+    "paper_writing_hooks": os.path.join(RUNTIME, "dreaming", "paper_writing_hooks"),
     # Dreaming scripts import shared helpers from ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/bin (session_kinds, live_membrane,
     # quarantine_rows); without this entry a new install had no such folder.
     "brain_graph": os.path.join(RUNTIME, "brain_graph"),
@@ -108,9 +112,12 @@ MEM_SEEDS = {
 
 
 def slug_for(project_dir):
-    # the transcript-dir convention: ':' and path separators become '-'
-    # (double dashes are preserved; C:\Users\me -> C--Users-me)
-    return project_dir.replace(":", "-").replace("\\", "-").replace("/", "-")
+    # Claude Code's transcript-dir convention: every character other than a letter, digit or '-' becomes '-'
+    # (double dashes are preserved; C:\Users\me -> C--Users-me, /Users/me/my_proj -> -Users-me-my-proj).
+    # Turning only ':' and the separators into '-' left '_' and '.' in place, so a project path with either
+    # got a BRAIN_SLUG naming a transcript folder Claude Code never writes. The memory corpus no longer sits
+    # under that folder here (it is <HOME>/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/memory), so no older-rule fallback is kept.
+    return re.sub(r"[^A-Za-z0-9-]", "-", project_dir)
 
 
 def expand(text, tok, as_json=False):
@@ -267,6 +274,60 @@ def source_files(src):
             yield root, rel, f
 
 
+# Many dreaming scripts (brain.py, bm25.py, spread_recall.py and others) name the memory corpus with
+# os.environ.get("BRAIN_SLUG", "default"). The installed copies fall back to this install's corpus name
+# instead of "default", so the recall index and recall by hand find the memory folder written below even when
+# BRAIN_SLUG is not set. An exported BRAIN_SLUG still wins; the source files in the repository are unchanged.
+SLUG_FALLBACK = '"BRAIN_SLUG", "default")'
+
+def home_literals(text, home):
+    """Rewrite Python string literals whose value is a home-relative Windows path ("~" then a
+    backslash, e.g. r"~\\.claude\\dreaming") to the absolute path of this install.
+
+    The scripts that hold such a literal never expand it. On macOS (measured on a fresh install)
+    os.path.exists() on it is False, so the hook dispatcher finds neither its on-switch nor its list
+    and exits without running a hook. Only whole path-shaped literals are replaced; f-strings, byte
+    strings, values with spaces or quotes, and anything literal_eval cannot read are left alone.
+    Returns (text, count)."""
+    import ast, tokenize
+    bs = chr(92)
+    edits = []
+    try:
+        toks = list(tokenize.generate_tokens(io.StringIO(text).readline))
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return text, 0
+    for t in toks:
+        if t.type != tokenize.STRING:
+            continue
+        s = t.string
+        prefix = s[:len(s) - len(s.lstrip("rRuUbBfF"))].lower()
+        if "f" in prefix or "b" in prefix:
+            continue
+        try:
+            v = ast.literal_eval(s)
+        except Exception:  # noqa: BLE001
+            continue
+        if not isinstance(v, str) or not v.startswith("~" + bs):
+            continue
+        if re.search(r"[\s\"'*?<>|]", v):        # a command or a pattern, not a path: leave it
+            continue
+        parts = [p for p in v[2:].split(bs) if p]
+        new = os.path.join(home, *parts)
+        if v.endswith(bs):                       # keep the separator a caller appends a name to
+            new = os.path.join(new, "")
+        edits.append((t.start, t.end, json.dumps(new)))
+    if not edits:
+        return text, 0
+    offs = [0]                      # tokenize rows break on "\n" only, so must these offsets
+    for ln in text.split("\n"):
+        offs.append(offs[-1] + len(ln) + 1)
+    out = text
+    for (sr, sc), (er, ec), new in reversed(edits):
+        a, b = offs[sr - 1] + sc, offs[er - 1] + ec
+        out = out[:a] + new + out[b:]
+    return out, len(edits)
+
+
 def copy_expand(src, dst, tok, apply_):
     n = 0
     for root, rel, f in source_files(src):
@@ -278,8 +339,18 @@ def copy_expand(src, dst, tok, apply_):
             if ext in TEXT_EXT:
                 try:
                     t = io.open(sp, encoding="utf-8", newline="").read()
-                    io.open(dp, "w", encoding="utf-8", newline="").write(
-                        expand(t, tok, as_json=(ext == ".json")))
+                    out = expand(t, tok, as_json=(ext == ".json"))
+                    if ext == ".py" and SLUG_FALLBACK in out:
+                        out = out.replace(SLUG_FALLBACK, '"BRAIN_SLUG", %s)' % json.dumps(tok["{{BRAIN_SLUG}}"]))
+                    if ext == ".py":
+                        fixed, k = home_literals(out, tok["{{USERPROFILE}}"])
+                        if k:
+                            try:
+                                compile(fixed, dp, "exec")
+                                out = fixed
+                            except (SyntaxError, ValueError):
+                                pass
+                    io.open(dp, "w", encoding="utf-8", newline="").write(out)
                 except UnicodeDecodeError:
                     shutil.copy2(sp, dp)
             else:
@@ -342,6 +413,21 @@ def longest_path_this_install_would_create(home, slug):
     return max(paths, key=len) if paths else ""
 
 
+def _without_interpreter(cmd):
+    """The command with a leading Python interpreter replaced by a marker, so the same hook wired to two
+    interpreters compares equal. A first token that is not a Python interpreter is left as it is."""
+    s = cmd.strip()
+    if s.startswith('"'):
+        end = s.find('"', 1)
+        first, rest = (s[1:end], s[end + 1:]) if end > 0 else (s, "")
+    else:
+        first, _, rest = s.partition(" ")
+    name = os.path.basename(first.replace(chr(92), "/")).lower()
+    if re.match(r"^(py|pythonw?(\d+(\.\d+)*)?)(\.exe)?$", name):
+        return "<python> " + rest.strip()
+    return cmd
+
+
 def merge_hooks(settings_path, generated, apply_, absent_keys=None):
     """Add the generated hook groups to settings.json. Keys and hooks already there are kept; a group whose
     commands are all present already is skipped, so a second run adds nothing. Each of absent_keys is set
@@ -354,18 +440,32 @@ def merge_hooks(settings_path, generated, apply_, absent_keys=None):
     have = cur.setdefault("hooks", {})
 
     def key(h):
-        return (h.get("command"), tuple(h.get("args") or ()))
+        return (_without_interpreter(h.get("command") or ""), tuple(h.get("args") or ()))
 
     added = 0
+    swapped = 0
     for event, groups in generated.get("hooks", {}).items():
         mine = have.setdefault(event, [])
-        present = {key(h) for g in mine for h in g.get("hooks", [])}
+        present = {}
+        for g in mine:
+            for h in g.get("hooks", []):
+                present.setdefault(key(h), h)
         for g in groups:
             if all(key(h) in present for h in g.get("hooks", [])):
+                # Already wired. A re-install that picked another interpreter rewrites the command in place;
+                # keying on the full command instead would wire every hook a second time.
+                for h in g.get("hooks", []):
+                    old = present[key(h)]
+                    if old.get("command") != h.get("command"):
+                        old["command"] = h.get("command")
+                        swapped += 1
                 continue
             mine.append(g)
-            present.update(key(h) for h in g.get("hooks", []))
+            for h in g.get("hooks", []):
+                present.setdefault(key(h), h)
             added += 1
+    if swapped:
+        print(f"  {swapped} existing hook command(s) moved to the new interpreter")
     new_keys = [k for k in (absent_keys or {}) if k not in cur]
     for k in absent_keys or {}:
         if k in new_keys:
@@ -373,12 +473,92 @@ def merge_hooks(settings_path, generated, apply_, absent_keys=None):
             print(f"  {k} {'set' if apply_ else 'would be set'} to {absent_keys[k]} in {settings_path} (it was absent)")
         else:
             print(f"  {k} already set in {settings_path}; left as it is")
-    if apply_ and (added or new_keys):
+    if apply_ and (added or swapped or new_keys):
         os.makedirs(os.path.dirname(settings_path), exist_ok=True)
         if os.path.exists(settings_path):
             bak = settings_path + ".bak-" + time.strftime("%Y%m%d-%H%M%S")
             shutil.copy2(settings_path, bak)
             print(f"  settings backup -> {bak}")
+        tmp = settings_path + ".tmp"
+        io.open(tmp, "w", encoding="utf-8", newline="\n").write(json.dumps(cur, indent=2) + "\n")
+        os.replace(tmp, settings_path)
+    return added
+
+
+MATH_MIN_PY = (3, 11)   # math_brain uses enum.StrEnum and other 3.11 features
+
+
+def math_lane(repo):
+    """True when this checkout ships the math hook and its package (mathbrain/src)."""
+    return (os.path.exists(os.path.join(repo, "dreaming", "math_sense.py"))
+            and os.path.isdir(os.path.join(repo, "mathbrain", "src", "math_brain")))
+
+
+def _py_version(exe):
+    import subprocess
+    try:
+        p = subprocess.run([exe, "-c", "import sys; print('%d %d' % sys.version_info[:2])"], capture_output=True,
+                           text=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        a, b = p.stdout.split()
+        return (int(a), int(b))
+    except Exception:
+        return None
+
+
+def newer_python(minimum):
+    """The newest interpreter at or above `minimum` that this machine has, or None. Looks on PATH, in the
+    usual Homebrew, python.org, pyenv and uv locations, and asks the Windows py launcher."""
+    import glob
+    import subprocess
+    found = []
+    for n in ("python3.14", "python3.13", "python3.12", "python3.11", "python3", "python"):
+        w = shutil.which(n)
+        if w:
+            found.append(w)
+    home = os.path.expanduser("~")
+    for pat in ("/opt/homebrew/bin/python3.1*", "/usr/local/bin/python3.1*",
+                "/Library/Frameworks/Python.framework/Versions/3.1*/bin/python3",
+                os.path.join(home, ".pyenv", "versions", "3.1*", "bin", "python3"),
+                os.path.join(home, ".local", "share", "uv", "python", "cpython-3.1*", "bin", "python3")):
+        found.extend(glob.glob(pat))
+    if os.name == "nt" and shutil.which("py"):
+        for v in ("3.14", "3.13", "3.12", "3.11"):
+            try:
+                p = subprocess.run(["py", "-" + v, "-c", "import sys; print(sys.executable)"], capture_output=True,
+                                   text=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                if p.returncode == 0 and p.stdout.strip():
+                    found.append(p.stdout.strip())
+            except Exception:
+                pass
+    best, seen = None, set()
+    for exe in found:
+        real = os.path.realpath(exe)
+        if real in seen or not os.path.isfile(real) or not os.access(real, os.X_OK):
+            continue
+        seen.add(real)
+        v = _py_version(exe)
+        if v and v >= minimum and (best is None or v > best[0]):
+            best = (v, exe)
+    return best[1] if best else None
+
+
+def merge_env(settings_path, values, apply_):
+    """Add the given variables to the "env" object of settings.json. A variable already set there is the
+    user's choice and is kept. Returns the names added."""
+    cur = {}
+    if os.path.exists(settings_path):
+        raw = io.open(settings_path, encoding="utf-8").read()
+        if raw.strip():
+            cur = json.loads(raw)
+    env = cur.setdefault("env", {})
+    added = [k for k in values if k not in env]
+    for k in added:
+        env[k] = values[k]
+    if apply_ and added:
+        os.makedirs(os.path.dirname(settings_path), exist_ok=True)
+        if os.path.exists(settings_path):
+            bak = settings_path + ".bak-env-" + time.strftime("%Y%m%d-%H%M%S")
+            shutil.copy2(settings_path, bak)
         tmp = settings_path + ".tmp"
         io.open(tmp, "w", encoding="utf-8", newline="\n").write(json.dumps(cur, indent=2) + "\n")
         os.replace(tmp, settings_path)
@@ -391,7 +571,9 @@ def main():
     ap.add_argument("--project-dir", required=True,
                     help="the working directory your agent sessions start in")
     ap.add_argument("--timezone", default="UTC")
-    ap.add_argument("--python", default=sys.executable)
+    ap.add_argument("--python", default=None,
+                    help="the interpreter the hooks run with (default: this one, or a newer one on the machine "
+                         "when the math hook needs 3.11 and this one is older)")
     ap.add_argument("--partner", default="your partner",
                     help="the person the brain works with (fills <PARTNER> in the agent instructions)")
     ap.add_argument("--apply", action="store_true", help="write (default: dry-run)")
@@ -404,6 +586,35 @@ def main():
                     help="also merge the generated Codex hook wiring into <HOME>/.codex/hooks.json "
                          "(a dated backup is written first; hooks already there are kept)")
     a = ap.parse_args()
+
+    # The math hook imports math_brain, which needs Python 3.11. On a stock Mac the python3 that runs this
+    # script is Apple's 3.9, and a math hook wired to it fails on import and
+    # prints nothing. An interpreter named with --python is always used as given.
+    math = math_lane(REPO)
+    py_note = None
+    if a.python is None:
+        a.python = sys.executable
+        if math and sys.version_info[:2] < MATH_MIN_PY:
+            newer = newer_python(MATH_MIN_PY)
+            if newer:
+                py_note = "  python: %s is %d.%d; the math hook needs 3.11+, so hooks use %s" % (
+                    sys.executable, sys.version_info[0], sys.version_info[1], newer)
+                a.python = newer
+            else:
+                py_note = ("  WARNING: %s is %d.%d and no Python 3.11+ was found. The other hooks will run, but the "
+                           "math hook stays silent until you install one and re-run:\n"
+                           "      <python3.11 or newer> bootstrap/install.py --python <that python> ..." % (
+                               sys.executable, sys.version_info[0], sys.version_info[1]))
+    elif math:
+        v = _py_version(a.python)
+        if v and v < MATH_MIN_PY:
+            py_note = "  WARNING: --python %s is %d.%d; the math hook needs 3.11+ and will stay silent" % (
+                a.python, v[0], v[1])
+    if math:
+        note = ("  math hook: silent until MATHBRAIN_STORE names a math store (a population brain.sqlite3). This "
+                "repository ships the package, not a store: math-brain-public builds one (its tools/import_store.py). "
+                "Set MATHBRAIN_STORE in the \"env\" object of <HOME>/.claude/settings.json, or export it for Codex")
+        py_note = (py_note + "\n" + note) if py_note else note
 
     home = os.path.abspath(a.home)
     slug = slug_for(a.project_dir)
@@ -426,6 +637,8 @@ def main():
     }
 
     print(f"home={home}\nslug={slug}\napply={a.apply}\n")
+    if py_note:
+        print(py_note)
 
     # Refuse before writing anything, rather than two thirds of the way through.
     longest = longest_path_this_install_would_create(home, slug)
@@ -622,6 +835,19 @@ def main():
             print(f"  {n} hook group(s) {'merged' if a.apply else 'would be merged'} into {sp}")
         else:
             print("  merge its 'hooks' object into <HOME>/.claude/settings.json by hand, or re-run with --merge-settings")
+        # math_recall.py, the command the math hook prints, imports math_brain from MATHBRAIN_BUILD_SRC; the
+        # package is installed under local/runtime/mathbrain/src, which it did not look in, so the printed command
+        # failed with "No module named math_brain". A value the user has set is kept.
+        if math:
+            mvals = {"MATHBRAIN_BUILD_SRC": os.path.join(home, SUBSYSTEMS["mathbrain"], "src")}
+            if a.merge_settings:
+                added = merge_env(sp, mvals, a.apply)
+                print(f"  math package env {'set' if a.apply else 'would be set'} in {sp}: "
+                      f"{', '.join(added) or 'nothing new (kept yours)'}")
+            else:
+                print("  for the math hook's card command, add to the \"env\" object of <HOME>/.claude/settings.json:")
+                for k, v in mvals.items():
+                    print(f"      \"{k}\": {json.dumps(v)}")
 
     # Codex reads its hooks from <HOME>/.codex/hooks.json. Until Nov 2026 the template sat in hooks/ and nothing
     # rendered it, so a Codex session on a fresh install ran with no brain hooks at all: no wake, no reflexes and
@@ -695,6 +921,25 @@ def main():
             print(f"  recall index: rc {p.returncode} {lines[0] if lines else ''}")
         except Exception as e:
             print(f"  recall index: not built ({type(e).__name__}); run {os.path.join(dreaming, 'bm25.py')} build")
+        # The reflex hook (instinct_prime.py) only reads instincts.tsv, which instincts.py compiles from the seed
+        # reflexes and instincts_learned.json. Nothing compiled it at install, so a new brain's reflex hook had nothing
+        # to fire until someone ran the compiler by hand. Compile it now; an existing table is rebuilt the same way.
+        comp = os.path.join(dreaming, "instincts.py")
+        if os.path.exists(comp):
+            cenv = {k: v for k, v in env.items() if k != "INSTINCTS_LEARNED_PATH"}
+            try:
+                p = subprocess.run([a.python, comp], cwd=dreaming, env=cenv, capture_output=True, text=True,
+                                   timeout=600, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                built = os.path.exists(os.path.join(dreaming, "instincts.tsv"))
+                if p.returncode == 0 and built:
+                    said = [ln for ln in (p.stdout or "").splitlines() if "reflexes" in ln]
+                    print(f"  reflex table: {said[-1].strip() if said else 'built'}")
+                else:
+                    err = (p.stderr or p.stdout or "").strip().splitlines()
+                    print(f"  REFLEX TABLE NOT BUILT (rc {p.returncode}): {err[-1] if err else ''}")
+                    print(f"  fix: {a.python} {comp}")
+            except Exception as e:
+                print(f"  reflex table: not built ({type(e).__name__}); run {a.python} {comp}")
         # The query-meaning lane (query_embed.py) needs the ONNX model, which is not in the repository. Without it
         # recall still runs and still prints "semantic on" (that flag is the seed-centroid lane), but a query that
         # shares no word with a memory finds nothing. Fetch it with --fetch-models, or say plainly that it is missing.

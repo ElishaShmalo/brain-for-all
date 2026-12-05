@@ -1018,8 +1018,8 @@ def render(fired, ch, ctx, total):
     text = [(h, f) for h, f in fired if h["kind"] != "event"]
     events = [(h, f) for h, f in fired if h["kind"] == "event"]
     names = sorted(set(os.path.basename(d.path) for d in ctx["docs"] if d.path))
-    lines = ["[paper-writing hooks] %d of the %d fired on %s%s (his 12 Nov order after a journal declined a paper as not "
-             "thoroughly edited: a paper leaves here publishable as is)."
+    lines = ["[paper-writing hooks] %d of the %d fired on %s%s (a paper leaves here "
+             "publishable as is)."
              % (len(fired), total, "+".join(sorted(ch)), (" - " + ", ".join(names)) if names else "")]
     gates = [(h, f) for h, f in events if h.get("check") is not None]      # first, so a cut never removes them
     events = [(h, f) for h, f in events if h.get("check") is None]

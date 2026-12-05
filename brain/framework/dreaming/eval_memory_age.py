@@ -10,7 +10,9 @@ questions:
 1. Does the strict resolver obey synthetic precedence, validity, future-date,
    partial-date, and mtime-invariance contracts?
 2. How often does each source agree with an exact transcript record whose tool
-   result says ``type=create`` for the live memory path?
+   result says ``type=create`` for the live memory path (or the old memory
+   folder), or with a ``brain.py remember <slug>`` Bash call whose result shows
+   the write succeeded?
 3. How much of the corpus can strict immutable evidence date without guessing?
 4. Which dream ``recent`` (<=8d) and ``old`` (>30d) classifications change?
 
@@ -27,10 +29,23 @@ Usage:
   python eval_memory_age.py
   python eval_memory_age.py PATH_TO_MEMORY --as-of 2026-07-09
 
+Transcripts: every Claude project folder under ~/.claude/projects, subagent transcripts
+included, and the archive copies, since the memories are written from sessions started in
+many folders. Memory folders: the live one, and the folder the memories lived in before they
+moved (~/.claude/projects/<BRAIN_SLUG>/memory); a record for any other folder is not counted.
+
+A remember call counts when its result shows the write: either the "wrote <path>" line
+followed by "indexed in MEMORY.md as" (tier A, the path names the slug and folder), or, when
+the caller cut that line off with a tail, one of the lines remember prints only after a
+successful write (tier B, accepted only when every remember call in the command names the same
+slug and the command sets no HOME or BRAIN_MEM_DIR). remember refuses a slug whose file exists,
+so a later call for the same slug fails and is not counted; the earliest record wins.
+
 It writes one file, its own scan cache (memory_age_scan_cache.json beside it: for each
-transcript the byte offset read so far, a signature of its head, and the create records
-found), so a run reads only what the transcripts gained since the last one. No memory
-files, sidecars, mtimes, or module sources are written.
+transcript the byte offset read so far, a signature of its head, the create and remember
+records found, and the remember calls still waiting for their result), so a run reads only
+what the transcripts gained since the last one. No memory files, sidecars, mtimes, or module
+sources are written.
 """
 from __future__ import print_function
 
@@ -58,11 +73,27 @@ except ImportError:  # pragma: no cover - the live Python is 3.9+
 import memory_date as current_memory_date
 
 
+def _brain_slug():
+    """BRAIN_SLUG from the environment, else the BRAIN_SLUG file the dream reads beside this script."""
+    slug = os.environ.get("BRAIN_SLUG", "").strip()
+    if slug:
+        return slug
+    try:
+        with io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "BRAIN_SLUG"),
+                     encoding="utf-8") as fh:
+            return fh.read().strip() or "default"
+    except OSError:
+        return "default"
+
+
 HOME = Path.home()
 DEFAULT_MEM = HOME / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "memory"
-DEFAULT_PROJECT = HOME / ".claude" / "projects" / os.environ.get("BRAIN_SLUG", "default")
+# Every project folder: our sessions start in many folders, and BRAIN_SLUG's folder holds few of them.
+DEFAULT_PROJECT = HOME / ".claude" / "projects"
 DEFAULT_ARCHIVE = (HOME / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "brain-repo" / "11_raw_session_transcripts" /
-                   "claude_projects" / os.environ.get("BRAIN_SLUG", "default"))
+                   "claude_projects")
+# Where the memories lived before they moved under the brain home; records naming it still date them.
+DEFAULT_LEGACY_MEM = HOME / ".claude" / "projects" / _brain_slug() / "memory"
 CREATED = re.compile(r"^\s*created:\s*[\"']?(20\d\d-\d\d-\d\d)", re.M)
 DESCRIPTION = re.compile(r"^description:\s*(.+)$", re.M)
 FULL_SLUG_DATE = re.compile(
@@ -73,6 +104,23 @@ DREAM_SKIP = {"MEMORY.md", "INDEX_ARCHIVE.md"}
 SCAN_CACHE = HOME / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "runtime" / "dreaming" / "memory_age_scan_cache.json"
 CORPUS_CACHE = HOME / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "runtime" / "dreaming" / "memory_age_corpus_cache.json.gz"
 _NEEDLE = b'"type":"create"'
+_CALL_NEEDLE = b"remember"          # a remember call's tool_use line (searched lower-cased)
+_RESULT_NEEDLE = b'"tool_use_id"'   # a tool_result line, searched only while a remember call waits for one
+# brain.py remember <slug>, also run as "$B" remember <slug>; the slug charset is the one remember accepts.
+REMEMBER_CALL = re.compile(
+    r"""(?:brain\.py|\$\{?[A-Za-z_]\w*\}?)["']?(?:[ \t]|\\\n)+remember(?:[ \t]|\\\n)+["']?"""
+    r"""([a-z0-9][a-z0-9_\-]{2,80})(?![\w\-])""")
+REMEMBER_OVERRIDE = re.compile(r"\b(?:BRAIN_MEM_DIR|HOME|USERPROFILE)=")
+REMEMBER_WROTE = re.compile(
+    r"(?m)^wrote (.+[\\/]([a-z0-9][a-z0-9_\-]{2,80})\.md)\r?\nindexed in MEMORY\.md as ")
+# Lines remember prints only after the file and its index row were written (brain.py remember, since 1 Nov 2026).
+REMEMBER_AFTER_WRITE = (
+    "indexed in MEMORY.md as ",
+    "WARNING: EMPTY BODY -- this memory is a description-only stub",
+    "lead the description with the question a later agent would ask",
+    "now link it: mention related memories in the body",
+    "not linked: the nearest earlier memory is [[",
+)
 _CHUNK = 16 << 20
 _HEAD = 4096
 _SAVE_SECONDS = 60.0
@@ -261,10 +309,12 @@ def _save_gz_json(path, blob):
 
 
 def transcript_paths(project_dir, archive_dir):
-    """All available transcript JSONL files, in stable order, without duplicate paths."""
-    candidates = list(project_dir.glob("*.jsonl")) if project_dir.is_dir() else []
-    if archive_dir.is_dir():
-        candidates.extend(archive_dir.rglob("*.jsonl"))
+    """All available transcript JSONL files under both folders (every project folder and its subagent
+    transcripts), in stable order, without duplicate paths."""
+    candidates = []
+    for folder in (project_dir, archive_dir):
+        if folder.is_dir():
+            candidates.extend(folder.rglob("*.jsonl"))
     seen = set()
     paths = []
     for path in sorted(candidates, key=lambda p: str(p).lower()):
@@ -275,11 +325,48 @@ def transcript_paths(project_dir, archive_dir):
     return paths
 
 
-def _line_creates(raw, recs):
-    """The per-line test of the scan up to the parts that depend on the corpus: a line whose lower-cased
-    text holds all three needles and parses to a create tool result appends [file_path, stamp]."""
+def _result_text(content):
+    """A tool_result's text: a string, or the text parts of a list."""
+    if isinstance(content, list):
+        return "\n".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
+    return content if isinstance(content, str) else ""
+
+
+def _remember_records(slugs, override, text, stamp):
+    """What one remember call's result shows: [slug, folder, stamp, tier] per slug, tier "A" (the wrote line
+    names the file), "B" (only an after-write line, the folder unknown unless a printed path names it) or
+    "fail" (no sign of a write)."""
+    out = []
+    done = set()
+    for match in REMEMBER_WROTE.finditer(text):
+        slug = match.group(2)
+        if slug in slugs and slug not in done:
+            done.add(slug)
+            out.append([slug, re.split(r"[\\/][^\\/]*$", match.group(1))[0], stamp, "A"])
+    single = sorted(set(slugs))
+    # A wrote line, for any slug, means the output was not cut: only tier A speaks for this result then.
+    if (not done and len(single) == 1 and not override and not REMEMBER_WROTE.search(text)
+            and any(m in text for m in REMEMBER_AFTER_WRITE)):
+        slug = single[0]
+        hint = re.search(r"(?:or edit |^not linked: .* to )(.+[\\/])%s\.md(?:\. |$)" % re.escape(slug), text, re.M)
+        done.add(slug)
+        out.append([slug, hint.group(1)[:-1] if hint else "", stamp, "B"])
+    for slug in single:
+        if slug not in done:
+            out.append([slug, "", stamp, "fail"])
+    return out
+
+
+def _line_creates(raw, recs, rem=None, pend=None):
+    """The per-line test of the scan up to the parts that depend on the corpus. A line whose lower-cased text
+    holds all three create needles and parses to a create tool result appends [file_path, stamp] to recs. With
+    rem and pend: a Bash tool_use naming brain.py remember <slug> waits in pend under its id, and the
+    tool_result for a waiting id appends _remember_records to rem."""
     low = raw.lower()
-    if b"tooluseresult" not in low or _NEEDLE not in low or b"memory" not in low:
+    create = b"tooluseresult" in low and _NEEDLE in low and b"memory" in low
+    call = pend is not None and _CALL_NEEDLE in low and b'"tool_use"' in low
+    answer = bool(pend) and _RESULT_NEEDLE in low and any(key.encode("ascii", "replace") in raw for key in pend)
+    if not (create or call or answer):
         return
     try:
         obj = json.loads(raw.decode("utf-8", "replace"))
@@ -288,22 +375,44 @@ def _line_creates(raw, recs):
     if not isinstance(obj, dict):
         return
     result = obj.get("toolUseResult")
-    if not isinstance(result, dict) or str(result.get("type", "")).lower() != "create":
+    if create and isinstance(result, dict) and str(result.get("type", "")).lower() == "create":
+        recs.append([str(result.get("filePath") or result.get("file_path") or ""), obj.get("timestamp")])
+    if not (call or answer):
         return
-    recs.append([str(result.get("filePath") or result.get("file_path") or ""), obj.get("timestamp")])
+    message = obj.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(content, list):
+        return
+    for block in content:
+        if not isinstance(block, dict):
+            continue
+        kind = block.get("type")
+        if call and kind == "tool_use" and block.get("name") == "Bash" and isinstance(block.get("id"), str):
+            command = (block.get("input") or {}).get("command") if isinstance(block.get("input"), dict) else None
+            slugs = REMEMBER_CALL.findall(command) if isinstance(command, str) else []
+            if slugs and "--repair-index" not in command:
+                pend[block["id"]] = [sorted(set(slugs)), bool(REMEMBER_OVERRIDE.search(command))]
+        elif kind == "tool_result" and block.get("tool_use_id") in (pend or {}):
+            slugs, override = pend.pop(block["tool_use_id"])
+            rem.extend(_remember_records(slugs, override, _result_text(block.get("content")),
+                                         obj.get("timestamp")))
 
 
 def _scan_creates(path, e):
     """Read one transcript from where its cache entry stopped. Returns (entry, tail): the entry covers every
-    complete line; a last line still being written is read on every run and never cached."""
+    complete line; a last line still being written is read on every run and never cached (tail is
+    {"recs": [...], "rem": [...]} from it). A remember call whose result has not been read yet waits in
+    the entry's "pend", so a call and its result may fall in different chunks or different runs."""
     with io.open(path, "rb") as fh:
         size = os.fstat(fh.fileno()).st_size
         if e is not None and (e["done"] > size or e["hlen"] > size
                               or hashlib.sha256(fh.read(e["hlen"])).hexdigest()[:16] != e["head"]):
             e = None
         if e is None:
-            e = {"done": 0, "hlen": 0, "head": hashlib.sha256(b"").hexdigest()[:16], "recs": []}
+            e = {"done": 0, "hlen": 0, "head": hashlib.sha256(b"").hexdigest()[:16], "recs": [],
+                 "rem": [], "pend": {}}
         recs, done = list(e["recs"]), e["done"]
+        rem, pend = list(e["rem"]), dict(e["pend"])
         fh.seek(done)
         carry = b""
         while True:
@@ -317,33 +426,42 @@ def _scan_creates(path, e):
                 continue
             low = buf.lower()
             pos = 0
+            found = {}
             while True:
-                i = low.find(_NEEDLE, pos, last)
-                if i < 0:
+                # the next line holding any needle; a needle's position is searched again only once passed
+                best = -1
+                for needle in (_NEEDLE, _CALL_NEEDLE) + ((_RESULT_NEEDLE,) if pend else ()):
+                    at = found.get(needle)
+                    if at is None or 0 <= at < pos:
+                        at = found[needle] = low.find(needle, pos, last)
+                    if at >= 0 and (best < 0 or at < best):
+                        best = at
+                if best < 0:
                     break
-                start = buf.rfind(b"\n", 0, i) + 1
-                end = buf.find(b"\n", i)
-                _line_creates(buf[start:end], recs)
+                start = buf.rfind(b"\n", 0, best) + 1
+                end = buf.find(b"\n", best)
+                _line_creates(buf[start:end], recs, rem, pend)
                 pos = end + 1
             done += last + 1
             carry = buf[last + 1:]
-        tail = []
+        tail = {"recs": [], "rem": []}
         if carry:
-            _line_creates(carry, tail)
+            _line_creates(carry, tail["recs"], tail["rem"], dict(pend))
         hlen = min(done, _HEAD)
         if hlen != e["hlen"]:
             fh.seek(0)
             head = hashlib.sha256(fh.read(hlen)).hexdigest()[:16]
         else:
             head = e["head"]
-    return {"done": done, "hlen": hlen, "head": head, "recs": recs}, tail
+    return {"done": done, "hlen": hlen, "head": head, "recs": recs, "rem": rem, "pend": pend}, tail
 
 
 def _scan_key():
     h = hashlib.sha256()
-    for fn in (_line_creates, _scan_creates):
+    for fn in (_line_creates, _scan_creates, _remember_records, _result_text):
         h.update(inspect.getsource(fn).encode("utf-8"))
-    h.update(repr((_NEEDLE, _HEAD)).encode("utf-8"))
+    h.update(repr((_NEEDLE, _CALL_NEEDLE, _RESULT_NEEDLE, _HEAD, REMEMBER_CALL.pattern, REMEMBER_OVERRIDE.pattern,
+                   REMEMBER_WROTE.pattern, REMEMBER_AFTER_WRITE)).encode("utf-8"))
     return h.hexdigest()[:16]
 
 
@@ -378,7 +496,7 @@ def _is_default_dirs(project_dir, archive_dir):
 
 
 def _create_records(paths, cache_path):
-    """Yield the [file_path, stamp] records of each readable transcript, in path order. With a cache each
+    """Yield (create records, remember records) of each readable transcript, in path order. With a cache each
     file is read only past where the last run stopped; the cache is saved every _SAVE_SECONDS and at the end."""
     state = None
     if cache_path is not None:
@@ -400,12 +518,13 @@ def _create_records(paths, cache_path):
         try:
             st = os.stat(name)
             if (isinstance(e, dict) and e.get("size") == st.st_size and e.get("mtime") == st.st_mtime_ns
-                    and e.get("done") == st.st_size and isinstance(e.get("recs"), list)):
-                tail = []
+                    and e.get("done") == st.st_size and isinstance(e.get("recs"), list)
+                    and isinstance(e.get("rem"), list)):
+                tail = {"recs": [], "rem": []}
             else:
                 try:
                     e, tail = _scan_creates(name, e if isinstance(e, dict) else None)
-                except (KeyError, TypeError, ValueError):  # a malformed cache entry: read the file afresh
+                except (KeyError, TypeError, ValueError, AttributeError):  # a malformed cache entry: read afresh
                     e, tail = _scan_creates(name, None)
                 e["size"], e["mtime"] = st.st_size, st.st_mtime_ns
                 if state is not None:
@@ -415,39 +534,82 @@ def _create_records(paths, cache_path):
                         last_save = time.time()
         except OSError:
             continue
-        yield e["recs"] + tail
+        yield e["recs"] + tail["recs"], e["rem"] + tail["rem"]
     if state is not None:
         state["files"] = {p: x for p, x in state["files"].items() if p in keep}
         _save_scan_cache(cache_path, state)
 
 
-def exact_create_gold(rows, project_dir, archive_dir, tz, cache=_DEFAULT_CACHE):
-    """Earliest exact tool-result create date for each current live-memory filename. With the default
-    directories each transcript is read only past where the last run stopped (SCAN_CACHE)."""
+def _folder_key(path):
+    return str(path).replace("\\", "/").lower().rstrip("/")
+
+
+def _spellings(path):
+    """A transcript path as written and, when it is absolute here, with its links resolved (a temp folder
+    is /var on one side and /private/var on the other)."""
+    keys = {_folder_key(path)}
+    if os.path.isabs(path):
+        try:
+            keys.add(_folder_key(os.path.realpath(path)))
+        except (OSError, ValueError):
+            pass
+    return keys
+
+
+def exact_create_gold(rows, project_dir, archive_dir, tz, cache=_DEFAULT_CACHE, legacy_dirs=(), stats=None):
+    """Earliest exact creation date for each current live-memory filename: a create tool result for the file,
+    or a successful brain.py remember call for its slug, in the live memory folder or one of legacy_dirs (the
+    folders the memories lived in before). With the default directories each transcript is read only past
+    where the last run stopped (SCAN_CACHE). stats, when given, receives the counts by kind of evidence."""
     by_name = {row["name"]: row for row in rows}
-    mem_prefix = str(rows[0]["path"].parent.resolve()).replace("\\", "/").lower().rstrip("/") \
-        if rows else ""
+    folders = set()
+    for folder in ([rows[0]["path"].parent] if rows else []) + list(legacy_dirs or ()):
+        folders.add(_folder_key(Path(folder).expanduser().resolve()))
+        folders.add(_folder_key(Path(folder).expanduser()))
     gold = {}
+    kind_of = {}
+    counts = Counter()
     records = 0
     paths = transcript_paths(project_dir, archive_dir)
     if cache is _DEFAULT_CACHE:
         cache = SCAN_CACHE if _is_default_dirs(project_dir, archive_dir) else None
-    for recs in _create_records(paths, cache):
+
+    def take(name, stamp, kind):
+        try:
+            made = datetime.fromisoformat(str(stamp).replace("Z", "+00:00")).astimezone(tz)
+        except (TypeError, ValueError):
+            return 0
+        counts[kind] += 1
+        made_day = made.date()
+        if name not in gold or made_day < gold[name]:
+            gold[name] = made_day
+            kind_of[name] = kind
+        return 1
+
+    for recs, rem in _create_records(paths, cache):
         for file_path, stamp in recs:
-            normalized = file_path.replace("\\", "/").lower()
-            if not mem_prefix or not normalized.startswith(mem_prefix + "/"):
+            if not any(key.startswith(folder + "/") for key in _spellings(file_path) for folder in folders):
                 continue
             name = re.split(r"[\\/]", file_path)[-1]
             if name not in by_name:
                 continue
-            try:
-                made = datetime.fromisoformat(str(stamp).replace("Z", "+00:00")).astimezone(tz)
-            except (TypeError, ValueError):
+            records += take(name, stamp, "create")
+        for slug, folder, stamp, tier in rem:
+            if tier == "fail":
+                counts["remember-fail"] += 1
                 continue
-            records += 1
-            made_day = made.date()
-            if name not in gold or made_day < gold[name]:
-                gold[name] = made_day
+            if folder and not (_spellings(folder) & folders):
+                counts["remember-other-folder"] += 1
+                continue
+            name = slug + ".md"
+            if name not in by_name:
+                counts["remember-no-file"] += 1
+                continue
+            records += take(name, stamp, "remember-" + tier)
+    if stats is not None:
+        stats.update(counts)
+        stats.update(("gold-by-" + kind, n) for kind, n in Counter(kind_of.values()).items())
+        stats["transcripts"] = len(paths)
     return gold, records, len(paths)
 
 
@@ -557,6 +719,9 @@ def main(argv=None):
     parser.add_argument("memory_dir", nargs="?", default=str(DEFAULT_MEM))
     parser.add_argument("--project-dir", default=str(DEFAULT_PROJECT))
     parser.add_argument("--archive-dir", default=str(DEFAULT_ARCHIVE))
+    parser.add_argument("--legacy-memory-dir", action="append", default=None,
+                        help="a folder the memories lived in before (repeatable); default: the old "
+                             "~/.claude/projects/<BRAIN_SLUG>/memory when memory_dir is the default")
     parser.add_argument("--as-of", help="local YYYY-MM-DD; default is today's local date")
     parser.add_argument("--timezone", default="Asia/Jerusalem")
     args = parser.parse_args(argv)
@@ -603,8 +768,13 @@ def main(argv=None):
         if not ok:
             print("       expected=%s" % (expected,))
 
+    if args.legacy_memory_dir is not None:
+        legacy_dirs = [Path(p).expanduser() for p in args.legacy_memory_dir]
+    else:
+        legacy_dirs = [DEFAULT_LEGACY_MEM] if _norm(mem_dir) == _norm(DEFAULT_MEM) else []
+    gold_stats = {}
     gold, gold_records, transcript_count = exact_create_gold(
-        rows, project_dir, archive_dir, tz)
+        rows, project_dir, archive_dir, tz, legacy_dirs=legacy_dirs, stats=gold_stats)
     print("\nSOURCE COVERAGE")
     for name in ("mtime-only", "permissive", "strict"):
         births = policies[name]
@@ -612,8 +782,13 @@ def main(argv=None):
         print("  %-12s %4d/%d known (%5.1f%%)  %s" %
               (name, known, len(rows), pct(known, len(rows)), source_text(births)))
 
-    print("\nEXACT-CREATE TRANSCRIPT GOLD: %d memories, %d create records, %d transcript files scanned" %
+    print("\nEXACT-CREATE TRANSCRIPT GOLD: %d memories, %d creation records, %d transcript files scanned" %
           (len(gold), gold_records, transcript_count))
+    print("  evidence: create=%d remember-A=%d remember-B=%d; gold by earliest: create=%d remember-A=%d "
+          "remember-B=%d; remember calls not counted: failed=%d other-folder=%d no-file=%d" %
+          tuple(gold_stats.get(k, 0) for k in (
+              "create", "remember-A", "remember-B", "gold-by-create", "gold-by-remember-A",
+              "gold-by-remember-B", "remember-fail", "remember-other-folder", "remember-no-file")))
     policy_gold_stats = {}
     for name in ("mtime-only", "permissive", "strict"):
         pairs = [(policies[name][memory], truth) for memory, truth in sorted(gold.items())

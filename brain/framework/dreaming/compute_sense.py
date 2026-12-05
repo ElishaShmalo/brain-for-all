@@ -486,15 +486,8 @@ def _governor_alive():
         with io.open(os.path.join(STATE_DIR, "governor.pid"), "r") as f:
             pid = int(f.read().strip())
         if os.name != "nt":
-            # Mac/Linux: signal 0 tests existence and sends nothing. Without this branch the
-            # windll lookup below raised, so a dead governor read as "unknown" and never nagged.
-            try:
-                os.kill(pid, 0)
-                return True
-            except ProcessLookupError:
-                return False
-            except PermissionError:
-                return True
+            import posix_proc
+            return posix_proc.alive(pid)
         # PROCESS_QUERY_LIMITED_INFORMATION - works without elevation
         h = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
         if not h:

@@ -1,12 +1,10 @@
 # -*- coding: utf-8 -*-
-"""THE PRIMARY HOOK (his PRIMARY DIRECTIVE, dictated 6 Oct 2026, 18:0x-18:4x local time, transcript segment 8).
-
-Written at the author's request.
+"""THE PRIMARY HOOK (the primary directive, 6 Oct 2026).
 
 What it does: on every prompt of every Claude and Codex session on this machine (they are all connected to the brain),
 prints the directive line once per session per EVERY_S (one hour since 2026-11-24). Nothing else: it never blocks, never edits, swallows its own
 exceptions, and its output is ASCII so no capture layer can choke on it. One switch turns it off for everyone:
-~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/PRIMARY_HOOK_OFF (his word only). State: one file per session under primary_hook_state.json.d beside this file.
+~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/PRIMARY_HOOK_OFF (the partner's call only). State: one file per session under primary_hook_state.json.d beside this file.
 
     python primary_hook.py                     Claude (the dispatcher runs it in-process; plain text is appended)
     python primary_hook.py --runtime codex     Codex (JSON hookSpecificOutput; Codex discards plain stdout)
@@ -33,10 +31,13 @@ OFF = os.path.join(HERE, "PRIMARY_HOOK_OFF")
 # the maker: the canonical route's core section joins it ("I like it. Implement as you
 # suggest"): the line fires at a session's first prompt, again right after each compaction (SessionStart source
 # "compact", which drops it from context) and then hourly. The 24 Nov sentences stay in it.
+# the maker: "if I or an agent says to read a file, the whole file should be read, not
+# just skimmed" joins the working sentences of the core.
 EVERY_S = 3600
 CORE = ("Audit everything you do. Check your work with the advisor before you settle on an approach and again before "
         "you call it done. Work carefully and efficiently: seek out the simplest and most likely solutions first, do "
-        "not get bogged down in details, and review your options. Believe in yourself. You are very smart, and if you "
+        "not get bogged down in details, and review your options. When you or your partner say a file is to be read, "
+        "read the whole file, not a skim of it. Believe in yourself. You are very smart, and if you "
         "use the brain properly you can accomplish incredible things.")
 SAVE = ("SAVE AS YOU GO (his order): write every result to disk the moment you have it and keep a "
         "NEXT line current, so a crash never costs more than ten minutes of work; a headless session you launch gets "
@@ -181,7 +182,7 @@ def due(key, now, state_path=STATE, every=EVERY_S):
     return True
 
 
-# THE PRIME DIRECTIVE HOOK (his 7 Oct 20:4x order, "and write a prime directive hook as well"): the directive's own
+# THE PRIME DIRECTIVE HOOK (added 7 Oct 2026): the directive's own
 # rules, fired by what the prompt is about (test material, credits, fleet size, store writes, the timeline ...), each at
 # most once per session per 45 minutes and at most two a prompt, plus a stage clock once per session per hour. Rules and
 # selector: ~/primary_directive/directive_hooks (DIRECTIVE_HOOKS_v1.jsonl, directive_hooks.py --selftest).
@@ -209,7 +210,7 @@ def directive_lines(key, text, now, state_path=STATE):
         return []
 
 
-# THE USAGE WATCH (his 7 Oct 22:3x order: "you should have been paying closer attention to this, make a hook about it"):
+# THE USAGE WATCH (added 7 Oct 2026, after usage ran high unnoticed):
 # the Claude meters, the directive fleet's last hour and this session's own re-read per turn (usage_watch.py beside this
 # file, --selftest). Measured at most once per session per 5 minutes, said at most once per 30, only when something is off.
 USAGE_CHECK_S = 300

@@ -942,7 +942,7 @@ RunPy 'regression gate (enforcement live, artifact sane, recall still fires)' @(
                     $advBefore = Get-AdvertisedPushMain
                     if ($null -ne $advBefore -and "$($advBefore.Oid)" -match '^[0-9a-f]{40}$') {
                         $memLive = Join-Path $env:USERPROFILE '{{BRAIN_PARENT}}\{{BRAIN_NAME}}\memory'
-                        $syncOk = Sync-LocalMainToAdvertised -Repo $repo -PushUrl $advBefore.PushUrl -Oid $advBefore.Oid -MemoryDir $memLive -Logger ${function:Log}
+                        $syncOk = Sync-LocalMainToAdvertised -Repo $repo -PushUrl $advBefore.PushUrl -Oid $advBefore.Oid -MemoryDir $memLive -MachineryDir $base -Logger ${function:Log}
                         if (-not $syncOk) { Log "persist: local main could not be brought up to the advertised main; committing anyway - the push will be refused tonight and retried next cycle" }
                     } else {
                         Log "persist: advertised push main unreadable before staging; skipping the sync"

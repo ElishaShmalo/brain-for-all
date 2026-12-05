@@ -139,6 +139,30 @@
   ],
   "PreToolUse": [
     {
+      "matcher": "Bash|PowerShell|Edit|Write|MultiEdit",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "{{PYTHON}}",
+          "args": [
+            "-s",
+            "{{DREAMING}}/paper_writing_hooks/pw_run.py"
+          ],
+          "timeout": 30
+        },
+        {
+          "type": "command",
+          "command": "{{PYTHON}}",
+          "args": [
+            "-s",
+            "{{DREAMING}}/paper_writing_hooks/pw1k.py",
+            "hook"
+          ],
+          "timeout": 30
+        }
+      ]
+    },
+    {
       "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*__(?:create|update|delete|remove|write|edit|send|publish|deploy|execute|run|start|stop|add|set|put|post|commit|push|merge|close|resolve|archive|move|rename|upload|install|trigger|launch)(?:_|$).*",
       "hooks": [
         {

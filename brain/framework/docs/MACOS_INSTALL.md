@@ -1,167 +1,241 @@
 # Installing the brain on macOS
 
-This guide describes the Mac port verified on 29 October 2026. Start with a checkout containing the POSIX changes; the original Windows bootstrap instructions alone do not produce working Mac hooks. The framework supplies the machinery and seed memories. A person's lived memories, private project configuration, mathematical artifacts and installed film tools are separate inputs.
+Every step below uses only files in the framework folder of the brain repository. The installer and
+the checks were run on 5 December 2026 on a Mac (Apple silicon), from an export of that folder, into
+a throwaway home folder, so nothing in the existing install was touched. The installer was started
+with the system Python 3.9 and chose a newer interpreter itself; the checks ran with Python 3.13.
 
-For the existing Mac mini, read `~/brain/BRAIN_INSTALL_STATUS.md` before changing anything. It is the deployment record and names the current integration owners. This document is a repeatable installation guide, not a claim that every optional subsystem is complete. The source snapshot used here ends at tick 24, 01:35 on 29 October; concurrent workers may have resolved issues listed below.
+Everything the brain runs from sits under `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}`: the installed code in
+`local/runtime`, the installed governor, mesh, workspace and tools in `local/framework-tree`, the
+folders the brain fills as it runs in `local/brain-repo`, and the memories in `memory`. Only what
+Claude Code itself reads stays in `~/.claude`.
 
-## Prepare the checkout and Python
+## What you need
 
-Use a permanent checkout, such as `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/framework`, and Python 3.13. The verified machine uses `/Library/Frameworks/Python.framework/Versions/3.13/bin/python3`. Use the interpreter that will run hooks when installing dependencies. Hooks run with `-s`, so dependencies installed only in the Python user site will not be visible. A virtual environment is suitable if every hook and scheduled command uses its absolute interpreter path.
+- git and a terminal (Terminal.app is enough).
+- Python 3.11 or newer for the whole framework. The math brain declares `requires-python >= 3.11`.
+  The `/usr/bin/python3` that ships with macOS is 3.9: the core brain installs and runs with it, but
+  the math-brain checks fail on it (see "Check the install"). Install a newer Python from python.org or
+  with Homebrew (`brew install python@3.13`) and use its absolute path everywhere below.
+  If you leave out `--python`, the installer looks for a 3.11 or newer interpreter itself (on PATH, in
+  Homebrew, python.org, pyenv and uv locations), wires the hooks to it and prints which one it chose.
+  It takes the newest it finds, so pass `--python` if you want a particular one. With
+  `--merge-settings`, running the installer again with another interpreter moves the existing hook
+  lines to it; it does not add a second copy.
+- A math store, if you want the math hook to speak. The framework ships the math package, not a store.
+  Point `MATHBRAIN_STORE` at that store's `brain.sqlite3` in the `env` object of
+  `~/.claude/settings.json`. With `--merge-settings` the installer writes `MATHBRAIN_BUILD_SRC` there
+  for you (the installed package, `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/mathbrain/src`), so the card
+  command the math hook prints finds the package. A value already there is kept.
+- Claude Code, if you want the hooks to run inside agent sessions.
 
-The commands below assume an already obtained checkout and local porting files. They describe installation work for the integrator; no network access or live installation is needed to read this guide. Review the repository's dependency files for the components you enable. Semantic recall additionally uses `sentence-transformers` and the `BAAI/bge-small-en-v1.5` model; arrange the model cache before an offline build.
-
-In a shell, select the actual interpreter, project directory and time zone:
-
-```bash
-BRAIN_PY=/Library/Frameworks/Python.framework/Versions/3.13/bin/python3
-BRAIN_PROJECT="$HOME"                  # directory where agent sessions start
-BRAIN_TZ=Asia/Tbilisi                   # replace with your own IANA zone
-BRAIN_REPO="$HOME/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/framework"
-cd "$BRAIN_REPO"
-"$BRAIN_PY" -s --version
-"$BRAIN_PY" bootstrap/install.py --project-dir "$BRAIN_PROJECT" --timezone "$BRAIN_TZ" --python "$BRAIN_PY"
-```
-
-The last command is a dry run. Read its destinations. The installer places dreaming code in `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming`, commands in `~/.claude/commands`, and several other components under `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/framework-tree`, even when the source checkout is elsewhere. It creates state directories and generates hook wiring. It does not merge settings or install the math and film stores.
-
-Back up the existing settings, agent instructions, installed code and memories before applying. Applying copies framework machinery over existing installed files; it is not an upgrade merge for a customized lived brain. On this Mac the installed tree includes lived-module changes that must be preserved. Use a separate staging home for a rehearsal, with `--home <empty-staging-home>` and a matching `--project-dir`; do not point its builds at production indexes.
-
-When the plan is correct, apply the same options:
-
-```bash
-"$BRAIN_PY" bootstrap/install.py --project-dir "$BRAIN_PROJECT" --timezone "$BRAIN_TZ" --python "$BRAIN_PY" --apply
-```
-
-## Choose and populate the memory corpus
-
-The installer writes the chosen project slug into `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/BRAIN_SLUG`. The slug is the full project path with colons and separators replaced by dashes. For a project directory `/Users/<you>`, it is `-Users-<you>`; memories live in `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/memory`, whatever the slug. Claude Code's transcripts stay in `~/.claude/projects/<slug>/`. Check the marker and the memory directory before building indexes.
-
-Fill in the seed identity and relationship memories for a fresh brain. To restore an existing brain, copy the authorized lived corpus into this directory while preserving the seeds separately for comparison. The October Mac installation restored 28,219 files and 82 lived state files; those are historical counts for that corpus, not required targets. State artifacts can carry Windows paths, so inspect them before copying. Preserve ledgers and provenance rather than replacing them with fresh empty files.
-
-`BRAIN_MEM_DIR` can redirect supported recall code, but not every helper honors the same variable. Check each builder's input and output paths. In particular, the live embedding builder inspected for this guide still has a deployment-specific default memory path; pass the chosen memory directory explicitly.
-
-## Check the POSIX port before enabling hooks
-
-The October port is recorded in framework commit `29ea7df`, with later governor, film and dream work in `8eedfd0`, `2c924e5` and `e458b73`. Use the current reviewed branch containing those changes and any subsequent fixes. The deployment also has local and lived-module merges; a commit list is not a full backup of that install.
-
-`~/brain/porting/port_posix.py` is a local migration aid, not a dependency shipped by every framework clone. It can preview rewrites on a staged tree:
+## Get the checkout
 
 ```bash
-"$BRAIN_PY" "$HOME/brain/porting/port_posix.py" "/path/to/staged-tree"
+cd ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/framework      # the framework folder of the brain repository
+BRAIN_PY=/Library/Frameworks/Python.framework/Versions/3.13/bin/python3   # for example; use your own path
+"$BRAIN_PY" --version
 ```
 
-Replace `/path/to/staged-tree` with a real path. Apply only to a reviewed staging copy with `--apply`, then inspect the diff and compile changed Python files. The tool fixes tilde/backslash literals, forced backslash separators and Windows subprocess creation flags, and adjusts an old film root. It does not port PowerShell algorithms, Windows process queries, private configuration, or arbitrary absolute Windows paths.
+## Dry run, then apply
 
-The reviewed process port uses `posix_proc.py` and POSIX branches for process census, parent identities, liveness and idle sensing. Keep Windows behavior behind `os.name == "nt"` and use portable paths. CrashGuard and the Windows fleet launchers remain separate porting work; copying them is not evidence that they run on macOS.
+```bash
+"$BRAIN_PY" bootstrap/install.py --project-dir "$HOME" --timezone "$(readlink /etc/localtime | sed 's#.*zoneinfo/##')" --python "$BRAIN_PY"
+```
 
-## Wire the session and tool hooks
+Without `--apply` this only prints the plan. Read the destinations. On the test run they were:
 
-Inspect `bootstrap/settings.hooks.generated.json`, then merge its required behavior into `~/.claude/settings.json` while preserving unrelated settings. The current template still includes bare `python`, PowerShell SessionStart entries and some backslash paths. `--python` does not fix every literal command in that template. Convert the generated configuration before enabling it.
+- `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming` (841 files), and beside it `brain_graph`, `fleet`
+  and `mathbrain`, with the wake (`wake_brain.py`) and `brain_startup.md` in `local/runtime` itself;
+- the slash commands in `~/.claude/commands`;
+- `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/framework-tree/` for the governor, mesh, workspace and tools;
+- `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo/` for the folders the brain fills as it runs;
+- `~/CrashGuard`;
+- the memory corpus at `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/memory`, seeded with the identity and method
+  memories. Memories are written there by `brain.py remember`, whatever the project;
+- `~/.claude/CLAUDE.md` for the agent instructions.
 
-Use the absolute interpreter with `-s` in each command, forward slash paths, and shell quoting for paths containing spaces. Normalize both `hook_dispatch_list.json` and the settings that call it. The verified deployment routes seven events through the dispatcher: SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop, PreCompact and PostCompact. Keep the event matchers and avoid wiring a hook twice through both settings and the dispatch list.
+The installer also writes the project slug to `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/BRAIN_SLUG`.
+It is Claude Code's name for the project's transcript folder, `~/.claude/projects/<slug>`: the project
+path with every character other than a letter, digit or `-` turned into `-`. For
+`/Users/<you>/research/my_project` it is `-Users-<you>-research-my-project`. The memories do not live
+under that folder.
 
-The installer copies the Python wake implementation from `hooks/wake_brain.py` to `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/wake_brain.py`, renders `hooks/brain_startup.template.md` into `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_startup.md` (beside it as `.new` when one exists; review the restored lived startup text and fix its paths), and points the two PowerShell wake entries in the wiring and the dispatch list at the installed Python script with `--part 1` and `--part 2`. Run both parts manually before opening a new session:
+The installer does not register any launchd job or cron entry; nothing runs until an agent session
+starts or you run a script yourself.
+
+Back up `~/.claude` and `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local` before applying if you already have them:
+applying copies files over what is there, it does not merge a customised install. Then:
+
+```bash
+"$BRAIN_PY" bootstrap/install.py --project-dir "$HOME" --timezone "$(readlink /etc/localtime | sed 's#.*zoneinfo/##')" --python "$BRAIN_PY" --apply
+```
+
+The test run installed 1,485 files. At the end it warns that the query-meaning lane is off: recall
+then finds only memories that share a word with the question. To turn it on, either re-run the
+install with `--fetch-models`, or:
+
+```bash
+"$BRAIN_PY" -m pip install --user onnxruntime tokenizers
+"$BRAIN_PY" ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/fetch_bge_onnx.py        # the model, about 133 MB
+```
+
+## Build the reflex table
+
+The reflex hook only reads `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/instincts.tsv`. The
+installer compiles that table at the end of `--apply` and prints a `reflex table:` line; on the test
+install it reported 17 starter reflexes (9 fire, 8 carry). If it prints `REFLEX TABLE NOT BUILT`
+instead, or you installed with an older copy of the installer, build it by hand:
+
+```bash
+"$BRAIN_PY" ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/instincts.py
+```
+
+With a Python older than 3.11 the compiler also prints "TRIGGER COST: the check exited 1": the
+trigger-cost check (`instinct_cost.py`) imports `re._constants`, which exists only from Python 3.11.
+The table is still written; the check runs with 3.11 or newer. Your own reflexes go in
+`~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/instincts_learned.json`, a JSON list that does not
+exist on a fresh install. Run the compiler again after editing it; the table is a build output, so
+edit the JSON, not the table.
+
+## Wire the hooks into Claude Code
+
+The installer writes `bootstrap/settings.hooks.generated.json`. On a Mac every command in it already
+starts with the interpreter you passed (`--python`), with forward slashes and no PowerShell, so the
+file can be merged as it is. Merge its `hooks` section into `~/.claude/settings.json`, keeping any
+settings you already have, or re-run the installer with `--merge-settings`, which writes a dated
+backup first, keeps the hooks already there and sets `autoMemoryDirectory` to the memory folder when
+it is absent.
+
+The dispatcher list the installer writes,
+`~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/hook_dispatch_list.json` (84 entries on the test
+install), is ready for a Mac as it stands: its commands use your interpreter and have no PowerShell
+(the word appears only as a tool name in some matchers). Its two session-start wake entries call the
+installed `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/wake_brain.py` by absolute path, with `--part 1` and
+`--part 2`, so the wake does not depend on where the checkout is.
+
+## Check the install
+
+From the checkout:
+
+```bash
+nice -n 15 "$BRAIN_PY" scripts/smoke_framework.py
+nice -n 15 "$BRAIN_PY" scripts/smoke_framework.py --installed "$HOME"
+```
+
+What the test run printed with Python 3.13:
+
+| run | passed | failed |
+|---|---|---|
+| checkout | 24 of 24 | none |
+| installed | 20 of 21 | "film brain: present", because the installer does not copy `filmbrain/` |
+
+With the system Python 3.9 the four math-brain checks (database initialises, claim accepted, claim
+recalled, claim readable) fail as well: the math brain stops at `from enum import StrEnum`, which
+Python added in 3.11. The film brain can be used from the checkout (`filmbrain/`, run
+`python3 ingest/load_craft.py` there), which is why the checkout run passes its film checks.
+
+To see what you have installed, layer by layer:
+
+```bash
+"$BRAIN_PY" tools/hook_census.py --families tools/hook_families.example.json
+```
+
+Its `--root` defaults to `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime` (where `dreaming/` is) and its
+`--settings` to `~/.claude/settings.json`. On the test install, after the reflex table was built and
+the hooks were merged into `settings.json`, it printed:
+
+| layer | count |
+|---|---|
+| commands in `settings.json` | 12 |
+| entries in `hook_dispatch_list.json` | 84 |
+| hook program files | 98 |
+| reflex rows (each with its own trigger) | 17 |
+| motivation lines / compaction cards / paper-writing rules | 999 / 53 / 0 |
+| rules in all | 1,069 |
+| fire rows | 0 (nothing has run yet) |
+
+The paper-writing family counts 0 here because its rule file is not part of the install.
+
+## Further steps (not re-run in this test)
+
+The files these steps use are all in the checkout or the install; the steps themselves were not
+run on the test install.
+
+**Wake hook.** The session-start wake runs the installed
+`~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/wake_brain.py` (see "Wire the hooks" above). Run both parts
+once by hand before opening a session:
 
 ```bash
 "$BRAIN_PY" -s ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/wake_brain.py --part 1
 "$BRAIN_PY" -s ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/wake_brain.py --part 2
 ```
 
-The Python wake reads the latest dated state-of-mind triplet and uses Mac load and memory pressure in place of Windows CrashGuard. A fresh install can correctly warn that no dream or embedding audit has run yet.
+A fresh install can warn that no dream or embedding audit has run yet; that is expected.
 
-Bootstrap creates `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/HOOK_DISPATCH_ENABLED`. If dispatch is broken, move this flag to a saved disabled filename: calls through the dispatcher become silent no-ops. Hooks wired directly in settings are unaffected. Restore the flag only after repairing and checking the configuration. Preserve the settings backup as the wider rollback path.
+**Switching the dispatcher off.** The installer creates
+`~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/HOOK_DISPATCH_ENABLED`. Renaming that file makes
+every call through the dispatcher a silent no-op (hooks wired directly in `settings.json` still run).
+Put it back once the wiring is fixed.
 
-Review the dispatch allowlist after changing covered code. The October install required a reviewed allowlist refresh. Follow the installed signing/review procedure; copying an old allowlist or bypassing validation is not a repair.
-
-Merge the generated `~/.claude/CLAUDE.brain.md` into existing instructions if bootstrap left that file beside `CLAUDE.md`. Review commands in `~/.claude/commands` for Windows executables and paths. On the verified Mac, `/dream`, `/checklist` and `/seen` were rewritten for Python; app-specific commands were left out when their applications were absent.
-
-## Build recall, then verify what it can retrieve
-
-After the memory directory and code agree, build lexical and association artifacts:
+**Recall.** Once memories are in the memory folder, build the word and association indexes, then ask
+a question whose answer you can check in a memory file:
 
 ```bash
-nice -n 15 "$BRAIN_PY" -s ~/.claude/"dreaming/bm25.py" build
-nice -n 15 "$BRAIN_PY" -s ~/.claude/"dreaming/build_spread_edges.py"
-"$BRAIN_PY" -s ~/.claude/"dreaming/brain.py" recall "a distinctive fact from an actual memory"
+D=~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming
+nice -n 15 "$BRAIN_PY" -s "$D/bm25.py" build
+nice -n 15 "$BRAIN_PY" -s "$D/build_spread_edges.py"
+"$BRAIN_PY" -s "$D/brain.py" recall "a distinctive fact from one of your memories"
 ```
 
-Replace the example query with a fact whose source file you can inspect. Check the returned memory, not just a successful exit. The October build reported 27,997 lexical documents and 93,702 association edges. Corpus changes alter both counts.
-
-For semantic recall, use the production sentence-transformer builder, then publish its staged artifact through the publication tool. The local LSA builder is diagnostic-only and must not replace the live sidecar. Set the correct memory directory explicitly:
+For meaning-based recall over the memories themselves, build the embeddings to a staging file,
+publish it, and check coverage. The builder needs `sentence-transformers` in your interpreter:
 
 ```bash
+"$BRAIN_PY" -m pip install --user sentence-transformers
+D=~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming
 BRAIN_MEMORY=~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/memory
-export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
-nice -n 15 "$BRAIN_PY" -s ~/.claude/"dreaming/build_memory_embeddings.py" "$BRAIN_MEMORY" --out ~/.claude/"dreaming/memory_embeddings.next.npz"
-"$BRAIN_PY" -s ~/.claude/"dreaming/publish_memory_embeddings.py" --staged ~/.claude/"dreaming/memory_embeddings.next.npz" --mem-dir "$BRAIN_MEMORY"
-"$BRAIN_PY" -s ~/.claude/"dreaming/embedding_coverage.py" --mem-dir "$BRAIN_MEMORY" --require-complete --write-status
-"$BRAIN_PY" -s ~/.claude/"dreaming/brain.py" recall "a distinctive fact from an actual memory"
+nice -n 15 "$BRAIN_PY" -s "$D/build_memory_embeddings.py" "$BRAIN_MEMORY" --out "$D/memory_embeddings.next.npz"
+"$BRAIN_PY" -s "$D/publish_memory_embeddings.py" --staged "$D/memory_embeddings.next.npz" --mem-dir "$BRAIN_MEMORY"
+"$BRAIN_PY" -s "$D/embedding_coverage.py" --mem-dir "$BRAIN_MEMORY" --require-complete --write-status
 ```
 
-Run the builder and a dream sequentially. On a shared machine, keep builds at low priority and monitor resource use. The verified corpus produced 28,020 vectors of 384 dimensions and complete coverage. Confirm the coverage audit and that recall reports semantic recall on; creating an NPZ alone does not establish that it is published or used.
+Pass the memory folder explicitly; not every builder reads the same environment variable.
 
-## Run a mechanical dream manually
+**A manual dream.** `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/run_dream.py --type nap` runs
+one mechanical consolidation pass and changes derived brain state. It carries on past a failed step,
+so read its log under `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/logs/` for `STEP FAILED`,
+`STEP CAPPED` and `STEP SKIPPED` rather than trusting its exit code. A `STOP` file beside the runner
+stops the next cycle, not the current one. The `dream.lock` file is always there; its presence does
+not mean a dream is running.
 
-When recall is ready, inspect `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/run_dream.py` and its tail, then run a manual nap:
+**Film craft.** From `filmbrain/` in the checkout, `python3 ingest/load_craft.py` loads the craft
+store and `python3 tools/verify_tools.py` lists which rendering tools this machine has.
 
-```bash
-nice -n 15 "$BRAIN_PY" -s ~/.claude/"dreaming/run_dream.py" --type nap
+**Tests.** `docs/EXERCISING.md` explains how to run the test suites against scratch state rather
+than your live install.
+
+**Two machines.** Before syncing a brain between machines, merge their ledgers (prompt shards, the
+task checklist) as a union of rows. Copying one machine's files over the other's loses history.
+
+## Optional pieces
+
+- The compute governor can be observed once without installing anything:
+  `"$BRAIN_PY" -s ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/framework-tree/governor/compute_governor_posix.py --once`.
+  It reports load and does not kill or renice processes.
+- Several agents on one Mac coordinate through the mesh: see `mesh/README.md` for hello, digest,
+  claims and inbox.
+- Before syncing a brain with a second machine, merge the ledgers rather than copying one machine's
+  files over the other's.
+
+## Running agents on it
+
+Open Terminal, `cd` to the project folder you passed as `--project-dir`, and start Claude Code there.
+The session-start hook hands the agent the brain;
+`python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/brain.py recall "..."` asks it a question by
+hand, and `brain.py remember` writes a memory into `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/memory`. A recurring task
+in one session looks like:
+
 ```
-
-This changes derived brain state. Read the resulting `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/logs/dream_*.log`. Review every `STEP FAILED`, `STEP CAPPED` and `STEP SKIPPED` entry as well as the final completion marker: this runner continues after individual step failures. A zero runner exit and “dream cycle complete” are insufficient evidence of a fully successful tail.
-
-A `STOP` file beside the runner prevents a new cycle and is checked between tail steps. It does not interrupt the current child immediately. The runner uses an exclusive flock on `dream.lock`; the persistent file's existence does not mean a dream is running. Leave the lock file in place so its inode remains stable.
-
-The Mac runner is mechanical-only, even when the selected type is `rem`. It does not run the unattended language-model REM session from the Windows script. That session and any permission-bypass behavior remain an explicit owner decision. The mechanical runner also does not supply cross-machine Git synchronization.
-
-## Optional organs and unresolved configuration
-
-The project-memory warning `[prompt-contract] Signed hot cache validation failed` means its signed cache could not be validated. In the observed install, the private project configuration, signing key and cache were absent. The local proposal in `~/brain/porting/project_memory_draft/` is a draft, not installed authority. Have the owner restore or approve the project list, then follow `dreaming/project_memory/README.md` to build the store and signed cache. Verify an on-task action and a deliberately drifted control. Do not silence the warning by weakening validation.
-
-The POSIX governor can be observed once without installing a service:
-
-```bash
-"$BRAIN_PY" -s "$BRAIN_REPO/governor/compute_governor_posix.py" --once
+/loop 10m check the open problems list, pick one, and record what you tried with brain.py remember
 ```
-
-It publishes observed load and politeness state; the reviewed implementation does not kill or renice processes. Continuous governor execution and a mechanical dream schedule through launchd were not authorized in the observed installation. Proposed plists stay outside `~/Library/LaunchAgents` until the owner decides. A plist on disk is not a loaded service; record an actual loaded state and fresh output when scheduling is approved. Windows Task Scheduler, VBS and PowerShell launchers are not Mac installation steps.
-
-Math research support needs its own package and store. The October deployment restored a 51,052-row database from an export using the corrected importer and configured `MATHBRAIN_STORE` plus `MATHBRAIN_BUILD_SRC`. Database rows alone were insufficient: 7,310 of 11,451 cards referenced an absent `objects/sha256` tree, and some cards failed digest checks. Restore matching artifacts and verify reader integrity before treating this lane as fully working. Follow the math package's own instructions rather than treating the framework's isolated math smoke as proof of that lived store.
-
-Film support stays in the checkout unless installed separately. From `filmbrain/`, run `python3 ingest/load_craft.py`, then `python3 tools/verify_tools.py`; run harvesters only for binaries actually present. `FILMBRAIN_ROOT` and `FILMBRAIN_DB` select alternate locations. The October authored store had 592 nodes, 996 edges and 11 stubs; all 20 inventoried film tools were absent. Craft recall can work while rendering tools remain unavailable. Keep a Mac inventory separate from a Windows inventory and record measured machine capability in `craft/this_machine.py`.
-
-The mesh was exercised successfully on the Mac. Use `mesh/README.md` for hello, digest, claims and inbox operations, and honor active claims before editing a shared runtime. Do not install the deployment-specific keep-working Stop gate as a generic requirement: it points at the owner's install checklist and has its own session scoping and off switch.
-
-## Verify the installation and preserve shared data
-
-Run checkout tests separately from installed-runtime checks. From the checkout:
-
-```bash
-nice -n 15 "$BRAIN_PY" scripts/smoke_framework.py
-nice -n 15 "$BRAIN_PY" scripts/smoke_framework.py --installed "$HOME" --receipt installed.json
-nice -n 15 "$BRAIN_PY" -m pytest dreaming mesh governor methods -q -p no:cacheprovider --timeout=120 --continue-on-collection-errors
-```
-
-Install the test dependencies, including the timeout plugin, in the selected interpreter. Compile any changed Python files with `python3 -m py_compile <changed-file>` before integration. See `docs/EXERCISING.md` for redirected state and scratch verification. Avoid a whole-tree pytest invocation: the repository documents colliding test basenames.
-
-The historical Mac baseline was 24/24 checkout smoke and 16/18 installed smoke. The two installed failures represented math and film components absent from bootstrap's layout. The recorded framework suite had 227 passes and 8 pre-existing failures, with collection issues tracked separately. These figures are comparison points, not permission to ignore a new failure. Save the full output and compare individual failing tests with the current baseline.
-
-The local porting harness can exercise installed hooks:
-
-```bash
-nice -n 15 "$BRAIN_PY" "$HOME/brain/porting/hook_harness.py" --out "$HOME/brain/porting/hook_results.tsv"
-```
-
-Read its TSV and summary; the harness itself does not return a failing process status for every bad hook result. The historical result was 76/76 hook invocations with hook return code zero. The harness normalizes some interpreter/path differences, so also verify real dispatch from a new session. It executes live hooks, which can append state, including synthetic prompt rows. Use an agreed test window and recognizable harness session IDs. Quiet hooks need positive controls: silence can mean a threshold, a conditional trigger or an intentional shadow mode. On this install proof-deny and gap-watch were shadowed by design; their silence was not a portability failure.
-
-Before syncing a restored brain with another machine, merge the ledgers. The Mac dream deliberately leaves prompt-shard publication disabled because rebuilding a month from a short local ledger could overwrite thousands of Windows prompts. Union the remote shard with local rows before publication. The shared task checklist likewise needs a union of ledger events, collision handling for reused task IDs, and regenerated state and Markdown. Never overwrite either machine's ledger or rebuild shared history solely from the smaller local copy.
-
-For deployment-specific new-memory publication, the install record describes an explicit new-files-only temporary Git index with `GIT_NO_LAZY_FETCH=1` and `git write-tree --missing-ok` for a partial clone. That technique does not merge modified ledgers by itself. Keep publication a separate reviewed operation, verify the exact paths at the remote afterward, and preserve the original copies. No automatic push or background service is required to stand up recall and mechanical dreams.
-
-If a restored Windows path produced a directory whose name literally contains backslashes, retain it until its state has been compared and merged into the correct Mac location. Similarly, a strong-node scan raising `ENAMETOOLONG` for a long wiki-link phrase needs a reviewed scanner fix and a new reviewed runtime generation; do not modify or repin a hash-pinned runtime in place. Its deliberately degraded observation state is a separate issue from the path defect.
-
-## Sources for this guide
-
-The deployment observations come from `~/brain/BRAIN_INSTALL_STATUS.md` through tick 24 and the local porting folder, particularly `port_posix.py`, `hook_harness.py` and `project_memory_draft/README.md`. Installer behavior was checked against `bootstrap/install.py`, `bootstrap/README.md` and `hooks/settings.hooks.template.json`. Runtime command forms were checked against the installed Python wake, mechanical dream runner, BM25 builder, embedding builder, publisher and coverage checker. Consult `README.md`, `docs/EXERCISING.md`, `filmbrain/README.md`, `mesh/README.md` and the project-memory README for subsystem details.
-
-The counts above are attributed historical observations. This guide was reviewed against source; it was not validated by reinstalling the owner's live brain.

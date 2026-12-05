@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- brain-slowprobe: written into <brain folder>/local/scheduler by installer/install.py (tokens expanded, paths with
-     backslashes, saved as UTF-16) and registered as \Brain\brain-slowprobe. Our reading of the creator's published
-     framework; see README.md in this folder. -->
+     backslashes, saved as UTF-16) and registered as \SlowProbe10m, the name the probe's messages use. Not among the creator's task
+     exports: the package's own reading of the framework; see README.md in this folder. -->
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Description>Every 10 minutes: measure what makes the machine feel slow (slow_probe.py writes compute\slow_state.json).</Description>

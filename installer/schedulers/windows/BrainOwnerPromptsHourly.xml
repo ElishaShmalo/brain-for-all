@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- BrainOwnerPromptsHourly: the creator's task export (the framework's
+     docs/brain_for_all/windows_tasks/BrainOwnerPromptsHourly.xml), mapped to this brain's layout; the creator's
+     launcher (owner_prompts_launcher.vbs) is not public, so the action is the package's run_hidden.vbs, with
+     the memory folder the Mac's nightly_dream.sh passes. installer/install.py writes it into <brain
+     folder>\local\scheduler (tokens expanded, backslash paths, UTF-16) and registers it as
+     \BrainOwnerPromptsHourly. See README.md in this folder. -->
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Hourly: rebuild the owner-prompt layers beside the prompt ledger (owner_prompts_hourly.py), windowless. Off: create OWNER_PROMPTS_HOURLY_OFF in local\runtime\dreaming, or disable the task.</Description>
+  </RegistrationInfo>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{{WIN_USER}}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <DisallowStartIfOnBatteries>true</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>true</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT30M</ExecutionTimeLimit>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <IdleSettings>
+      <Duration>PT10M</Duration>
+      <WaitTimeout>PT1H</WaitTimeout>
+      <StopOnIdleEnd>true</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+  </Settings>
+  <Triggers>
+    <TimeTrigger>
+      <StartBoundary>2026-09-18T13:05:00</StartBoundary>
+      <Repetition>
+        <Interval>PT1H</Interval>
+      </Repetition>
+    </TimeTrigger>
+  </Triggers>
+  <Actions Context="Author">
+    <Exec>
+      <Command>wscript.exe</Command>
+      <Arguments>//B //Nologo "{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\scheduler\run_hidden.vbs" /dir:"{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming" /log:"{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\logs\owner_prompts_hourly.log" /off:"{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\OWNER_PROMPTS_HOURLY_OFF" /env:"BRAIN_MEMORY_DIR={{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\memory|PYTHONUTF8=1" "{{PYTHON}}" "-s" "{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\owner_prompts_hourly.py"</Arguments>
+      <WorkingDirectory>{{USERPROFILE}}\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>
