@@ -1516,6 +1516,102 @@
         "framework/dreaming/owner_prompts_hourly.py",
         "brain-data/tools/nightly_dream.sh"
       ]
+    },
+    {
+      "id": "paper_writing_hooks",
+      "name": "Paper-writing hooks",
+      "what_it_does": "Checks paper writing (TeX, bibliographies, submissions) against the W and P rules before an edit or a command, and on each prompt.",
+      "classes": [
+        4
+      ],
+      "what_can_go_wrong": "A rule can hold back an edit to a paper until it is answered.",
+      "safer_alternative": "Off: papers are written without the rules.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/PAPER_WRITING_HOOKS_ON",
+          "off": "absent"
+        },
+        "windows": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/PAPER_WRITING_HOOKS_ON",
+          "off": "absent"
+        }
+      },
+      "new_switch": true,
+      "live": "on (flag present)",
+      "recommended": "ask",
+      "ask": true,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/paper_writing_hooks/pw_run.py",
+        "framework/paper_writing_hooks/pw1k.py"
+      ],
+      "default": "on"
+    },
+    {
+      "id": "citation_hooks",
+      "name": "Citation hooks",
+      "what_it_does": "Reminds the session about citing and crediting sources (C01 to C62) on prompts, edits and commands. Warns, never blocks.",
+      "classes": [],
+      "what_can_go_wrong": "Extra lines in the session's context.",
+      "safer_alternative": "Off: no citation reminders.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/CITATION_HOOKS_ON",
+          "off": "absent"
+        },
+        "windows": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/CITATION_HOOKS_ON",
+          "off": "absent"
+        }
+      },
+      "new_switch": true,
+      "live": "on (flag present)",
+      "recommended": "on",
+      "ask": false,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/citation_hooks/cite_hooks_run.py"
+      ],
+      "default": "on"
+    },
+    {
+      "id": "common_sense_hooks",
+      "name": "Common-sense hooks",
+      "what_it_does": "Asks one plain question before certain actions (a broad delete, a number that looks too good). Warns, never blocks.",
+      "classes": [],
+      "what_can_go_wrong": "Extra lines in the session's context.",
+      "safer_alternative": "Off: no such questions.",
+      "safer_alternative_tested": false,
+      "switch": {
+        "mac": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/common_sense/ENABLED",
+          "off": "absent"
+        },
+        "windows": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/common_sense/ENABLED",
+          "off": "absent"
+        }
+      },
+      "new_switch": true,
+      "live": "on (flag present)",
+      "recommended": "on",
+      "ask": false,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/common_sense/cs_core.py"
+      ],
+      "default": "on"
     }
   ],
   "safety_on_not_asked": [

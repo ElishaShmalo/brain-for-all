@@ -50,6 +50,67 @@ REPLACED_TASKS = {
 # launchers that go beside the scripts they start, not into local/scheduler: the creator's run_graph.vbs lives in
 # brain_graph\bin, where the graph tasks' actions and the framework's run_graph.py name it
 VBS_PLACES = {"run_graph.vbs": ("local", "runtime", "brain_graph", "bin")}
+# Claude Code's autoCompactWindow, in tokens (framework/docs/COMPACTION.md)
+AUTO_COMPACT_WINDOW = 300000
+# Hook sets the maker's brain runs behind a flag file (features.json: citation_hooks, common_sense_hooks,
+# paper_writing_hooks): (framework folder installed beside the dispatcher, script, arguments after it, events, status
+# line, the flag under local/runtime/dreaming). The framework's own list wires only the paper hooks, ungated.
+SWITCHED_HOOKS = (
+    ("citation_hooks", "cite_hooks_run.py", [], ("PreToolUse", "PostToolUse", "UserPromptSubmit"), "Citation hooks",
+     "CITATION_HOOKS_ON"),
+    ("common_sense", "cs_core.py", ["--all"], ("PreToolUse", "UserPromptSubmit"), "Common-sense hooks",
+     os.path.join("common_sense", "ENABLED")),
+    ("paper_writing_hooks", "pw_run.py", [], ("PreToolUse", "UserPromptSubmit"), "Paper-writing hooks",
+     "PAPER_WRITING_HOOKS_ON"),
+    ("paper_writing_hooks", "pw1k.py", ["hook"], ("PreToolUse",), None, "PAPER_WRITING_HOOKS_ON"),
+)
+TOOL_MATCHER = "Bash|PowerShell|Edit|Write|MultiEdit"
+
+
+def _names(h, script):
+    return any(re.split(r"[\\/]", str(x))[-1] == script for x in [h.get("command", "")] + list(h.get("args") or []))
+
+
+def wire_switched_hooks(dest):
+    """Install the SWITCHED_HOOKS folders beside the dispatcher and wire each script on its events, gated on its flag
+    ("enabled_if"); an entry already wired gets the gate. The interpreter and its flags are taken from the wired pw1k
+    entry, so each entry runs as the framework installer made the others run here. Returns (added, gated)."""
+    rt = os.path.join(dest, "local", "runtime", "dreaming")
+    lp = os.path.join(rt, "hook_dispatch_list.json")
+    dl = json.load(io.open(lp, encoding="utf-8"))
+    model = next(h for gs in dl.values() for g in gs for h in g.get("hooks", []) if _names(h, "pw1k.py"))
+    margs = list(model.get("args") or [])
+    lead = margs[:next(i for i, x in enumerate(margs) if re.split(r"[\\/]", str(x))[-1] == "pw1k.py")]
+    added = gated = 0
+    for folder, script, extra, events, status, flag in SWITCHED_HOOKS:
+        src, dst = os.path.join(dest, "framework", folder), os.path.join(rt, folder)
+        if not os.path.isdir(dst) and os.path.isdir(src):
+            shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__", "state"))
+        gate = os.path.join(rt, flag)
+        for ev in events:
+            groups = dl.setdefault(ev, [])
+            have = [h for g in groups for h in g.get("hooks", []) if _names(h, script)]
+            for h in have:
+                if h.get("enabled_if") != gate:
+                    h["enabled_if"] = gate
+                    gated += 1
+            if have:
+                continue
+            matcher = None if ev == "UserPromptSubmit" else TOOL_MATCHER
+            g = next((g for g in groups if g.get("matcher") == matcher), None)
+            if g is None:
+                g = {"hooks": []} if matcher is None else {"matcher": matcher, "hooks": []}
+                groups.append(g)
+            h = {"type": "command", "command": model["command"], "args": lead + [os.path.join(dst, script)] + extra,
+                 "timeout": 30}
+            if status:
+                h["statusMessage"] = status
+            h["enabled_if"] = gate
+            g["hooks"].append(h)
+            added += 1
+    io.open(lp, "w", encoding="utf-8", newline="\n").write(json.dumps(dl, indent=2) + "\n")
+    print("switched hook sets: %d entries added, %d gated (citation, common sense, paper writing)" % (added, gated))
+    return added, gated
 
 
 def _task_xml(raw):
@@ -67,10 +128,11 @@ def _task_xml(raw):
     return raw.decode("utf-8", "ignore")
 
 
-def merge_env(sp, env):
-    """Add the keys of `env` that settings.json `sp` lacks to its "env", with a dated backup first. A file saved with
-    a byte order mark (Windows editors) is read; one that cannot be read or is not a JSON object is left as it is.
-    Returns the number of keys added, or None when the file was left alone."""
+def merge_env(sp, env, top=None):
+    """Add the keys of `env` that settings.json `sp` lacks to its "env", and the keys of `top` it lacks to its top
+    level, with a dated backup first. A file saved with a byte order mark (Windows editors) is read; one that cannot
+    be read or is not a JSON object is left as it is. Returns the number of keys added, or None when the file was
+    left alone."""
     try:
         cur = json.load(io.open(sp, encoding="utf-8-sig"))
     except FileNotFoundError:
@@ -83,14 +145,18 @@ def merge_env(sp, env):
         return None
     have = cur.setdefault("env", {})
     new = {k: v for k, v in env.items() if k not in have}
-    if new:
+    new_top = {k: v for k, v in (top or {}).items() if k not in cur}
+    if new or new_top:
         if os.path.exists(sp):
             shutil.copy2(sp, sp + ".bak_" + time.strftime("%Y%m%d_%H%M%S"))
         have.update(new)
+        cur.update(new_top)
         os.makedirs(os.path.dirname(sp), exist_ok=True)
         io.open(sp, "w", encoding="utf-8").write(json.dumps(cur, indent=2) + "\n")
     print("settings environment: %d keys added, %d already set" % (len(new), len(env) - len(new)))
-    return len(new)
+    for k, v in new_top.items():
+        print("settings: %s set to %s" % (k, json.dumps(v)))
+    return len(new) + len(new_top)
 
 
 def task_runs_from(tn, dest, run=subprocess.run):
@@ -259,11 +325,22 @@ def snapshot(roots):
     return seen
 
 
+def merge_wanted(a):
+    """Whether settings.json is merged: the interview's answer to the settings_merge feature (INSTALL.md step 4
+    writes it under "features") when there is one, otherwise the answers' merge_settings."""
+    ans = (a.get("features") or {}).get("settings_merge")
+    if ans in ("on", "off"):
+        return ans == "on"
+    return bool(a.get("merge_settings"))
+
+
 def install(a, apply_):
     home = os.path.abspath(os.path.expanduser(a.get("home") or "~"))
     dest = os.path.join(home, a["brain_parent"], a["brain_name"])
     tok = tokens(a, home)
-    print("brain folder: %s\nsystem: %s\napply: %s\n" % (dest, a["system"], apply_))
+    merge = merge_wanted(a)
+    print("brain folder: %s\nsystem: %s\napply: %s\nmerge settings: %s\n" % (dest, a["system"], apply_,
+                                                                            "yes" if merge else "no"))
     if apply_ and os.path.exists(os.path.join(dest, "install_record.json")):
         raise SystemExit("%s already holds an install; uninstall it first, or choose another folder" % dest)
     copied = copy_tree(dest, tok, apply_)
@@ -291,7 +368,7 @@ def install(a, apply_):
            "--partner", a.get("partner_name") or "your partner"]
     if apply_:
         cmd.append("--apply")
-        if a.get("merge_settings"):
+        if merge:
             cmd.append("--merge-settings")
         r = subprocess.run(cmd, capture_output=True, text=True)
     else:
@@ -303,6 +380,7 @@ def install(a, apply_):
     if not apply_:
         print("\ndry run: nothing written")
         return 0
+    wire_switched_hooks(dest)
     # scheduled jobs (Mac): the package's launchd plists, expanded, into ~/Library/LaunchAgents. Loaded only when the
     # answers say so and this is the real home: a scratch install must never load jobs whose labels the user's
     # live brain may already use.
@@ -382,20 +460,23 @@ def install(a, apply_):
         fwd = home.replace(os.sep, "/")
         env = {k: (v.replace("/", "\\") if v.startswith(fwd) else v) for k, v in env.items()}
     sp = os.path.join(home, ".claude", "settings.json")
-    if not (a.get("merge_settings") and merge_env(sp, env) is not None):
+    # automatic compaction at 300,000 tokens, the window framework/docs/COMPACTION.md is written for; without it the
+    # framework's compaction_guard warns at every session's first prompt (framework/hooks/README.md). Set by default
+    # where settings.json has no value of its own; "auto_compact_window": 0 in the answers leaves it unset.
+    want = a.get("auto_compact_window", AUTO_COMPACT_WINDOW)
+    top = {"autoCompactWindow": want} if want else {}
+    if not (merge and merge_env(sp, env, top) is not None):
         ep = os.path.join(dest, "settings_env.generated.json")
-        io.open(ep, "w", encoding="utf-8").write(json.dumps({"env": env}, indent=2) + "\n")
+        io.open(ep, "w", encoding="utf-8").write(json.dumps(dict({"env": env}, **top), indent=2) + "\n")
         copied.append(ep)
         print("settings environment written beside the brain: %s" % ep)
-    # the framework's compaction_guard warns at every session's first prompt until automatic compaction is set up
-    # (framework/hooks/README.md); the installer leaves the setting to the user, as the creator's does
     try:
         acw = json.load(io.open(sp, encoding="utf-8-sig")).get("autoCompactWindow")
     except (OSError, ValueError, AttributeError):
         acw = None
-    if acw is None:
-        print("automatic compaction: not set up. Add \"autoCompactWindow\": 300000 at the top level of %s, or every "
-              "session opens with a setup warning (framework/hooks/README.md)" % sp)
+    if acw is None and want:
+        print("automatic compaction: not set up. Add \"autoCompactWindow\": %s at the top level of %s, or every "
+              "session opens with a setup warning (framework/hooks/README.md)" % (json.dumps(want), sp))
     # the three-hourly recall refresh for either system (the Mac also has embedding_refresh_job.sh)
     jr = os.path.join(dest, "brain-data", "tools", "embedding_refresh_job.py")
     os.makedirs(os.path.dirname(jr), exist_ok=True)

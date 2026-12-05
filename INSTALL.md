@@ -73,7 +73,8 @@ Offer to register the folders they already work in, so a session started there w
 
 1. Run `python installer/install.py answers.json` and show the plan: the brain folder, the number of files, what
    is written outside it (`~/.claude/settings.json`, the scheduled jobs) and that a dated backup is kept of any
-   file that already exists.
+   file that already exists. The settings get `"autoCompactWindow": 300000` (automatic compaction) unless the user
+   has a value of their own; `"auto_compact_window": 0` in `answers.json` leaves it out.
 2. Say, in one sentence, what leaves the machine: nothing, unless a remote, a backup or notifications were chosen,
    and then exactly those.
 3. On the user's yes, run it again with `--apply`.

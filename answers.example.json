@@ -7,5 +7,6 @@
   "partner_name": "your partner",
   "gh_owner": "",
   "upstream_owner": "",
-  "merge_settings": false
+  "merge_settings": false,
+  "auto_compact_window": 300000
 }

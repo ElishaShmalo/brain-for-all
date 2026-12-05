@@ -84,9 +84,106 @@ def check_merge_env(install):
         if not ok:
             print("FAILED: merging the settings environment, %s: got %r, file now %r" % (label, got, after))
             sys.exit(1)
+    # top-level defaults (autoCompactWindow): added where absent, a value the user set is kept, and a file that
+    # already has every key is not rewritten
+    top = {"autoCompactWindow": 300000}
+    tcases = [("no file", None, 3, {"env": {"A": "1", "B": "2"}, "autoCompactWindow": 300000}),
+              ("a value of the user's", b'{"autoCompactWindow": 200000, "env": {}}', 2,
+               {"autoCompactWindow": 200000, "env": {"A": "1", "B": "2"}}),
+              ("everything set", b'{"autoCompactWindow": 1, "env": {"A": "x", "B": "y"}}', 0, None)]
+    for label, raw, want, want_json in tcases:
+        for f in os.listdir(d):
+            os.remove(os.path.join(d, f))
+        if raw is not None:
+            open(sp, "wb").write(raw)
+        got = install.merge_env(sp, env, top)
+        after = open(sp, "rb").read() if os.path.exists(sp) else None
+        ok = got == want and (json.loads(after) == want_json if want_json is not None else after == raw) and \
+            len(os.listdir(d)) == 1 + (raw is not None and want > 0)
+        if not ok:
+            print("FAILED: merging the top-level defaults, %s: got %r, file now %r" % (label, got, after))
+            sys.exit(1)
     shutil.rmtree(d)
-    print("settings environment: merged into a file with a byte order mark, unreadable files left alone (%d cases)"
+    print("settings environment: merged into a file with a byte order mark, unreadable files left alone, "
+          "autoCompactWindow added only where absent (%d cases)" % (len(cases) + len(tcases)))
+
+
+def check_settings_merge(env):
+    """With merge_settings the installer itself writes settings.json: autoCompactWindow is set to 300000 where the
+    file has no value, a value the user set is kept, and "auto_compact_window": 0 in the answers leaves it unset. The
+    interview's answer to the settings_merge feature counts as merge_settings and wins over the key. Each
+    case is a separate scratch home (a merge install takes seconds; no jobs are loaded)."""
+    import shutil
+    cases = [("no settings.json", None, {}, 300000),
+             ("a value of the user's", {"autoCompactWindow": 200000, "model": "x"}, {}, 200000),
+             ("the answers say 0", None, {"auto_compact_window": 0}, None),
+             ("the interview's yes to settings_merge", None,
+              {"merge_settings": False, "features": {"settings_merge": "on"}}, 300000)]
+    for label, pre, extra, want in cases:
+        home = tempfile.mkdtemp(prefix="bfa_merge_")
+        os.makedirs(os.path.join(home, "work"))
+        sp = os.path.join(home, ".claude", "settings.json")
+        if pre is not None:
+            os.makedirs(os.path.dirname(sp))
+            json.dump(pre, open(sp, "w", encoding="utf-8"))
+        answers = dict({"system": "windows" if os.name == "nt" else "mac", "home": home, "brain_parent": "Minds",
+                        "brain_name": "m", "project_dir": os.path.join(home, "work"), "timezone": "UTC",
+                        "partner_name": "the tester", "gh_owner": "example", "merge_settings": True}, **extra)
+        ans = os.path.join(home, "answers.json")
+        json.dump(answers, open(ans, "w", encoding="utf-8"))
+        out = step("merge install, %s" % label, [sys.executable, INSTALL, ans, "--apply"],
+                   dict(env, HOME=home, USERPROFILE=home))
+        got = json.load(open(sp, encoding="utf-8-sig")) if os.path.isfile(sp) else {}
+        note = any(ln.startswith("automatic compaction: not set up") for ln in out)
+        if got.get("autoCompactWindow") != want or note or not got.get("hooks") or \
+                (pre and any(got.get(k) != v for k, v in pre.items() if k != "autoCompactWindow")):
+            print("FAILED: merge install, %s: autoCompactWindow %r (want %r), setup note printed: %s"
+                  % (label, got.get("autoCompactWindow"), want, note))
+            sys.exit(1)
+        shutil.rmtree(home, ignore_errors=True)
+    print("settings merge: autoCompactWindow set where absent, the user's value kept, 0 leaves it unset (%d installs)"
           % len(cases))
+
+
+def check_switched_hooks(brain, env):
+    """The citation, common-sense and paper-writing hooks are wired on their events, each gated on its flag, the flags
+    are there after an install (the sets ship on, as the maker runs them), each script runs from the installed copy on
+    a prompt payload, and `brain.py feature off` / `on` takes a flag away and puts it back."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("bfa_install", INSTALL)
+    install = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(install)
+    rt = os.path.join(brain, "local", "runtime", "dreaming")
+    dl = json.load(open(os.path.join(rt, "hook_dispatch_list.json"), encoding="utf-8"))
+    bad = []
+    for folder, script, extra, events, status, flag in install.SWITCHED_HOOKS:
+        gate = os.path.join(rt, flag)
+        if not os.path.exists(gate):
+            bad.append("%s: flag %s missing after install" % (script, flag))
+        for ev in events:
+            hs = [h for g in dl.get(ev, []) for h in g.get("hooks", []) if install._names(h, script)]
+            if len(hs) != 1 or hs[0].get("enabled_if") != gate:
+                bad.append("%s on %s: %d entries, gate %r" % (script, ev, len(hs), hs[0].get("enabled_if") if hs else None))
+    payload = json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "delete every old run and cite the paper",
+                          "session_id": "bfa-test", "cwd": brain})
+    for script, args in (("citation_hooks/cite_hooks_run.py", []), ("common_sense/cs_core.py", ["--all"]),
+                         ("paper_writing_hooks/pw_run.py", [])):
+        r = subprocess.run([sys.executable, "-s", os.path.join(rt, *script.split("/"))] + args, input=payload,
+                           env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        if r.returncode not in (0,) or "Traceback" in r.stderr:
+            bad.append("%s exited %d: %s" % (script, r.returncode, r.stderr.strip()[-300:]))
+    bp = [sys.executable, os.path.join(brain, "brain.py"), "feature"]
+    for fid, flag in (("citation_hooks", "CITATION_HOOKS_ON"), ("common_sense_hooks", os.path.join("common_sense", "ENABLED")),
+                      ("paper_writing_hooks", "PAPER_WRITING_HOOKS_ON")):
+        subprocess.run(bp + ["off", fid], env=env, capture_output=True, text=True)
+        off = not os.path.exists(os.path.join(rt, flag))
+        subprocess.run(bp + ["on", fid], env=env, capture_output=True, text=True)
+        if not (off and os.path.exists(os.path.join(rt, flag))):
+            bad.append("brain.py feature off/on %s did not take %s away and back" % (fid, flag))
+    if bad:
+        print("FAILED: switched hook sets:\n  " + "\n  ".join(bad))
+        sys.exit(1)
+    print("switched hook sets: citation, common sense and paper writing wired and gated, run, switch both ways")
 
 
 def check_retire_old_task(install):
@@ -659,6 +756,12 @@ def main():
                [sys.executable, os.path.join("framework", "scripts", "smoke_framework.py")], env, cwd=brain)
     print("smoke: %s" % (out[-1] if out else "?"))
     check_wired_scripts(brain, home, "after install")
+    check_settings_merge(env)
+    check_switched_hooks(brain, env)
+    with open(os.path.join(brain, "settings_env.generated.json"), encoding="utf-8") as fh:
+        if json.load(fh).get("autoCompactWindow") != 300000:
+            print("FAILED: settings_env.generated.json should carry autoCompactWindow 300000 by default")
+            sys.exit(1)
     check_new_switches(brain, env)
     check_cards(brain, env)
     check_landing(brain, env)

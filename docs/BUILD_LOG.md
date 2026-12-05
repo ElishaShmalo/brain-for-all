@@ -448,3 +448,24 @@ is read correctly, and a settings.json saved with a byte order mark no longer re
 The same review found an older fault in the settings merge: a settings.json it could not read (a byte order mark,
 or broken JSON) was replaced by the environment block alone, with only the backup keeping the rest. It now reads
 the byte order mark and leaves any other unreadable file untouched, writing the environment beside the brain.
+
+Automatic compaction is now set by the installer: where `~/.claude/settings.json` has no `autoCompactWindow`, the
+merge adds 300000, the window the framework's COMPACTION.md is written for, and a value the user already set is kept.
+The creator's installer leaves this key to the user; the maker chose the default. Without `merge_settings` the key
+goes into `settings_env.generated.json` with the environment, and `"auto_compact_window": 0` in the answers leaves it
+out. Tested: the merge helper (top-level keys added only where absent, a file with every key not rewritten) and
+three merge installs in scratch homes (no settings file, a user's own value, the answers saying 0); dropping the
+key at the call site fails the test.
+The interview records its answer about merging the settings as the `settings_merge` feature, but the installer read
+only `merge_settings`, so a yes given in the interview left settings.json untouched. The feature answer now decides
+the merge, and the key is used when there is no answer. Tested: a merge install answered that way, with
+`merge_settings` false beside it; reading only the key fails the test.
+
+The citation hooks, the common-sense hooks and the paper-writing hooks now install as the maker's brain runs them:
+each set on, behind its own flag file, with a row in features.json so `brain.py feature off` turns it off. The
+framework's list wires only the paper hooks, without a flag, and neither the citation nor the common-sense folder
+reached the runtime, so a new brain had no citation or common-sense hooks. The installer copies both folders beside
+the dispatcher, wires them on the events the maker's brain uses, gates the paper hooks on `PAPER_WRITING_HOOKS_ON`,
+and adds the paper hooks' prompt entry. Tested: each script wired once per event with its gate, each run on a prompt
+payload from the installed copy, each switch off and on again, the dispatcher firing a common-sense line on a broad
+delete and not with the flag gone; the same check fails on an install made before the change.
