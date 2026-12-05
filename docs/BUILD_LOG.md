@@ -469,3 +469,13 @@ the dispatcher, wires them on the events the maker's brain uses, gates the paper
 and adds the paper hooks' prompt entry. Tested: each script wired once per event with its gate, each run on a prompt
 payload from the installed copy, each switch off and on again, the dispatcher firing a common-sense line on a broad
 delete and not with the flag gone; the same check fails on an install made before the change.
+
+Four small fixes. The framework installer, comparing hook commands without their interpreter, did not take
+`python3.13t` for an interpreter, so the same hook under a free-threaded Python counted as a new one. The check of
+which memories already live in the store read the provenance table and the node metadata in one try, so a store
+without that table skipped the node read too; each read now has its own. The paper-writing hooks told the agent to run
+`python ...pw1k.py`, and a Mac has no `python`; they now name the interpreter running them there, and `python` on
+Windows, the rule the math pointer already follows. The math pointer's selftest held the whole line under 400
+characters, path included, so a long interpreter path failed it; the interpreter now counts as `python`. Tested: each
+on a case the old code gets wrong (a `python3.13t` command, a store with nodes and no provenance table, the selftest
+run through a long interpreter path), the old files failing each.

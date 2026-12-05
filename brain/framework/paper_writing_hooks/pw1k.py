@@ -22,7 +22,8 @@ MAX_OUT, COOL_S, TOP = 2000, 2700, 5   # 1200 cut the second readable finding an
 HOOK_S = 6.0       # seconds the hook spends on one file; the heavier rules run first
 READ_S = 3.5       # of which the readability chapter (P1102-P1221) may take at most this much, heavier rules first
 MAX_DOC = 400000  # bytes; a larger file is data pasted into a paper, and the hook leaves it to the command line
-SELF = "python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/paper_writing_hooks/pw1k.py"
+# a stock Mac has no `python`: name the interpreter running this file there, `python` on Windows
+SELF = ("python" if os.name == "nt" else (sys.executable or "python3")) + " ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/paper_writing_hooks/pw1k.py"
 
 # ---------------------------------------------------------------- loading
 _ACC = {"'": "\u0301", "`": "\u0300", "^": "\u0302", '"': "\u0308", "~": "\u0303", "=": "\u0304", ".": "\u0307",

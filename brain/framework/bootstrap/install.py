@@ -423,7 +423,7 @@ def _without_interpreter(cmd):
     else:
         first, _, rest = s.partition(" ")
     name = os.path.basename(first.replace(chr(92), "/")).lower()
-    if re.match(r"^(py|pythonw?(\d+(\.\d+)*)?)(\.exe)?$", name):
+    if re.match(r"^(py|pythonw?(\d+(\.\d+)*t?)?)(\.exe)?$", name):
         return "<python> " + rest.strip()
     return cmd
 

@@ -693,8 +693,11 @@ def done_slugs(store=STORE):
     done = set()
     try:
         db = sqlite3.connect("file:%s?mode=ro" % store.replace("\\", "/"), uri=True)
-        for (ref,) in db.execute("select source_ref from claim_provenance where source_ref like 'memory:%'"):
-            done.add(ref[len("memory:"):])
+        try:
+            for (ref,) in db.execute("select source_ref from claim_provenance where source_ref like 'memory:%'"):
+                done.add(ref[len("memory:"):])
+        except sqlite3.Error:   # a store without a claim_provenance table still has its node metadata read below
+            pass
         # _srcid47_ (8 Nov 2026, ledger row 47): a card imported by import_card_delta.py brings its claim node but
         # no claim_provenance row; its node metadata still names the memory, so count that too
         # read once per process per store (3-18 s on the 92k-node store; done_slugs runs once per ingest); a card

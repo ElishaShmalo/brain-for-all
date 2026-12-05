@@ -2,7 +2,7 @@
 
 The fault these rules catch most often is one object called by several names.
 
-1221 rules. Check a paper: `python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/paper_writing_hooks/pw1k.py lint <file.tex>`.
+1221 rules. Check a paper: `python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/paper_writing_hooks/pw1k.py lint <file.tex>` (`python3` on a Mac).
 
 
 ## terms (634)
