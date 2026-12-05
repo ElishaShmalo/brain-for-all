@@ -17,6 +17,7 @@ memories, cards and any file changed since.
 """
 import argparse
 import hashlib
+import html
 import io
 import json
 import os
@@ -52,24 +53,72 @@ VBS_PLACES = {"run_graph.vbs": ("local", "runtime", "brain_graph", "bin")}
 
 
 def _task_xml(raw):
-    """The text of `schtasks /query /xml` output, whichever encoding the console gave it."""
-    if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00<" in raw[:64]:
+    """The text of `schtasks /query /xml` output, whichever encoding the console gave it: UTF-16 with or without a
+    byte order mark, UTF-8, else the console's OEM code page (Windows only), else UTF-8 with bad bytes dropped."""
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return raw.decode("utf-16", "ignore")
+    if raw[:2] in (b"<\x00", b"\x00<"):
+        return raw.decode("utf-16-le" if raw[:1] == b"<" else "utf-16-be", "ignore")
+    for enc in ("utf-8", "oem"):
+        try:
+            return raw.decode(enc)
+        except (UnicodeDecodeError, LookupError):
+            pass
     return raw.decode("utf-8", "ignore")
 
 
-def retire_old_task(name, tn, dest, run=subprocess.run):
+def merge_env(sp, env):
+    """Add the keys of `env` that settings.json `sp` lacks to its "env", with a dated backup first. A file saved with
+    a byte order mark (Windows editors) is read; one that cannot be read or is not a JSON object is left as it is.
+    Returns the number of keys added, or None when the file was left alone."""
+    try:
+        cur = json.load(io.open(sp, encoding="utf-8-sig"))
+    except FileNotFoundError:
+        cur = {}
+    except (OSError, ValueError) as e:
+        print("settings environment: %s could not be read (%s), left as it is" % (sp, e))
+        return None
+    if not (isinstance(cur, dict) and isinstance(cur.get("env", {}), dict)):
+        print("settings environment: %s is not a settings object, left as it is" % sp)
+        return None
+    have = cur.setdefault("env", {})
+    new = {k: v for k, v in env.items() if k not in have}
+    if new:
+        if os.path.exists(sp):
+            shutil.copy2(sp, sp + ".bak_" + time.strftime("%Y%m%d_%H%M%S"))
+        have.update(new)
+        os.makedirs(os.path.dirname(sp), exist_ok=True)
+        io.open(sp, "w", encoding="utf-8").write(json.dumps(cur, indent=2) + "\n")
+    print("settings environment: %d keys added, %d already set" % (len(new), len(env) - len(new)))
+    return len(new)
+
+
+def task_runs_from(tn, dest, run=subprocess.run):
+    """Whether the registered task `tn` runs from the brain folder `dest`: None when there is no such task. The
+    folder must end where the match ends (b1 is not b10, brain is not brain-dev); XML escapes are undone first."""
+    q = run(["schtasks", "/query", "/tn", tn, "/xml"], capture_output=True, stdin=subprocess.DEVNULL)
+    if q.returncode:
+        return None
+    here = os.path.normpath(dest).replace("/", "\\").lower().rstrip("\\")
+    text = html.unescape(_task_xml(q.stdout or b"")).replace("/", "\\").lower()
+    return re.search(re.escape(here) + r'(?=\\|"|<|\s|$)', text) is not None
+
+
+def retire_old_task(name, tn, dest, run=subprocess.run, new_was_there=False):
     """Remove the task an earlier install registered for the job `name` (REPLACED_TASKS), now that `tn` exists.
-    Only a task whose XML names this brain's folder is removed: the old names are global, and a second brain on
-    the machine may own one. Returns what was done: None (nothing to retire), "removed", "kept: <why>"."""
+    Only a task whose XML names this brain's folder is removed: the names are global, and a second brain on the
+    machine may own one. When `tn` was already registered, it too must be this brain's, or the old task is all this
+    brain has for the job. Returns what was done: None (nothing to retire), "removed", "kept: <why>"."""
     was = REPLACED_TASKS.get(name)
     if not was:
         return None
-    q = run(["schtasks", "/query", "/tn", was, "/xml"], capture_output=True, stdin=subprocess.DEVNULL)
-    if q.returncode:
+    if new_was_there and not task_runs_from(tn, dest, run):
+        print("task %s: left as it is, the registered %s does not run from %s (another brain's?)" % (was, tn, dest))
+        return "kept: the new task is not this brain's"
+    ours = task_runs_from(was, dest, run)
+    if ours is None:
         return None
-    here = os.path.normpath(dest).replace("/", "\\").lower()
-    if here not in _task_xml(q.stdout or b"").replace("/", "\\").lower():
+    if not ours:
         print("task %s: left as it is, it does not run from %s (another brain's?); remove it by hand if it is "
               "this brain's old copy of %s" % (was, dest, tn))
         return "kept: not this brain's"
@@ -309,7 +358,7 @@ def install(a, apply_):
             if subprocess.run(["schtasks", "/query", "/tn", tn], capture_output=True,
                               stdin=subprocess.DEVNULL).returncode == 0:
                 print("task %s: already registered, left as it is" % tn)
-                retire_old_task(name, tn, dest)
+                retire_old_task(name, tn, dest, new_was_there=True)
                 continue
             r3 = subprocess.run(["schtasks", "/create", "/tn", tn, "/xml", d], capture_output=True, text=True,
                                 stdin=subprocess.DEVNULL)
@@ -333,21 +382,7 @@ def install(a, apply_):
         fwd = home.replace(os.sep, "/")
         env = {k: (v.replace("/", "\\") if v.startswith(fwd) else v) for k, v in env.items()}
     sp = os.path.join(home, ".claude", "settings.json")
-    if a.get("merge_settings"):
-        try:
-            cur = json.load(io.open(sp, encoding="utf-8"))
-        except (OSError, ValueError):
-            cur = {}
-        have = cur.setdefault("env", {})
-        new = {k: v for k, v in env.items() if k not in have}
-        if new:
-            if os.path.exists(sp):
-                shutil.copy2(sp, sp + ".bak_" + time.strftime("%Y%m%d_%H%M%S"))
-            have.update(new)
-            os.makedirs(os.path.dirname(sp), exist_ok=True)
-            io.open(sp, "w", encoding="utf-8").write(json.dumps(cur, indent=2) + "\n")
-        print("settings environment: %d keys added, %d already set" % (len(new), len(env) - len(new)))
-    else:
+    if not (a.get("merge_settings") and merge_env(sp, env) is not None):
         ep = os.path.join(dest, "settings_env.generated.json")
         io.open(ep, "w", encoding="utf-8").write(json.dumps({"env": env}, indent=2) + "\n")
         copied.append(ep)
@@ -355,7 +390,7 @@ def install(a, apply_):
     # the framework's compaction_guard warns at every session's first prompt until automatic compaction is set up
     # (framework/hooks/README.md); the installer leaves the setting to the user, as the creator's does
     try:
-        acw = json.load(io.open(sp, encoding="utf-8")).get("autoCompactWindow")
+        acw = json.load(io.open(sp, encoding="utf-8-sig")).get("autoCompactWindow")
     except (OSError, ValueError, AttributeError):
         acw = None
     if acw is None:

@@ -439,4 +439,12 @@ old task name whenever the new task is there (just created or registered before)
 runs from this brain, since the names are global and a second brain may own one; a failed removal is tried again
 at the next install. The test covers these cases with a stand-in for schtasks. The installer also says when
 automatic compaction is not set up, which the framework warns about at every session. Tested: the install test on the Mac after
-the sync; the install CI on both systems.
+the sync; the install CI on both systems. A later check found that "runs from this brain" was a plain text match, so a
+brain in `D:\brains\b1` would also have removed the task of one in `D:\brains\b10`; the folder must now end where the
+match ends, and the test has that case. A review of both changes found that an upgrade which met the new task already
+registered by another brain would still remove its own old task and be left with neither; the new task must now run
+from this brain too. Task XML without a byte order mark, in the console's code page, or with `&amp;` in the folder
+is read correctly, and a settings.json saved with a byte order mark no longer reads as missing autoCompactWindow.
+The same review found an older fault in the settings merge: a settings.json it could not read (a byte order mark,
+or broken JSON) was replaced by the environment block alone, with only the backup keeping the rest. It now reads
+the byte order mark and leaves any other unreadable file untouched, writing the environment beside the brain.

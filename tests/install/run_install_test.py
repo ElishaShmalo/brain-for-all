@@ -60,47 +60,91 @@ def task_targets(text, brain, installed):
     return out
 
 
+def check_merge_env(install):
+    """The session environment is merged into settings.json key by key: a file saved with a byte order mark is read
+    and keeps its other keys; a file that is not JSON, or not an object, is left byte for byte as it was."""
+    import shutil
+    d = tempfile.mkdtemp(prefix="merge_env_")
+    sp = os.path.join(d, "settings.json")
+    env = {"A": "1", "B": "2"}
+    cases = [("a byte order mark", b'\xef\xbb\xbf{"model": "x", "env": {"A": "0"}}', 1,
+              {"model": "x", "env": {"A": "0", "B": "2"}}),
+             ("no file", None, 2, {"env": {"A": "1", "B": "2"}}),
+             ("not JSON", b'{"model": "x",', None, None),
+             ("not an object", b'["x"]', None, None),
+             ("env not an object", b'{"env": "x"}', None, None)]
+    for label, raw, want, want_json in cases:
+        for f in os.listdir(d):
+            os.remove(os.path.join(d, f))
+        if raw is not None:
+            open(sp, "wb").write(raw)
+        got = install.merge_env(sp, env)
+        after = open(sp, "rb").read() if os.path.exists(sp) else None
+        ok = got == want and (json.loads(after) == want_json if want_json is not None else after == raw)
+        if not ok:
+            print("FAILED: merging the settings environment, %s: got %r, file now %r" % (label, got, after))
+            sys.exit(1)
+    shutil.rmtree(d)
+    print("settings environment: merged into a file with a byte order mark, unreadable files left alone (%d cases)"
+          % len(cases))
+
+
 def check_retire_old_task(install):
     """An upgrade removes the task an earlier install gave the same job, whether the new task was just created or
     was already there, and only when the old task runs from this brain (another brain on the machine may own the
     name); a delete that fails is left for the next install. schtasks is replaced by a fake, so this runs anywhere."""
     import subprocess as sp
-    dest = "D:\\brains\\b1"
-    xml_ours = ('<Exec><Command>wscript.exe</Command><Arguments>"D:\\brains\\b1\\local\\scheduler\\'
-                'run_hidden.vbs" x</Arguments></Exec>').encode("utf-16")
-    xml_other = '<Arguments>"D:\\brains\\b2\\local\\scheduler\\run_hidden.vbs"</Arguments>'.encode("utf-8")
+    dest, old, new = "D:\\brains\\b1", "\\Brain\\brain-graph-fast", "\\BrainGraphFast5m"
 
-    def fake(old_xml, delete_rc=0):
+    def xml(folder, enc="utf-16"):
+        return ('<Exec><Command>wscript.exe</Command><Arguments>"%s\\local\\scheduler\\run_hidden.vbs" x'
+                '</Arguments></Exec>' % folder).encode(enc)
+    ours, other, longer = xml("D:\\brains\\b1"), xml("D:\\brains\\b2", "utf-8"), xml("D:\\brains\\b10", "utf-8")
+
+    def fake(tasks, delete_rc=0):
         calls = []
 
         def run(cmd, **kw):
-            calls.append(cmd[1])
+            calls.append((cmd[1], cmd[3]))
             if cmd[1] == "/query":
-                return sp.CompletedProcess(cmd, 1 if old_xml is None else 0, old_xml or b"", b"")
+                x = tasks.get(cmd[3])
+                return sp.CompletedProcess(cmd, 1 if x is None else 0, x or b"", b"")
             return sp.CompletedProcess(cmd, delete_rc, "", "Access is denied." if delete_rc else "")
         return run, calls
 
-    cases = [("an old copy of ours", xml_ours, 0, "removed", ["/query", "/delete"]),
-             ("no old task", None, 0, None, ["/query"]),
-             ("another brain's task", xml_other, 0, "kept: not this brain's", ["/query"]),
-             ("a delete that fails", xml_ours, 1, "kept: Access is denied.", ["/query", "/delete"])]
-    for label, xml, rc, want, want_calls in cases:
-        run, calls = fake(xml, rc)
-        got = install.retire_old_task("BrainGraphFast5m", "\\BrainGraphFast5m", dest, run=run)
+    q, qn, rm = ("/query", old), ("/query", new), ("/delete", old)
+    kept, kept_new = "kept: not this brain's", "kept: the new task is not this brain's"
+    # (label, tasks on the machine, delete rc, new task was already there, dest, result, schtasks calls)
+    cases = [("an old copy of ours", {old: ours}, 0, False, dest, "removed", [q, rm]),
+             ("no old task", {}, 0, False, dest, None, [q]),
+             ("another brain's task", {old: other}, 0, False, dest, kept, [q]),
+             ("a brain in a longer folder name", {old: longer}, 0, False, dest, kept, [q]),
+             ("a delete that fails", {old: ours}, 1, False, dest, "kept: Access is denied.", [q, rm]),
+             ("ours, the new task already ours", {old: ours, new: ours}, 0, True, dest, "removed", [qn, q, rm]),
+             ("ours, the new task another brain's", {old: ours, new: other}, 0, True, dest, kept_new, [qn]),
+             ("UTF-16 without a byte order mark", {old: xml("D:\\brains\\b1", "utf-16-le")}, 0, False, dest,
+              "removed", [q, rm]),
+             ("an XML-escaped folder name", {old: xml("D:\\brains\\a&amp;b", "utf-8")}, 0, False,
+              "D:\\brains\\a&b", "removed", [q, rm])]
+    for label, tasks, rc, was_there, d, want, want_calls in cases:
+        run, calls = fake(tasks, rc)
+        got = install.retire_old_task("BrainGraphFast5m", new, d, run=run, new_was_there=was_there)
         if got != want or calls != want_calls:
             print("FAILED: retiring the old task, %s: got %r with calls %s" % (label, got, calls))
             sys.exit(1)
-    run, calls = fake(xml_ours)
+    run, calls = fake({old: ours})
     if install.retire_old_task("BrainDream", "\\BrainDream", dest, run=run) is not None or calls:
         print("FAILED: a task with no earlier name looked one up")
         sys.exit(1)
-    # the install loop calls it on both branches: just created, and already registered
+    # the install loop calls it on both branches: already registered (checking the new task too), and just created
     src = open(install.__file__, encoding="utf-8").read()
-    if src.count("retire_old_task(name, tn, dest)") != 2:
+    if (src.count("retire_old_task(name, tn, dest, new_was_there=True)") != 1
+            or src.count("retire_old_task(name, tn, dest)") != 1):
         print("FAILED: the install loop does not retire the old task on both branches")
         sys.exit(1)
-    print("old task names: removed when ours (created or already registered), kept when another brain's or when "
-          "the delete fails (%d cases)" % (len(cases) + 1))
+    print("old task names: removed when ours (created, or already registered and ours), kept when another "
+          "brain's, when the registered new task is another brain's, or when the delete fails (%d cases)"
+          % (len(cases) + 1))
 
 
 def check_task_xml(brain, home, env):
@@ -141,6 +185,7 @@ def check_task_xml(brain, home, env):
         sys.exit(1)
     print("templates parsed: %d, task names as the installer registers them, every target present" % len(names))
     check_retire_old_task(install)
+    check_merge_env(install)
     if os.name != "nt":
         return
     sched = os.path.join(brain, "local", "scheduler")
