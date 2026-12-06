@@ -162,7 +162,7 @@ RX = [
      r"A 'standard argument' with no citation and no proof; cite a place where it is written out, or write it.", 6),
     ("p", r"\b(?:we omit the (?:details|proof)|details are (?:omitted|left)|left to the (?:interested )?reader|is left as an exercise"
           r"|we leave (?:the details|this|it) to the reader|the proof is (?:similar|analogous|identical|the same)(?: and (?:is )?omitted)?|omitted for brevity|we skip the)\b",
-     r"A proof or a step is omitted. A referee wrote 'the proof is too compressed for a journal submission' (10 Jun); give it, in an appendix if long.", 7),
+     r"A proof or a step is omitted; give it, in an appendix if long.", 7),
     ("f4", r"\b(?:similarly|analogously|likewise|in the same way|by the same argument|mutatis mutandis|by symmetry)\b",
      r"Four or more steps are settled by 'similarly'; write the first of each kind in full and say what changes.", 5),
     ("p", r"\b(?:it can be shown|one can show|it can be proved|one can prove|it can be checked|one can check|it may be shown|can be shown to)\b" + _NC + _NR,

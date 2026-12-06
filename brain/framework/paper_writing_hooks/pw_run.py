@@ -80,8 +80,8 @@ We prove three things: (i) a law; (ii) a bound; (iii) a rate \cite{a}.
 \section{Introduction}
 Random matrices have attracted considerable attention \cite{a,b,c,d,e,f,g}. It is well known that the smallest singular
 value is of order one over the square root of the dimension.
-The present paper does not use the $r=0$ theorem as a black box. The new ingredients are the rectangular hard-edge exponent
-$d_F(r+1)$, a $k=r+1$ pinned-column construction, a two-norm estimate for $k$ simultaneous pinned constraints, and a
+The present paper does not use the base theorem as a black box. The new ingredients are the shifted edge exponent
+$e(r+1)$, a $k=r+1$ pinned-column construction, a two-norm estimate for $k$ simultaneous pinned constraints, and a
 near-pair/far-pair second-moment decomposition that remains uniform in the moderate range. These additions produce
 the fixed-ratio laws below and explain exactly how a fixed ratio changes the anchor bound.
 Gaussianity is not the true source of the exponent! We found no later paper that draws the conclusion; the first version

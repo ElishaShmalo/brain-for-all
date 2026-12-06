@@ -8,8 +8,8 @@ min = how many findings before it speaks; skip_decl = lines inside an acknowledg
 skip_ack = only an acknowledgment or funding section is exempt (a declaration may not narrate the manuscript either).
 
 Where the rules come from: a journal's opinion on one of the author's papers (the novelty named in
-labels nobody outside the paper knows, old proofs carried over, "does not appear to have undergone a thorough editing
-process"), an earlier referee's "generic and mechanical", and the author's standing rules on papers
+labels nobody outside the paper knows, old proofs carried over, a text that did not read as
+edited), an earlier referee's complaint of formulaic writing, and the author's standing rules on papers
 (PAPER_RULES.md).
 """
 import datetime
@@ -1422,7 +1422,7 @@ TEXT = [
       "citation, under 200 words", fn=f15),
     T(16, "doc", "a label of our own, used before it is defined",
       "the first time a name of ours appears, define it in that sentence or the next, or show the estimate itself; the "
-      "a referee: \"written in terms of jargon that is not explained in the introduction\"", fn=f16),
+      "a referee's complaint: jargon the introduction never explains", fn=f16),
     T(17, "doc", "one object under several names",
       "one name per object, everywhere: section titles, appendix titles and running text (a referee's complaint)", fn=f17),
     T(18, "doc", "the same formula defined again and again",

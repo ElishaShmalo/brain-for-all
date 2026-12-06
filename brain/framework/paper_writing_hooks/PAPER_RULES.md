@@ -16,13 +16,13 @@ The referee called the result significant and still said no, for three reasons t
 
 1. the introduction did not say what was new against the author's own earlier paper;
 2. a lemma of that earlier paper was reprinted where it should have been cited;
-3. the paper "does not appear to have undergone a thorough editing process", with one paragraph
+3. the paper did not read as carefully edited, with one paragraph
    quoted as the sample: a list of four labels ("pinned-column construction", "two-norm estimate",
    "near-pair/far-pair decomposition", "anchor bound"), none defined before page 12, opened
-   by "The present paper does not use the r = 0 theorem as a black box."
+   by a sentence saying the paper does not use an earlier theorem as a black box.
 
-An earlier referee, at another journal, had said the same in other words: "generic and mechanical",
-wanted "a more author-driven presentation".
+An earlier referee, at another journal, had said the same in other words: the writing read as formulaic,
+and the author's own presentation should carry it.
 
 ## The author's standing requests
 - A paper is written in a human voice: less wordy, stronger, to the point.

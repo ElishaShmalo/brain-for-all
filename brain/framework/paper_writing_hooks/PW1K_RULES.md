@@ -791,7 +791,7 @@ The fault these rules catch most often is one object called by several names.
 - P0776 A constant in a statement with no word on what it depends on.
 - P0777 A step is waved through ('a straightforward computation shows'). Write the computation. A reader should be able to sit down and follow every step.
 - P0778 A 'standard argument' with no citation and no proof; cite a place where it is written out, or write it.
-- P0779 A proof or a step is omitted. A referee wrote 'the proof is too compressed for a journal submission' (10 Jun); give it, in an appendix if long.
+- P0779 A proof or a step is omitted; give it, in an appendix if long.
 - P0780 Four or more steps are settled by 'similarly'; write the first of each kind in full and say what changes.
 - P0781 'It can be shown' with no proof and no reference; show it or cite it.
 - P0782 'Without loss of generality' with no reason; say in one clause why the general case follows.
