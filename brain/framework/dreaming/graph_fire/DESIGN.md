@@ -112,6 +112,8 @@ while looking perfect. Every surprising positive here got broken before it was b
 
 ## Rebuild / operate
 
+From this folder (`python3` on a Mac):
+
     python build_anchors.py                              # reflex_anchors.json (BFS diffusion)
     python calibrate.py --budget=0.02                    # reflex_anchors_cal.json (per-reflex thresholds)
     python sample_actions.py                             # refresh the typical-action negatives

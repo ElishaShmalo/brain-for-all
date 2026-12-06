@@ -7,7 +7,7 @@ beside the db to inject). Wire as PostToolUse (tool events) and UserPromptSubmit
 
 Fail-safe: any error exits 0 silently - a retrieval layer must never break the turn.
 """
-import io, json, os, sys, time
+import io, json, os, re, sys, tempfile, time
 
 
 def main():
@@ -47,8 +47,10 @@ def main():
         if not nodes:
             return 0
 
-        # engine state persists across hook invocations via a tiny json sidecar
-        state_p = db + ".buffer.json"
+        # engine state persists across hook invocations via a tiny json sidecar, one per session: a shared one mixed
+        # the activation of every session open on the machine
+        sid = re.sub(r"[^A-Za-z0-9_-]", "", str(evt.get("session_id") or ""))[:64]
+        state_p = db + (".buffer.%s.json" % sid if sid else ".buffer.json")
         st = NetStore(db)
         eng = FireEngine(st)
         try:
@@ -60,9 +62,12 @@ def main():
             pass
         eng.observe(nodes)
         hits = eng.complete()
-        json.dump({"act": dict(eng.act), "direct": dict(eng.direct),
-                   "last_fired": eng.last_fired},
-                  io.open(state_p, "w", encoding="utf-8"))
+        # unique temp beside the target, then replace: a reader never meets a half-written file
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(state_p) or ".", suffix=".tmp")
+        with io.open(fd, "w", encoding="utf-8") as fh:
+            json.dump({"act": dict(eng.act), "direct": dict(eng.direct),
+                       "last_fired": eng.last_fired}, fh)
+        os.replace(tmp, state_p)
         if hits:
             led = os.path.join(os.path.dirname(db), "network_shadow.tsv")
             with io.open(led, "a", encoding="utf-8", newline="\n") as fh:

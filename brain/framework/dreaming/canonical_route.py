@@ -10,7 +10,7 @@ the two cannot drift apart.
 in sections, each with its own trigger:
   core           primary_hook.py says it: first prompt, after each compaction, then hourly.
   brain          the session works in the brain's folders, or the prompt asks to change the brain (the intent gate).
-  brain-for-all  the session works in the brain-for-all folder, or the prompt names it.
+  brain-for-all  the prompt names it.
   research       the session works in a research folder, or the prompt asks for research work (prove, derive ...).
 A section is said once per session per 24 h and again after a compaction (SessionStart source "compact" clears the
 session's marks). On SubagentStart the child gets the core and every section its parent session has been given or
@@ -73,10 +73,10 @@ SUBAGENT_RESEARCH = ("[contract: research] " + _RESEARCH_HEAD + " If you find a 
                      "useful make sure to report it to the agent above you. That is where real research happens.")
 ORDER = ("brain", "bfa", "research")
 _H = os.path.expanduser("~")
-BRAIN_ROOTS = (os.path.join(_H, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}"),
-               os.path.join(_H, "research", "masters_projects", "brain_improvement"))
-BFA_ROOTS = (os.path.join(_H, "research", "masters_projects", "brain-for-all"),)
-RESEARCH_ROOTS = (os.path.join(_H, "research"),)
+BRAIN_ROOTS = (os.path.join(_H, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}"),)
+BFA_ROOTS = ()
+# research projects live under ~/{{PROJECTS_DIR}} (the install's projects_folder answer)
+RESEARCH_ROOTS = (os.path.join(_H, "{{PROJECTS_DIR}}"),)
 BFA_RX = re.compile(r"(?i)\bbrain[\s_-]*for[\s_-]*all\b")
 # a research ask: a verb of mathematical or physical work as a word (not "approve", "proofread")
 RESEARCH_RX = re.compile(r"(?i)\b(prove|proving|proof|proofs|derive|derivation|theorem|lemma|conjecture|"
@@ -97,8 +97,8 @@ def _under(cwd, roots):
 
 
 def folder_sections(cwd):
-    """The sections the session's folder calls for. brain-for-all and the brain workshop sit under ~/research but are
-    not research folders."""
+    """The sections the session's folder calls for. The brain's own folder is not a research folder, even under
+    the projects folder."""
     out = []
     if _under(cwd, BRAIN_ROOTS):
         out.append("brain")
@@ -347,21 +347,17 @@ def _selftest() -> int:
     home = os.path.expanduser("~")
     check(folder_sections(os.path.join(home, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local")) == ["brain"],
           "folder: the brain home calls for brain work")
-    check(folder_sections(os.path.join(home, "research", "masters_projects", "brain-for-all")) == ["bfa"],
-          "folder: brain-for-all calls for brain-for-all only (not research)")
-    check(folder_sections(os.path.join(home, "research", "masters_projects", "brain_improvement")) == ["brain"],
-          "folder: the brain workshop calls for brain work only (not research)")
-    check(folder_sections(os.path.join(home, "research", "masters_projects", "3d-ising-solution")) == ["research"],
+    check(folder_sections(os.path.join(home, "{{PROJECTS_DIR}}", "example-project")) == ["research"],
           "folder: a research project calls for research")
-    check(folder_sections(os.path.join(home, "research_notes_elsewhere")) == [] and folder_sections("/tmp") == [],
+    check(folder_sections(os.path.join(home, "{{PROJECTS_DIR}}_notes_elsewhere")) == [] and folder_sections("/tmp") == [],
           "folder: a sibling name and /tmp call for nothing")
     check("bfa" in prompt_sections("how is brain-for-all coming along") and
           "bfa" in prompt_sections("the Brain For All package"), "prompt: brain-for-all by name")
     check("research" in prompt_sections("prove the lemma for the spin chain") and
           "research" not in prompt_sections("please approve this and proofread the memo"),
           "prompt: a research verb as a word, not inside approve/proofread")
-    check("research" not in prompt_sections("see ~/research/masters_projects/x and /Users/a/research/y") and
-          "bfa" not in prompt_sections("open ~/research/masters_projects/brain-for-all/README.md"),
+    check("research" not in prompt_sections("see ~/{{PROJECTS_DIR}}/research/x and /Users/a/research/y") and
+          "bfa" not in prompt_sections("open ~/{{PROJECTS_DIR}}/brain-for-all/README.md"),
           "prompt: a folder name inside a path is not an ask")
 
     # 3. The hook protocol end to end: stdin JSON -> stdout JSON, dedupe, compaction reset, subagent, temp state.
@@ -382,7 +378,7 @@ def _selftest() -> int:
             return ((out or {}).get("hookSpecificOutput") or {}).get("additionalContext", "")
 
         session = "0123abcd-selftest-0000-0000-000000000000"
-        ising = os.path.join(home, "research", "masters_projects", "3d-ising-solution")
+        ising = os.path.join(home, "{{PROJECTS_DIR}}", "example-project")
         code, out = run({"hook_event_name": "UserPromptSubmit", "session_id": session, "cwd": ising,
                          "prompt": "keep going on the transfer matrix"})
         c = ctx(out)

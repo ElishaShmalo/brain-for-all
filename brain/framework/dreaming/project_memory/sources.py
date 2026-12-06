@@ -350,9 +350,15 @@ def configured_files(config: dict) -> list[tuple[str, Path]]:
     for spec in config.get("sources") or []:
         if not isinstance(spec, dict) or spec.get("type") not in {"claude", "codex"}:
             continue
-        root = Path(os.path.expandvars(os.path.expanduser(str(spec.get("root") or "")))).resolve()
+        expanded = os.path.expandvars(os.path.expanduser(str(spec.get("root") or "")))
+        root = Path(expanded).resolve()
         pattern = str(spec.get("glob") or "*.jsonl")
         if not root.is_dir():
+            if "$" in expanded or "%" in expanded:
+                # an unset variable (the example's $CLAUDE_TRANSCRIPTS_ROOT): say so, or a copied example ingests
+                # nothing and reports ok
+                print("project-memory: source root %s has an unset variable; that source is skipped" % expanded,
+                      file=sys.stderr)
             continue
         for path in root.glob(pattern):
             if path.is_file() and path.name != "PROMPTS.jsonl":
@@ -378,9 +384,15 @@ def _configured_replay_files(config: dict, needed_source_ids: set[str]) -> dict[
         if not isinstance(spec, dict) or spec.get("type") not in {"claude", "codex"}:
             continue
         kind = str(spec["type"])
-        root = Path(os.path.expandvars(os.path.expanduser(str(spec.get("root") or "")))).resolve()
+        expanded = os.path.expandvars(os.path.expanduser(str(spec.get("root") or "")))
+        root = Path(expanded).resolve()
         pattern = str(spec.get("glob") or "*.jsonl")
         if not root.is_dir():
+            if "$" in expanded or "%" in expanded:
+                # an unset variable (the example's $CLAUDE_TRANSCRIPTS_ROOT): say so, or a copied example ingests
+                # nothing and reports ok
+                print("project-memory: source root %s has an unset variable; that source is skipped" % expanded,
+                      file=sys.stderr)
             continue
         for path in root.glob(pattern):
             # A replay root can contain thousands of durable transcripts.  The

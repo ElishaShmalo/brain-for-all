@@ -61,7 +61,9 @@ def _math_brain_root():
 
 def _norm(path):
     """One spelling per file: symlinks resolved (math-brain-ours -> {{BRAIN_NAME}}), case folded where the OS does."""
-    return os.path.normcase(os.path.realpath(path))
+    p = os.path.normcase(os.path.realpath(path))
+    # macOS disks are case-blind by default, but normcase does not fold there and realpath keeps the typed case
+    return p.lower() if sys.platform == "darwin" else p
 
 
 ROOTS = sorted({_norm(r) for r in (

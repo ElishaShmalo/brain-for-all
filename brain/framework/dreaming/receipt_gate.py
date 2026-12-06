@@ -33,6 +33,10 @@ the lock.
   python receipt_gate.py < hook.json        as a hook
   python receipt_gate.py --selftest         seven controls, both ways
 """
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import glob, hashlib, io, json, os, re, sys, tempfile
 
 DEFAULT_PATTERN = r"(?:^|\s)\S*publish\S*\.py\s+(?P<path>\S+)"
@@ -100,7 +104,7 @@ def main():
         ev = json.loads(sys.stdin.read() or "{}")
     except Exception:
         return 0
-    if ev.get("tool_name") != "Bash":
+    if ev.get("tool_name") not in ("Bash", "PowerShell"):   # Windows runs the same publish through PowerShell
         return 0
     pattern, receipt_dir, agent = _cfg()
     why = judge((ev.get("tool_input") or {}).get("command", ""), agent or ev.get("session_id", ""),

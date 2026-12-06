@@ -71,8 +71,12 @@ HOOK_ALLOW_ON = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRA
 # never covers an irreversible call: the reflexes fire mostly on exactly those (force push, rm -rf, reset --hard),
 # and an "allow" would skip the auto-mode check for them. The pattern is danger_mode.py's IRREVERSIBLE row.
 _IRREVERSIBLE_RX = __import__("re").compile(r"rm -rf|--force\b|force[- ]?push|git push\s+-f|DROP TABLE|DELETE FROM|truncate\b"
-                              r"|robocopy[^\n]*/MIR|Remove-Item[^\n]*-Recurse|reset --hard|\bshutdown\b|\breboot\b|Stop-Process")
+                              r"|robocopy[^\n]*/MIR|Remove-Item[^\n]*-Recurse|reset --hard|\bshutdown\b|\breboot\b|Stop-Process"
+                              # rm -fr / -Rf / -r -f, a trailing push -f or a +ref, git clean -f..., find -delete
+                              r"|\brm\s+(-\w+\s+)*-\w*[rR]|git push\b[^\n\"]*\s(-f\b|\+\w)|git clean\s+-\w*f"
+                              r"|\bfind\b[^\n\"]*\s-delete\b")
 _TOOL_INPUT = [""]   # the current event's tool_input as text, set by dispatch()
+_MERGE_FAILED = [False]   # set when merge() raised in this run: such a run never promotes the last-known-good copy
 LOG = os.environ.get("HOOK_DISPATCH_LOG") or os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "compute", "hook_dispatch.log")
 SELF = os.path.basename(__file__).lower()
 CREATE_NO_WINDOW = (0x08000000 if os.name == "nt" else 0)
@@ -583,6 +587,22 @@ def run_subprocess(cmd, args, payload, budget=None):
         if args:
             p = subprocess.run([cmd] + args, input=data, capture_output=True,
                                timeout=budget, creationflags=CREATE_NO_WINDOW)
+        elif os.name == "nt":
+            # a shell-string hook on Windows: on a timeout subprocess.run kills only cmd.exe and then waits, with no
+            # timeout, for the python under it that still holds the pipes, past the event's budget; kill the tree
+            p = subprocess.Popen(cmd, shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, creationflags=CREATE_NO_WINDOW)
+            try:
+                so, se = p.communicate(data, timeout=budget)
+            except subprocess.TimeoutExpired:
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True,
+                               creationflags=CREATE_NO_WINDOW)
+                try:
+                    p.communicate(timeout=5)
+                except Exception:
+                    pass
+                raise
+            return p.returncode, (so or b"").decode("utf-8", "replace"), (se or b"").decode("utf-8", "replace")
         else:
             p = subprocess.run(cmd, shell=True, input=data, capture_output=True,
                                timeout=budget, creationflags=CREATE_NO_WINDOW)
@@ -1023,11 +1043,24 @@ def merge(results, event, session=""):
     # HOOK_ALLOW_ON is absent the merged "allow" (and the old top-level "approve", and a PermissionRequest "allow") is
     # dropped and one line is logged; "deny" and "ask" pass unchanged, and so does every additionalContext.
     # `touch ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/HOOK_ALLOW_ON` restores his behaviour on the next event; moving it aside drops again.
-    # Windows keeps his behaviour (owner): the drop is a Mac departure, so there no "allow" is touched.
+    # The package drops on every system (installer/sync_from_source.py PATCHES).
     allow_on = os.path.exists(HOOK_ALLOW_ON)
-    if os.name != "nt" and allow_on and decision == "allow" and _IRREVERSIBLE_RX.search(_TOOL_INPUT[0] or ""):
-        decision, reason = None, None
-        log("%s: permissionDecision allow dropped on an irreversible call; from %s" % (event, ",".join(allow_from) or "-"))
+    if allow_on and _IRREVERSIBLE_RX.search(_TOOL_INPUT[0] or ""):
+        # every approval shape: permissionDecision allow, the old top-level approve, a PermissionRequest allow
+        dropped = []
+        if decision == "allow":
+            decision, reason = None, None
+            dropped.append("permissionDecision allow")
+        if top.get("decision") == "approve":
+            del top["decision"]
+            top.pop("_other_reason", None)
+            dropped.append("decision approve")
+        if isinstance(extra.get("decision"), dict) and extra["decision"].get("behavior") == "allow":
+            del extra["decision"]
+            dropped.append("PermissionRequest allow")
+        if dropped:
+            log("%s: %s dropped on an irreversible call; from %s" % (event, " + ".join(dropped),
+                                                                   ",".join(allow_from) or "-"))
     if not allow_on:
         dropped = []
         if decision == "allow":
@@ -1362,7 +1395,8 @@ def _profile_write(rows, event, tool_name, session, t0, t1, t2, out_chars):
 
 def dispatch(event, payload, tool_name, settings_path=SETTINGS, force=False, session=""):
     try:
-        _TOOL_INPUT[0] = json.dumps(json.loads(payload).get("tool_input") or "") if event == "PreToolUse" else ""
+        _TOOL_INPUT[0] = json.dumps(json.loads(payload).get("tool_input") or "") \
+            if event in ("PreToolUse", "PermissionRequest") else ""
     except Exception:
         _TOOL_INPUT[0] = ""
     results = []
@@ -1453,6 +1487,7 @@ def dispatch(event, payload, tool_name, settings_path=SETTINGS, force=False, ses
         code, out, err = merge(results, event, session)
     except Exception:
         log("%s merge failed, restrictive answers kept: %s" % (event, _format_exc().replace("\n", " | ")[:300]))
+        _MERGE_FAILED[0] = True
         code, out, err = _restrictive_fallback(results, event)
     log("%s hooks=%d %.2fs exit=%d out=%d%s%s" % (event, len(results), time.perf_counter() - t0, code, len(out),
                                                 (" envelope: %d content hooks %s" % (content_seen, "skipped" if content_payload is None else "got the user's words only"))
@@ -1481,6 +1516,22 @@ def dispatch(event, payload, tool_name, settings_path=SETTINGS, force=False, ses
 
 
 def _fit_selftest():
+    """The fit controls below, with the overflow folder and its archive moved to a temporary folder: run in the live
+    folders, each selftest left the second fixture's file behind (the pruner then archived it for good) and pruned
+    the live folder as a side effect."""
+    global OVERFLOW_DIR, OVERFLOW_ARCHIVE_DIR
+    import shutil, tempfile
+    saved = (OVERFLOW_DIR, OVERFLOW_ARCHIVE_DIR)
+    tmp = tempfile.mkdtemp(prefix="hook_dispatch_fit_selftest_")
+    OVERFLOW_DIR, OVERFLOW_ARCHIVE_DIR = os.path.join(tmp, "hook_overflow"), os.path.join(tmp, "archive")
+    try:
+        return _fit_selftest_controls()
+    finally:
+        OVERFLOW_DIR, OVERFLOW_ARCHIVE_DIR = saved
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _fit_selftest_controls():
     """Controls for the inline fit: under the cap nothing changes; over it every hook keeps a share, the quiet ones
     whole, the total stays under the cap, and the whole text is on disk. Exit 0 on pass."""
     small = [("a.py", "alpha " * 20), ("b.py", "beta\n" * 30)]
@@ -1785,7 +1836,10 @@ if __name__ == "__main__":
             log("fatal: last-known-good run failed: " + _fatal_line())
     else:
         try:
-            _promote_last_known_good()
+            if _MERGE_FAILED[0]:
+                log("lkg: not promoted, merge() failed in this run")
+            else:
+                _promote_last_known_good()
         except Exception:
             log("lkg: promote failed: " + _fatal_line())
     sys.exit(_rc)

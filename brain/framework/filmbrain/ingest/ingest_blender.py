@@ -9,10 +9,14 @@ in the Blender on this machine, with its real properties.
 import os
 import json, sys
 
-sys.path.insert(0, os.environ.get("FILMBRAIN_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fb_store import Store, slug
+# the code is imported from beside this file; FILMBRAIN_ROOT says where the store lives (fb_store.py),
+# which may be a folder that holds only the store
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from fb_store import Store, slug, ROOT
 
-DUMP = os.path.expanduser(r"~/filmbrain/store/blender_api.json")
+# where blender_probe.py is told to write (the README's `-- store/blender_api.json`, run from the
+# filmbrain folder): the store folder, which FILMBRAIN_ROOT moves
+DUMP = os.path.join(ROOT, "store", "blender_api.json")
 
 # which craft anchors each API family belongs under
 FAMILY = {
@@ -50,19 +54,28 @@ OP_MODULE_CRAFT = {
 
 
 def main():
+    if not os.path.exists(DUMP):
+        print("no Blender API dump at " + DUMP + " - run the probe first:\n"
+              "  blender --background --factory-startup --python ingest/blender_probe.py -- " + DUMP)
+        return 1
     s = Store()
     d = json.load(open(DUMP, encoding="utf-8"))
     ver = d.get("version", "?")
 
-    s.add_node("tool.blender", "tool", "Blender",
-               title="Blender " + ver + " - the one tool here that can do all of it",
-               body="Modelling, shading, Cycles and EEVEE rendering, grease-pencil 2D "
-                    "animation, a node compositor, motion tracking, a video sequencer and "
-                    "a Python API that drives every one of them from the command line. "
-                    "Free, GPL, and already installed. Headless renders run with "
-                    "--background --factory-startup and take a script; that is how we "
-                    "will drive it, never through the GUI.",
-               source="harvest:blender", tags=["tool", "3d", "2d", "compositor", "nle"])
+    # the authored tool node (craft/tools_free.py) is kept; the harvest writes its own only when
+    # there is none or the one there is its own
+    cur = s.get("tool.blender")
+    if not cur or cur.get("source") == "harvest:blender":
+        s.add_node("tool.blender", "tool", "Blender",
+                   title="Blender " + ver + " - the one tool here that can do all of it",
+                   body="Modelling, shading, Cycles and EEVEE rendering, grease-pencil 2D "
+                        "animation, a node compositor, motion tracking, a video sequencer and "
+                        "a Python API that drives every one of them from the command line. "
+                        "Free, GPL, and already installed. Headless renders run with "
+                        "--background --factory-startup and take a script; that is how we "
+                        "will drive it, never through the GUI.",
+                   source="harvest:blender", tags=["tool", "3d", "2d", "compositor", "nle"])
+    s.add_obs("tool.blender", "version", text=ver, source="harvest:blender")
 
     anchors = {
         "craft.materials_shading": "materials and shading",
@@ -160,4 +173,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    # Discovery is not execution: this script writes the store, so a help request must exit
+    # before any work.
+    if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
+        print(__doc__ or os.path.basename(__file__))
+        raise SystemExit(0)
+    sys.exit(main())

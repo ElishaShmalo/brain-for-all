@@ -215,11 +215,13 @@ three into a fresh install's agent instructions.
 `docs/FULL_BRAIN_MAP.md` lists every part of the brain, the files that make it up and the
 test that checks it.
 
+Commands here are written `python3`; on Windows type `python` instead.
+
 ```
-python scripts/preflight.py              # all of the below in one command, before you push
-python scripts/smoke_framework.py        # does this copy actually work?
-python scripts/check_no_private_labels.py # does it carry anything private?
-python -m pytest dreaming mesh governor methods -q
+python3 scripts/preflight.py              # all of the below in one command, before you push
+python3 scripts/smoke_framework.py        # does this copy actually work?
+python3 scripts/check_no_private_labels.py # does it carry anything private?
+python3 -m pytest dreaming mesh governor methods -q
 ```
 
 The smoke test drives the things the framework is for — remember and recall,
@@ -234,17 +236,19 @@ copies the tree and redirects state, so it never touches live memory, the mesh o
 workspace.
 
 By default it tests this checkout, not an installed home. `bootstrap/install.py` places only
-the roots in its `SUBSYSTEMS` map, and the math brain and the film brain are not among them.
+the roots in its `SUBSYSTEMS` map. The film brain is not among them; the math brain's package is
+(`local/runtime/mathbrain`), when the checkout carries `mathbrain/src`.
 To test an install, run the bootstrap into an empty home and point the smoke at it:
 
 ```
-python bootstrap/install.py --home <empty dir> --project-dir <empty dir>/proj --apply
-python scripts/smoke_framework.py --installed <empty dir> --receipt installed.json
+python3 bootstrap/install.py --home <empty dir> --project-dir <empty dir>/proj --apply
+python3 scripts/smoke_framework.py --installed <empty dir> --receipt installed.json
 ```
 
 The installed run copies back only what the installer placed and checks that, so a component
 the install lacks fails as absent. At present it passes every check for what the installer
-carries and reports the math brain and the film brain absent. `--receipt PATH` records the
+carries and reports the film brain absent (and the math brain, when the checkout has no
+`mathbrain/src` to install). `--receipt PATH` records the
 kind of tree tested, a hash over its files, the commit and the installer's hash beside every
 check.
 

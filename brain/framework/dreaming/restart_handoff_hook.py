@@ -23,12 +23,11 @@ def render(payload,pointer,home=None):
         return '[restart-handoff] OWNER ALERT: restart handoff integrity is unverified ('+str(exc)+'). Reconcile the saved checkpoint before relying on it.'
     return ('[restart-handoff] The owner explicitly paused this work to restart/sign into Codex. '
       'Run codex_wake.py for this exact new thread, then read the COMPLETE hash-verified handoff at '+str(p)+'. ' +
-      ('Also read brain.py node codex_restart_handoff_2026_09_09, including every attached part. ' if pointer.get('brain_node_registered') else 'Shared-memory index registration is pending behind a live peer claim; the full canonical brain-repository copy and anchor draft are preserved at ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo/12_cognitive_architecture/audits/evidence/2026/09/09/codex-restart-handoff. Register and attach them when the index claim is available. ') +
-      'It contains all six subagent reviews, installed changes, pending patches, exact paths and next steps. '
-      'Brain self-care remains DEGRADED/UNVERIFIED; do not convert pending tests or partial movie audits into passes. '
-      'The rebalancing bot was stopped by the owner: verify its hold and never restart it from a stale readiness instruction. '
+      ('Also read the brain node the pointer names, including every attached part. ' if pointer.get('brain_node_registered') else '') +
+      'It holds the paused work: changes made, pending patches, exact paths and next steps. '
+      'Do not count a pending test or a partial audit as passed. '
       'Rejoin the mesh, reacquire claims and read fresh compute/process state before continuing. '
-      'Do not duplicate movie supervisors, simulations or workers. After reading fully, mark ACTIVE_RESTART_HANDOFF.json RESUMED under a mesh claim so this reminder falls silent.')
+      'Do not duplicate running supervisors, simulations or workers. After reading fully, mark ACTIVE_RESTART_HANDOFF.json RESUMED under a mesh claim so this reminder falls silent.')
 
 def main():
     try:payload=json.loads(sys.stdin.read() or '{}')

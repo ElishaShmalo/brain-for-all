@@ -26,6 +26,8 @@ import library_sources  # noqa: E402
 
 LIVE = library.DEFAULT_ROOT.expanduser().resolve()  # the live root, wherever DEFAULT_ROOT points (audit F1a)
 HAVE_PDFTOTEXT = shutil.which("pdftotext") is not None
+HK = str(Path("library/books/HeatKernels.txt"))      # library.py stores the system's own form (backslashes on Windows)
+SMALL = str(Path("library/ocr/small-pdf.pdf"))
 
 PAGES = [
     "Chapter 1. The heat kernel and the Fejér kernel are good kernels; the Poisson kernel too.",
@@ -112,7 +114,7 @@ class TestIndexing(LibraryCase):
         self.assertIn("indexed 1 of 1 file(s)", out)
         db = sqlite3.connect(str(self.root / "index.sqlite3"))
         (bid, path, pages, offset), = db.execute("SELECT id, path, pages, page_offset FROM books").fetchall()
-        self.assertEqual((bid, path, pages, offset), ("heat-kernels", "library/books/HeatKernels.txt", 4, None))
+        self.assertEqual((bid, path, pages, offset), ("heat-kernels", HK, 4, None))
         # the search text is normalised (lowercase, Greek spelled out, accents dropped); raw is the page as read
         text, raw = db.execute("SELECT text, raw FROM pages WHERE page = 2").fetchone()
         self.assertIn(" beta ", text)
@@ -202,7 +204,7 @@ class TestPagesSetRemove(LibraryCase):
 
     def test_pages_and_offset(self):
         _, out, _ = self.lib("pages", "heat-kernels", "2-3")
-        self.assertIn("library · heat-kernels · pdf pages 2-3 of 4 · pdf: library/books/HeatKernels.txt", out)
+        self.assertIn("library · heat-kernels · pdf pages 2-3 of 4 · pdf: " + HK, out)
         self.assertIn("--- pdf p. 2 ---", out)
         self.assertIn("The β function", out)
         self.assertEqual(self.lib("set", "heat", "--offset", "1"), (0, "updated heat-kernels\n", ""))
@@ -253,7 +255,7 @@ class TestPagesSetRemove(LibraryCase):
         self.assertEqual(code, 0)
         self.assertEqual(out_file.read_text(encoding="utf-8").split("\n"),
                          ["id\tpath\ttext_path\ttitle\tpages\tpage_offset",
-                          "heat-kernels\tlibrary/books/HeatKernels.txt\t\tTab here\t4\t2", ""])
+                          "heat-kernels\t" + HK + "\t\tTab here\t4\t2", ""])
         code, _, err = self.lib("export-meta", "--out", str(self.root / "index.sqlite3"))
         self.assertEqual(code, 2)
         self.assertIn("overwrite the index", err)
@@ -291,11 +293,14 @@ class TestRoot(LibraryCase):
     def test_symlinked_root_stores_paths_against_the_real_folder(self):
         link = self.tmp / "elsewhere" / "library"
         link.parent.mkdir()
-        os.symlink(str(self.root), str(link))
+        try:
+            os.symlink(str(self.root), str(link))
+        except (OSError, NotImplementedError):   # Windows without Developer Mode makes no symlinks
+            self.skipTest("this system makes no symlinks")
         code, out, err = self.lib("add", str(link / "books" / "HeatKernels.txt"), root=link)
         self.assertEqual(code, 0, err)
         db = sqlite3.connect(str(self.root / "index.sqlite3"))
-        self.assertEqual(db.execute("SELECT path FROM books").fetchone()[0], "library/books/HeatKernels.txt")
+        self.assertEqual(db.execute("SELECT path FROM books").fetchone()[0], HK)
         db.close()
         self.assertIn("heat-kernels pdf p. 3", self.lib("search", "martingale", root=link)[1])
 
@@ -415,11 +420,11 @@ class TestPdfAndOcr(LibraryCase):
         env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"}
         code, out, err = self.lib("ocr", "--needed", env=env)
         self.assertEqual(code, 0, err)
-        self.assertIn("small-pdf: OCR of SmallPdf.pdf -> library/ocr/small-pdf.pdf", out)
+        self.assertIn("small-pdf: OCR of SmallPdf.pdf -> " + SMALL, out)
         self.assertTrue((self.root / "ocr" / "small-pdf.pdf").exists())
         db = sqlite3.connect(str(self.root / "index.sqlite3"))
         self.assertEqual(db.execute("SELECT text_path FROM books WHERE id = 'small-pdf'").fetchone()[0],
-                         "library/ocr/small-pdf.pdf")
+                         SMALL)
         db.close()
         _, out, _ = self.lib("list")
         self.assertIn("needs OCR, OCR", out)

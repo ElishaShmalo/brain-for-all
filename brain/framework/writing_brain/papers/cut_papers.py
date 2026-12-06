@@ -18,6 +18,10 @@ The moves (role):
 
   python -I -X utf8 cut_papers.py [--out shelf/papers_001.jsonl] [--new]   (--new: only papers no other shelf file holds)
 """
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -118,7 +122,7 @@ def cut(tex):
 def main():
     a = sys.argv[1:]
     dst = a[a.index("--out") + 1] if "--out" in a else os.path.join(HERE, "shelf", "papers_001.jsonl")
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)    # a bare file name lands in the working folder
     meta = {}
     for line in open(os.path.join(DATA, "meta.jsonl"), encoding="utf-8"):
         r = json.loads(line); meta[r["id"]] = r

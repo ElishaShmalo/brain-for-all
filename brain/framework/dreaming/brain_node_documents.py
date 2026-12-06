@@ -52,6 +52,9 @@ DEFAULT_PART_CHARS = 8000
 ALLOWED_SUFFIXES = frozenset((".md", ".txt"))
 SLUG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{2,120}\Z")  # 2026-08-05: corpus carries legit 82-char slugs; 80 crashed the bm25 rebuild
 NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}\Z")
+# Folder metadata the system writes on its own (Finder, Explorer): not a document, so not an orphan either. A
+# .DS_Store left by opening documents/ in Finder made the whole node fail its inventory check.
+OS_METADATA = frozenset((".DS_Store", "Thumbs.db", "desktop.ini"))
 TOKEN_RE = re.compile(r"[a-z0-9_]{3,}")
 STOP = frozenset(
     "the and for that this with are was but not you your from have has had can will would "
@@ -247,6 +250,8 @@ def _document_inventory(docs_root: Path) -> list[str]:
         raise AttachmentError("cannot enumerate node documents directory: %s" % exc) from exc
     names = []
     for child in children:
+        if child.name in OS_METADATA:
+            continue
         _assert_regular(child, "attached document inventory entry")
         names.append(_name(child.name))
     return names

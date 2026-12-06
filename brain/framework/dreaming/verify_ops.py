@@ -31,13 +31,15 @@ import json
 import os
 import re
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _DIR = os.environ.get("VERIFY_HOOKS_STATE_DIR") or HERE   # a test's state stays out of the live log
 STATE = os.path.join(_DIR, ".verify_ops_state.json")
 LOG = os.path.join(_DIR, "verify_ops_log.jsonl")
-LEAN = ("python " if os.name == "nt" else "python3 ") + os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming", "lean_check.py").replace(chr(92), "/")
+# the path is quoted: a home folder with a space in its name split the printed command
+LEAN = ("python " if os.name == "nt" else "python3 ") + '"%s"' % os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming", "lean_check.py").replace(chr(92), "/")
 MATH_MD = re.compile(r"\$[^$\n]{2,}\$|\\\(|\\\[|\\begin\{|\\frac|\\sum|\\int|\\lim|\\forall|\\exists|[∀∃∫∑≤≥]")
 WINDOW = 320   # characters either side of the operation searched for its justification
 
@@ -80,8 +82,9 @@ OPS = [
 GENERAL = re.compile(r"\bfor\s+(?:all|every)\b|\\forall|∀", re.I)
 # narration scripts and memory notes use the same words for other things ("dividing by two pi counts the turns",
 # "returns cancel the factor"): only research writing is read
-NOT_RESEARCH = re.compile(r"movie_projects|history_docs|[\\/]films?[\\/]|narrat|[\\/]memory[\\/]|[\\/]mem_[^\\/]*$|"
-                          r"[\\/]sec_\d+\.md$|script", re.I)
+# (not inside a word: "manuscript", "transcript" and "narrative" are research writing, 6 Dec)
+NOT_RESEARCH = re.compile(r"movie_projects|history_docs|[\\/]films?[\\/]|narrat(?!ive)|[\\/]memory[\\/]|[\\/]mem_[^\\/]*$|"
+                          r"[\\/]sec_\d+\.md$|(?<![a-z])script", re.I)
 # a quantifier swap made by an Edit: "for every x ... there exists y" in the old text, "there exists y ... for every x" in
 # the new (the design's quantifier-drift case) - the witness may now have to work for every x at once
 FORALL_EXISTS = re.compile(r"\bfor\s+(?:all|every|each)\b[^.;]{0,120}?\bthere\s+(?:exists|is|are)\b|∀[^.;]{0,60}∃|"
@@ -171,7 +174,7 @@ def obligations(path, text, old=""):
         m = SORRY.search(LEAN_COMMENT.sub(" ", text))
         if m:
             out.append(("sorry", "this Lean file contains '%s': it is not a proof until the kernel accepts it without "
-                        "sorry, admit, native_decide or a new axiom. Compile it: %s --file %s" % (m.group(0).strip(), LEAN, path)))
+                        "sorry, admit, native_decide or a new axiom. Compile it: %s --file \"%s\"" % (m.group(0).strip(), LEAN, path)))
         return out
     if ext in (".md", ".txt") and (not MATH_MD.search(text) or NOT_RESEARCH.search(path)):
         return []
@@ -234,13 +237,23 @@ def decide(data):
             break   # Do not consume cooldowns for cards omitted by the call-wide cap.
     if not fresh:
         return ""
+    st = _state()   # re-read: another session's hook may have saved since, and only this session's entry changes
     st[sess] = seen
     st = {k: v for k, v in st.items() if isinstance(v, dict) and any(now - t < 86400 for t in v.values())}
+    tmp = None
     try:
-        tmp = STATE + ".tmp"
-        with io.open(tmp, "w", encoding="utf-8") as fh:
+        # a temp name of its own: one fixed ".tmp" let two hooks interleave their bytes into an unreadable state
+        fd, tmp = tempfile.mkstemp(prefix=".verify_ops_state.", suffix=".tmp", dir=os.path.dirname(STATE) or ".")
+        with io.open(fd, "w", encoding="utf-8") as fh:
             json.dump(st, fh)
         os.replace(tmp, STATE)
+    except Exception:
+        try:
+            if tmp:
+                os.remove(tmp)
+        except OSError:
+            pass
+    try:   # the log row is written even when the state could not be saved
         with io.open(LOG, "a", encoding="utf-8") as fh:
             by_file = {}
             for path, op, _ in fresh:

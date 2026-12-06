@@ -7,13 +7,15 @@ ones reach the top — while the same scar was read past three and four times in
 a single session. Detection and compliance are different muscles, and the
 second one was never instrumented.
 
+Commands here are written `python3`; on Windows type `python` instead.
+
 > **Where the code is in this repository.** This page was written for a packaged
 > library edition whose modules sit under `brain/` and whose tests sit under `tests/`;
 > those files are not shipped here. The same two gates are
 > `dreaming/graph_fire/ack_gate.py` (acknowledgment) and
 > `dreaming/graph_fire/heed_gate.py` (repeat), and the reflex layer they sit on is
 > `dreaming/instincts.py` with `dreaming/codex_reflex_hook.py`. Run
-> `python dreaming/graph_fire/heed_gate.py --selftest` for the repeat gate's own checks.
+> `python3 dreaming/graph_fire/heed_gate.py --selftest` for the repeat gate's own checks.
 > The module docstrings are the current contract where they differ from this page.
 
 Showing the warning again is the move that does not work. A signal repeated

@@ -12,22 +12,22 @@
                  temporal and multilayer networks, spreading activation, small-world / rich club,
                  knowledge graphs, memory networks
 
-Sources: arXiv API (Atom, https), bioRxiv API, Europe PMC REST (open-access full text).
+Sources: the arXiv API (Atom, https); bioRxiv and Europe PMC are not queried.
 Polite by construction: one arXiv API call per 3 s, one PDF download per 3 s, a named
 User-Agent, resumable by manifest (a PDF already on disk with a matching sha256 is skipped).
 
 Layout (BRAIN_LITERATURE_DIR, default ~/.brain/literature):
-  harvest.py            this file
+  literature_harvest.py this file (it lives in the brain's dreaming folder)
   queries.json          the query plan (domain -> list of queries), written on first run
   manifest.jsonl        one row per paper: id, source, domain, query, title, authors, year,
                         abstract, url, pdf path, sha256, bytes, status
   pdf/<domain>/<id>.pdf the papers
-  text/<domain>/<id>.txt extracted text (extract.py, separate pass)
+  text/<domain>/<id>.txt extracted text (literature_extract.py, separate pass)
   harvest.log           progress
 
 Usage:
-  python harvest.py --target 1000          # metadata + PDFs, resumable
-  python harvest.py --target 1000 --meta-only
+  python literature_harvest.py --target 1000          # metadata + PDFs, resumable
+  python literature_harvest.py --target 1000 --meta-only
 """
 from __future__ import annotations
 
@@ -315,7 +315,10 @@ def main() -> int:
                     continue
                 new = 0
                 for h in hits:
-                    if h["id"] in have:
+                    # a failed download, or a metadata-only row once PDFs are wanted, is tried again (6 Dec 2026: any
+                    # row in the manifest closed its paper for good, so one network blip lost it)
+                    prev = (have.get(h["id"]) or {}).get("status")
+                    if h["id"] in have and not (prev == "download_failed" or (prev == "meta_only" and not args.meta_only)):
                         continue
                     if h["year"] and h["year"] < ymin:
                         continue

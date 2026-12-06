@@ -64,8 +64,8 @@ by editing the shared settings file, which silenced every agent on the machine.
 5. Before reading anything into that record, separate real sessions from test runs. Benchmark workers stop far more
    often than people's sessions and will swamp the count.
 
-The field-brain starter carries a small working version of the first hook:
-`examples/field_brain_starter/hooks/keep_working_hook.py`. Its open work is the request ledger, its compactions come
+The field-brain starter (`examples/field_brain_starter/` in the math repository, [math-brain-public](https://github.com/{{UPSTREAM_OWNER}}/math-brain-public/tree/main/examples/field_brain_starter); a brain-for-all install does not include it) carries a small working version of the first
+hook: `hooks/keep_working_hook.py`. Its open work is the request ledger, its compactions come
 from `compaction_hook.py`, and `python3 hooks/keep_working_hook.py --selftest` shows it blocking once and staying
 silent in the five cases where it should.
 

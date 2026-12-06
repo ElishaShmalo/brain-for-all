@@ -65,7 +65,8 @@ FAKE_TOOL = r'''import subprocess, sys
 remote, branch, want, msgfile = sys.argv[1:5]
 base = sys.argv[5] if len(sys.argv) > 5 else ""
 def g(*a):
-    r = subprocess.run(["git", "-C", remote] + list(a), capture_output=True, text=True, creationflags=0x08000000)
+    r = subprocess.run(["git", "-C", remote] + list(a), capture_output=True, text=True,
+                       creationflags=0x08000000 if sys.platform == "win32" else 0)
     return r.returncode, r.stdout.strip()
 rc, got = g("rev-parse", "refs/heads/" + branch)
 if rc != 0 or got != want:
@@ -97,7 +98,10 @@ def rmtree(path):
     def clear(func, name, _exc):
         os.chmod(name, stat.S_IWRITE)
         func(name)
-    shutil.rmtree(path, onexc=clear)
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=clear)
+    else:   # onexc is new in 3.12; the installer accepts 3.11
+        shutil.rmtree(path, onerror=clear)
 
 
 def git(cwd, *args):
@@ -272,6 +276,10 @@ def run_arm(lib, mode):
 
 
 def main():
+    if os.name != "nt":
+        # dream_git_sync.ps1 is the Windows dream's; the Mac dream (run_dream.py) does not use it
+        print("SKIP Windows only: Push-WithResync lives in dream_git_sync.ps1, run through Windows PowerShell")
+        return 0
     for lib, label in ((LIB, "new"), (OLD, "old"), (OLD_STALE, "old-stale")):
         if not lib:
             continue

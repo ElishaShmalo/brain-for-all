@@ -3,6 +3,10 @@
 Everything here is additive: it calls the existing tools (nudge.py, agent_mesh.py, launch_one.ps1)
 and never edits the launchers, settings, or the mailbox hook. Run these from any terminal.
 
+On macOS run every `python` command here as `python3` (macOS has no `python`), with `/` paths under
+`~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/fleet/`. The .ps1 launchers have a POSIX twin there, `fleet_mac.py`
+(register, launch-one, relaunch, killall, status; README.md lists the commands), which nudge.py calls on a Mac.
+
 ## Talk to any agent, through you  (console.py)
 
     python <HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\fleet\console.py list             # who is alive, their state + task
@@ -25,6 +29,9 @@ wake - `say` tells you which happened.
     python <HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\fleet\roster_A.py --write         # freeze it into AGENTS_A.json
     powershell -File <HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\fleet\bringup_A.ps1     # preview the roster (no launches)
     powershell -File <HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\fleet\bringup_A.ps1 -Go # relaunch the DEAD members only
+
+bringup_A.ps1 is Windows-only and has no Mac twin; on a Mac bring the dead back with
+`python3 fleet_mac.py relaunch --faithful --dry-run`, then without `--dry-run`.
 
 AgentsA = exactly the agents whose session id a live process actually carries (A1, A3-A8, <user>
 today). bringup routes every relaunch through the existing guarded launch_one.ps1, so running it

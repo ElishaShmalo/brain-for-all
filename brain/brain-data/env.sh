@@ -1,7 +1,7 @@
 # Source this before running the creator's tools on our store: . ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/env.sh
 # Until the cut-over (plan step 6), run his tools through bin/his instead: sourcing this alone does not move HOME,
 # and his recall, walk and hook write under ~/.claude.
-# Every path his tools read from the environment is pinned to our checkout (r3 table, fixes/creator/r3_math_store_write_path.md).
+# Every path his tools read from the environment is pinned to our checkout.
 # Two spellings exist in his code: MATH_BRAIN_BUILD (integrate_drafts.py) and MATHBRAIN_BUILD (record_review.py).
 export BRAIN_DATA="$HOME/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data"
 export MATH_BRAIN_OURS="$HOME/{{BRAIN_PARENT}}/{{BRAIN_NAME}}"   # math-brain-ours is its old name (a symlink)

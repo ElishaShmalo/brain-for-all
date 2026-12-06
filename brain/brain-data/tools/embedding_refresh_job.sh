@@ -7,14 +7,18 @@
 # Off: touch ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/EMBEDDING_REFRESH_OFF
 D=$HOME/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming
 LOG=$D/logs/embedding_refresh.log
-PY=/Library/Frameworks/Python.framework/Versions/3.13/bin/python3
+PY={{PYTHON}}
 [[ -e $D/EMBEDDING_REFRESH_OFF ]] && exit 0
 [[ -e $D/STOP ]] && exit 0
 # stand aside while a dream holds dream.lock; it runs these same steps
 $PY -s -c 'import fcntl,sys
 f=open(sys.argv[1],"a+")
 try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-except OSError: sys.exit(3)' $D/dream.lock || exit 0
+except OSError: sys.exit(3)' $D/dream.lock
+rc=$?
+[[ $rc -eq 3 ]] && exit 0
+# any other failure (rc 127: no such interpreter) is not a dream holding the lock: say so and fail
+[[ $rc -ne 0 ]] && { print -r -- "$(date '+%Y-%m-%d %H:%M:%S') lock probe failed rc=$rc ($PY)" >> $LOG; exit 1; }
 cd $D || exit 1
 E=(/usr/bin/env PYTHONUTF8=1 OMP_NUM_THREADS=1 BRAIN_SLUG={{BRAIN_SLUG}})
 {

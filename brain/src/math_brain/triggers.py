@@ -33,7 +33,21 @@ from pathlib import Path
 from typing import Iterable
 
 MODES = ("present", "missing")
-DEFAULT_REVIEW_TRIGGERS = Path(__file__).resolve().parents[2] / "config" / "review_triggers_probability.toml"
+
+
+def _find_default_triggers() -> Path:
+    """The catalogue sits in the brain root's config/, which is parents[2] for a <root>/src/math_brain copy but
+    parents[4] for framework/mathbrain/src/math_brain and parents[5] for local/runtime/mathbrain/src/math_brain."""
+    here = Path(__file__).resolve()
+    for depth in (2, 4, 5):
+        if depth < len(here.parents):
+            candidate = here.parents[depth] / "config" / "review_triggers_probability.toml"
+            if candidate.exists():
+                return candidate
+    return here.parents[2] / "config" / "review_triggers_probability.toml"
+
+
+DEFAULT_REVIEW_TRIGGERS = _find_default_triggers()
 
 
 @dataclass(frozen=True, slots=True)

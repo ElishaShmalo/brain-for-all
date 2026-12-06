@@ -114,7 +114,13 @@ def series_edges(k=4, weight=0.15):
     if loaded is None:
         return [], series
     raw_idx, mat, _ = loaded
-    idx = {norm(s): i for s, i in raw_idx.items()}
+    # dated twins share one key here; take the vector of the twin whose name is written out (real[key]), not
+    # whichever twin the sidecar lists last, so a name and its vector are the same file
+    idx = {}
+    for s, i in raw_idx.items():
+        key = norm(s)
+        if key not in idx or real.get(key) == s:
+            idx[key] = i
     out = []
     seen = set()
     for st, members in series.items():

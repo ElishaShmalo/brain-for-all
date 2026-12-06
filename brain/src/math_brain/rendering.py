@@ -202,7 +202,8 @@ def _query_bindings(query: str, low: str):
             continue
         seen.add(key)
         try:
-            rx = re.compile(re.escape(var) + r"\s*=\s*" + re.escape(num) + r"(?![0-9.])")
+            # the left boundary mirrors the \b of _BIND_RE on the question side: "m = 4" must not match "dim = 4"
+            rx = re.compile(r"(?<![a-z0-9_])" + re.escape(var) + r"\s*=\s*" + re.escape(num) + r"(?![0-9.])")
         except re.error:
             continue
         hits = len(rx.findall(low))
@@ -259,7 +260,11 @@ def _window_for_query(text: str, query: str, width: int) -> str:
     binds = _query_bindings(query, low)
     step = max(1, width // 16)
     best, best_score = 0, -1.0
-    for start in range(0, max(1, len(text) - width + 1), step):
+    # the last start is scored as well, or up to step - 1 characters at the very end lie in no window
+    starts = list(range(0, max(1, len(text) - width + 1), step))
+    if starts[-1] != len(text) - width:
+        starts.append(len(text) - width)
+    for start in starts:
         window = low[start : start + width]
         score = sum(weight[t] for t in terms if t in window)
         if binds:
@@ -275,7 +280,8 @@ def _window_for_query(text: str, query: str, width: int) -> str:
         # value into the first clause of the node can, and that is where the fix went.
         if score > best_score:
             best_score, best = score, start
-    return ("..." if best else "") + text[best : best + width]
+    # a window past the head gives its first three characters to the "..." so the result stays within width
+    return ("..." + text[best + 3 : best + width]) if best else text[:width]
 
 
 #: a statement that opens with one of these is stating its hypotheses first

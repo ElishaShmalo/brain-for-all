@@ -30,7 +30,8 @@ DIRS = [HERE, os.path.join(HERE, "graph_fire")]
 # a file is "guard-shaped" if it can act as a hook / gate - it emits one of these decision surfaces
 GUARD_SIG = re.compile(r'"decision"\s*:\s*"block"|hookSpecificOutput|additionalContext|hook_event_name'
                        r'|def assess\(|def check\(', re.I)
-IMPORT_RE = re.compile(r'^\s*(?:from\s+([A-Za-z_]\w*)\s+import|import\s+([A-Za-z_]\w*))', re.M)
+# `import a, b` names every module (instinct_prime reaches forward_feed only through `import gfcore, forward_feed`)
+IMPORT_RE = re.compile(r'^\s*(?:from\s+([A-Za-z_]\w*)\s+import|import\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*))', re.M)
 
 
 def _py_files():
@@ -74,9 +75,9 @@ def main():
     for stem, text in src.items():
         d = set()
         for a, b in IMPORT_RE.findall(text):
-            mod = a or b
-            if mod in files and mod != stem:
-                d.add(mod)
+            for mod in ([a] if a else [m.strip() for m in b.split(",")]):
+                if mod in files and mod != stem:
+                    d.add(mod)
         deps[stem] = d
 
     wired = _wired_modules() & set(files)   # only those that are real local scripts
@@ -99,7 +100,8 @@ def main():
     DECISION = re.compile(r'"decision"\s*:\s*"block"|hookSpecificOutput|additionalContext')
     hook_surface = {stem for stem, text in src.items()
                     if STDIN.search(text) and DECISION.search(text)
-                    and not stem.startswith("eval") and stem != "guard_orphans"}
+                    and not stem.startswith(("eval", "test_")) and not stem.endswith(".lkg")
+                    and stem != "guard_orphans"}    # unit tests and the dispatcher's last-known-good copy
 
     orphans = sorted(s for s in hook_surface if s not in reachable)
     called_helpers = sorted(s for s in (guard_shaped - hook_surface)

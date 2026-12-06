@@ -47,9 +47,13 @@ def _arg(flag, default=None):
 
 HOOK = _arg("--hook", os.path.join(HERE, "math_sense.py"))
 VECS = _arg("--vecs", os.path.join(HERE, "math_claim_vecs.py"))
-# Windows keeps its literal; elsewhere the store's src is what the hook reads (MATHBRAIN_SRC), else the brain home's
+# Windows keeps its literal; elsewhere the src is the one the hook reads: MATHBRAIN_SRC, else its own default beside it
+# (math_sense.BUILD_SRC, <hook folder>/../mathbrain/src). The brain home's src was the default here, so W2b failed
+# wherever MATHBRAIN_SRC was not exported (a plain terminal, a scheduled job).
+_HOOK_SRC = os.path.normpath(os.path.join(os.path.dirname(HOOK), "..", "mathbrain", "src"))
 SRC = _arg("--src", os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "src") if os.name == "nt" else (
-    os.environ.get("MATHBRAIN_SRC") or os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "src")))
+    os.environ.get("MATHBRAIN_SRC") or (_HOOK_SRC if os.path.isdir(_HOOK_SRC)
+                                        else os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "src"))))
 OLD_VECS, OLD_SRC = _arg("--old-vecs"), _arg("--old-src")
 fails, ran = [], []
 
@@ -183,8 +187,8 @@ def main():
         ok, line = mcv.status(store)
         check(ok is True and "named by its manifest" in line, "W2 status: %r" % line)
         top, why, where = hook_top(store, live)
-        check(top == OLD_CARD and why == "winner" and os.path.normcase(os.path.dirname(os.path.dirname(where)))
-              == os.path.normcase(SRC),
+        check(top == OLD_CARD and why == "winner" and os.path.normcase(os.path.normpath(os.path.dirname(os.path.dirname(where))))
+              == os.path.normcase(os.path.normpath(SRC)),
               "W2b the real hook names its winner over the published file (%r, %r, loader from %s)" % (top, why, where))
 
         # W3: the bytes change in place after publication (the manifest is left as it was)

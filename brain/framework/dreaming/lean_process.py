@@ -263,6 +263,15 @@ def _run_posix(argv, *, input=None, cwd=None, timeout=600, progress=None, env=No
         group id, from being reused, which is what makes killpg safe."""
         if proc.returncode is not None:
             return proc.returncode
+        if not hasattr(os, "waitid"):
+            # macOS Python before 3.13 has no os.waitid (the installer accepts 3.11): a running root reads None, and
+            # only a root that has exited (a zombie, or gone) is reaped for its code
+            try:
+                if psutil.Process(proc.pid).status() != psutil.STATUS_ZOMBIE:
+                    return None
+            except psutil.Error:
+                pass
+            return proc.poll()
         try:
             info = os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
         except ChildProcessError:

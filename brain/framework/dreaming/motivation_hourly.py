@@ -9,6 +9,10 @@ speaks, motivation_hooks.py stays silent, so an agent never gets two at once.
 Claude Code: plain text through hook_dispatch.py. Codex: --codex prints JSON hookSpecificOutput. Fires are logged to
 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/motivation_hooks/fires.jsonl (hook H..). Silent on any error; the file ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/motivation_hooks/OFF
 silences it. MOTIVATION_STATE and MOTIVATION_FIRES override the stores (tests). --selftest, --now (print one piece)."""
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import hashlib
 import json
 import os

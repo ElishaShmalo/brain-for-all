@@ -10,7 +10,7 @@ HOOK = {'id': 'C17',
  'title': 'the credit ledger starts with the attack',
  'rule': 'Before working on the problem, write CREDITS.md in the paper folder: who posed it, who proved the results '
          'the attack will lean on, and for each one the cite key, the result, and how we expect to use it. '
-         'problem_recall.py, math_recall.py and a literature search fill it; the introduction and the AI declaration '
+         'math_recall.py, a literature search and, where the open-problems repository is cloned, problem_recall.py fill it; the introduction and the AI declaration '
          'are later written from it.'}
 
 

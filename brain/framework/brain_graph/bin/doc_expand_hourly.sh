@@ -8,7 +8,7 @@
 set -u
 BIN=${0:A:h}
 STORE=${DOC_EXPAND_STORE:-$HOME/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/doc_expansion}
-PY=${BRAIN_PYTHON:-/Library/Frameworks/Python.framework/Versions/3.13/bin/python3}
+PY=${BRAIN_PYTHON:-{{PYTHON}}}
 COMPUTE=${DOC_EXPAND_COMPUTE_STATE:-$HOME/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/compute/compute_state.json}
 mkdir -p $STORE
 LOG=$STORE/expand.log

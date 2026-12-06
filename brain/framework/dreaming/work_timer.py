@@ -80,9 +80,16 @@ WINDDOWN_RE = re.compile(
 
 def _load():
     """Load state, migrating the pre-07-09 flat single-clock schema to {"clocks": {sid: clock}}."""
-    try:
-        s = json.load(io.open(STATE, encoding="utf-8")) if os.path.exists(STATE) else {}
-    except Exception:
+    s = None
+    for _try in range(3):
+        try:
+            s = json.load(io.open(STATE, encoding="utf-8")) if os.path.exists(STATE) else {}
+            break
+        except Exception:
+            # a reader can meet the file while another hook replaces it (Windows refuses the open): wait a moment
+            # rather than return an empty state that the next save would write over every other session's clock
+            time.sleep(0.05)
+    if not isinstance(s, dict):
         return {"clocks": {}}
     if "clocks" in s:
         return s
@@ -92,10 +99,31 @@ def _load():
 
 
 def _save(s):
+    # Every session's hook rewrites this one file. Truncating it in place let a concurrent reader see it empty or
+    # half written, load {"clocks": {}} and save that, wiping other sessions' clocks (3 concurrent Stops lost a fresh
+    # 5 h clock in 3 of 20 trials). Write a unique temp file beside it, then replace.
+    tmp = None
     try:
-        json.dump(s, io.open(STATE, "w", encoding="utf-8"))
+        import tempfile
+        fd, tmp = tempfile.mkstemp(prefix=".work_session.", suffix=".tmp",
+                                   dir=os.path.dirname(os.path.abspath(STATE)))
+        with io.open(fd, "w", encoding="utf-8") as fh:
+            json.dump(s, fh)
+        for _try in range(3):
+            try:
+                os.replace(tmp, STATE)   # Windows refuses it while a reader has the file open: wait a moment
+                tmp = None
+                break
+            except PermissionError:
+                time.sleep(0.05)
     except Exception:
         pass
+    finally:
+        if tmp:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
 
 
 def _fmt(secs):
@@ -340,7 +368,12 @@ def main():
             # firing as a prompt every 5 minutes). The agent writes loop_armed/<session id>.json with an "until" epoch; while that is in
             # the future, the Stop is released and the clock keeps running for the next prompt.
             try:
-                _lm = json.load(io.open(os.path.join(HERE, "loop_armed", sid + ".json"), encoding="utf-8"))
+                # named by the full session id or by its first 12 characters (the clock's key): only the 12-character
+                # name was looked for, so a file named by the session id never released the stop (6 Dec)
+                _names = [str(data.get("session_id") or ""), sid]
+                _lp = next(p for p in (os.path.join(HERE, "loop_armed", n + ".json") for n in _names if n)
+                           if os.path.exists(p))
+                _lm = json.load(io.open(_lp, encoding="utf-8"))
                 if float(_lm.get("until", 0)) > now:
                     _save(s)
                     return
@@ -386,6 +419,19 @@ def main():
                 _dream_held = os.path.getsize(_dl) > 0
             except OSError:
                 _dream_held = False
+            if not _dream_held and os.name != "nt" and os.path.exists(_dl):
+                # The Mac runner (run_dream.py) holds an flock on an EMPTY dream.lock, so the size says nothing there:
+                # ask the lock. The shared probe lasts microseconds; a dream starting in that instant skips its run.
+                try:
+                    import fcntl
+                    with open(_dl, "rb") as _fh:
+                        try:
+                            fcntl.flock(_fh, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                            fcntl.flock(_fh, fcntl.LOCK_UN)
+                        except OSError:
+                            _dream_held = True
+                except Exception:
+                    pass
             if _dream_held:
                 sys.stdout.write(json.dumps({"decision": "block", "reason":
                     ("[work-session] now %s; ~%s of %gh remain (until %s). A dream is IN "

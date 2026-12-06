@@ -56,6 +56,16 @@ def default_config() -> dict:
     }
 
 
+def _broad_root(root: str) -> bool:
+    """True for a root too broad to be a project: empty, the home folder, a bare drive or /, or a temp folder
+    (TEMP and TMP on Windows, TMPDIR on macOS). root is normcased, absolute and has no trailing separator."""
+    home = os.path.normcase(os.path.abspath(str(Path.home())))
+    temp_roots = {os.path.normcase(os.path.abspath(os.getenv(name))).rstrip("\\/")
+                  for name in ("TEMP", "TMP", "TMPDIR") if os.getenv(name)}
+    drive, tail = os.path.splitdrive(root)
+    return not root or root == home or (drive and not tail) or root in temp_roots
+
+
 def load_config(path: str | os.PathLike[str] | None) -> dict:
     cfg = default_config()
     if path and Path(path).exists():
@@ -82,9 +92,6 @@ def load_config(path: str | os.PathLike[str] | None) -> dict:
         item["active"] = bool(row.get("active", True))
         item["pinned"] = bool(row.get("pinned", False))
         roots = []
-        home = os.path.normcase(os.path.abspath(str(Path.home())))
-        temp_roots = {os.path.normcase(os.path.abspath(os.getenv(name))) for name in ("TEMP", "TMP")
-                      if os.getenv(name)}
         for raw_root in row.get("roots") or []:
             if not str(raw_root).strip():
                 continue
@@ -92,8 +99,7 @@ def load_config(path: str | os.PathLike[str] | None) -> dict:
             if expanded.startswith("\\\\?\\"):
                 expanded = expanded[4:]
             root = os.path.normcase(os.path.abspath(expanded)).rstrip("\\/")
-            drive, tail = os.path.splitdrive(root)
-            if not root or root == home or (drive and not tail) or root in temp_roots:
+            if _broad_root(root):
                 raise ValueError("project roots must be narrow deployment-local directories")
             roots.append(root)
         item["roots"] = sorted(set(roots), key=lambda value: (-len(value), value))
@@ -209,7 +215,9 @@ def discover_candidates(records: list[dict], *, limit: int = 50) -> dict:
         row["_count"] += 1
         if source and source.casefold() not in row["aliases"]:
             row["aliases"].append(source.casefold())
-        if cwd:
+        # a session started in the home folder (or a temp folder) gives no project root: load_config refuses one,
+        # and a written config holding it failed every later load
+        if cwd and not _broad_root(os.path.normcase(os.path.abspath(cwd)).rstrip("\\/")):
             root = os.path.abspath(cwd)
             if root not in row["roots"]:
                 row["roots"].append(root)

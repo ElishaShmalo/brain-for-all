@@ -116,11 +116,18 @@ def seek_tests(fj):
     shutil.rmtree(d)
 
 
+# The fire and suppression logs live in the runtime folder; the framework and package copies of this test sit beside
+# no logs, so S1 built 0 cases there and failed. Read them from this folder when it has them, else from the runtime.
+LIVE_DR = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming")
+LOGS = ("instinct_fires.tsv", "instinct_suppressed.tsv", "instincts.tsv")
+
+
 def frozen_dir():
     d = tempfile.mkdtemp(prefix="judge_eq_")
-    for n in ("instinct_fires.tsv", "instinct_suppressed.tsv", "instincts.tsv"):
-        if os.path.exists(os.path.join(HERE, n)):
-            shutil.copy2(os.path.join(HERE, n), os.path.join(d, n))
+    src = HERE if os.path.exists(os.path.join(HERE, LOGS[0])) else LIVE_DR
+    for n in LOGS:
+        if os.path.exists(os.path.join(src, n)):
+            shutil.copy2(os.path.join(src, n), os.path.join(d, n))
     return d
 
 
@@ -148,7 +155,11 @@ def main():
     try:
         new_cases, new_dt = build(new, d, t, seed)
         n_new = sum(len(v) for v in new_cases.values())
-        check(new_dt < 60 and n_new > 0, "S1 the new builder: %.1f s for %d cases (budget 120 s)" % (new_dt, n_new))
+        if not any(os.path.exists(os.path.join(d, n)) for n in LOGS[:2]):
+            print("SKIP  S1 no fire or suppression log here or in %s (a fresh install): %.1f s for %d cases"
+                  % (LIVE_DR, new_dt, n_new))
+        else:
+            check(new_dt < 60 and n_new > 0, "S1 the new builder: %.1f s for %d cases (budget 120 s)" % (new_dt, n_new))
         if "--old" in sys.argv:
             old = load(os.path.join(HERE, sys.argv[sys.argv.index("--old") + 1]), "fj_old")
             old_cases, old_dt = build(old, d, t, seed)

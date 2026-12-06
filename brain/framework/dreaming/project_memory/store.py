@@ -54,9 +54,25 @@ def prompt_ledger_path() -> Path:
     return (state_root() / "owner-prompts.jsonl").resolve()
 
 
+def _git_ignores(worktree: Path, path: Path) -> bool:
+    """True only when git itself says `path` is ignored in `worktree`. Any failure (no git, an error) is False."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(worktree), "check-ignore", "-q", str(path)],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+            creationflags=(0x08000000 if os.name == "nt" else 0), timeout=10, check=False,
+        )
+        return result.returncode == 0
+    except Exception:
+        return False
+
+
 def _ensure_private_dir(path: Path) -> None:
     resolved = path.resolve()
-    if any((parent / ".git").exists() for parent in (resolved, *resolved.parents)):
+    # The default state folder is <brain home>/local/..., and the brain home is a git clone that ignores local/; a
+    # folder git ignores cannot be committed, so only an unignored folder inside a worktree is refused.
+    worktrees = [parent for parent in (resolved, *resolved.parents) if (parent / ".git").exists()]
+    if any(not _git_ignores(worktree, resolved) for worktree in worktrees):
         raise RuntimeError("project-memory private state must not be inside a Git worktree")
     path.mkdir(parents=True, exist_ok=True)
     if os.name == "nt":

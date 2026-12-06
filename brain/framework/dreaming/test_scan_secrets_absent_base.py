@@ -1,7 +1,10 @@
 """Control for the 13 Nov 2026 guard in scan_secrets.py: a --range whose base is not in a partial clone must be
 refused without downloading anything; a range whose ends are present must scan as before.
 
-    python -X utf8 test_scan_secrets_absent_base.py --module <scan_secrets.py> --work <fresh dir>
+    python -X utf8 test_scan_secrets_absent_base.py [--module <scan_secrets.py>] [--work <fresh dir>]
+
+With no --module the scan_secrets.py beside this file is tested; with no --work a fresh temporary folder is used and
+removed afterwards.
 
 Builds a scratch origin (40 commits), a blob:none clone one commit behind with one local commit, then:
   P  present base (the clone's origin/main) .. HEAD: the scan passes (rc 0), no new pack;
@@ -17,10 +20,16 @@ if __name__ == "__main__" and any(a in ("-h", "--help") for a in sys.argv[1:]):
     print((__doc__ or "").strip() or "usage: python " + sys.argv[0])
     raise SystemExit(0)
 
-NW = 0x08000000
+NW = 0x08000000 if os.name == "nt" else 0   # creationflags exist on Windows only
 ARGS = sys.argv[1:]
-MOD = os.path.abspath(ARGS[ARGS.index("--module") + 1])
-WORK = os.path.abspath(ARGS[ARGS.index("--work") + 1])
+HERE = os.path.dirname(os.path.abspath(__file__))
+MOD = os.path.abspath(ARGS[ARGS.index("--module") + 1]) if "--module" in ARGS else os.path.join(HERE, "scan_secrets.py")
+TEMP_WORK = "--work" not in ARGS   # the test runner passes no arguments
+if TEMP_WORK:
+    import tempfile
+    WORK = os.path.join(tempfile.mkdtemp(prefix="scan_absent_base_"), "work")
+else:
+    WORK = os.path.abspath(ARGS[ARGS.index("--work") + 1])
 
 
 def run(args, cwd=None, ok=True):
@@ -113,4 +122,10 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        rc = main()
+    finally:
+        if TEMP_WORK:
+            import shutil, stat
+            shutil.rmtree(os.path.dirname(WORK), onerror=lambda f, n, _e: (os.chmod(n, stat.S_IWRITE), f(n)))
+    sys.exit(rc)

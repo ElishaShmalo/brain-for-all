@@ -13,6 +13,10 @@ node process running a codex script) is claude.exe / codex.exe. CPU times come f
 asks for KernelModeTime/UserModeTime (UserModeTime carries the total, in 100 ns units). Anything else raises
 ValueError: an unrecognized query is never guessed at.
 """
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import json
 import os
 import re

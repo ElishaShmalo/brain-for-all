@@ -21,6 +21,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -107,16 +108,27 @@ def _state():
         return {}
 
 
-def _save(st):
+def _save(st, sess=None):
     now = time.time()
+    if sess is not None and sess in st:
+        # re-read: another session's hook may have saved since, and only this session's entry changes
+        cur = _state()
+        cur[sess] = st[sess]
+        st = cur
     st = {k: v for k, v in st.items() if isinstance(v, dict) and any(now - t < 86400 for t in v.values())}
+    tmp = None
     try:
-        tmp = STATE + ".tmp"
-        with io.open(tmp, "w", encoding="utf-8") as fh:
+        # a temp name of its own: one fixed ".tmp" let two hooks interleave their bytes into an unreadable state
+        fd, tmp = tempfile.mkstemp(prefix=".verify_sense_state.", suffix=".tmp", dir=os.path.dirname(STATE) or ".")
+        with io.open(fd, "w", encoding="utf-8") as fh:
             json.dump(st, fh)
         os.replace(tmp, STATE)
     except Exception:
-        pass
+        try:
+            if tmp:
+                os.remove(tmp)
+        except OSError:
+            pass
 
 
 def _seen(sess):
@@ -157,7 +169,7 @@ def decide(data):
         seen[k] = now
     if sess:
         st[sess] = seen
-        _save(st)
+        _save(st, sess)
     try:
         with io.open(LOG, "a", encoding="utf-8") as fh:
             fh.write(json.dumps({"ts": now, "session": sess, "kinds": fresh, "matched": kinds,

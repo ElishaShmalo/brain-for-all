@@ -213,7 +213,11 @@ def fast_layer_cases():
             calls["delta"] += 1
 
         rg._sidecar_behind, rg._sidecar, rg._delta = behind, sidecar, delta
-        rg.log = lambda line, calls=calls: calls["logs"].append(line)
+        # no finished .new: the real _pending_sidecar reads the live sidecar.sqlite.new and _publish_pending renames it
+        # onto the live sidecar, so neither runs here
+        rg._pending_sidecar = lambda *a, **k: None
+        rg._publish_pending = lambda *a, **k: (_ for _ in ()).throw(AssertionError("the test publishes no live .new"))
+        rg.log =lambda line, calls=calls: calls["logs"].append(line)
         rg.status_update = lambda calls=calls, **kw: calls["status"].append(kw)
         rg._fast_layer(retry=retry)
         out[tag] = calls

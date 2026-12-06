@@ -7,8 +7,9 @@ $codex = Join-Path $env:USERPROFILE '.codex\sessions'
 $running = @(Get-CimInstance Win32_Process -Filter "name='claude.exe' OR name='codex.exe'" | ForEach-Object { "$($_.CommandLine)" })
 function Test-Alive($id) {
     foreach ($c in $running) { if ($c -match [regex]::Escape($id)) { return $true } }
-    $tf = Join-Path $proj "$id.jsonl"
-    if ((Test-Path $tf) -and (((Get-Date) - (Get-Item $tf).LastWriteTime).TotalSeconds -lt 180)) { return $true }
+    # every project folder, not only this one: a session started from another cwd writes its transcript under
+    # that folder's name (launch_one.ps1 and nudge.py look the same way)
+    if (Get-ChildItem "$env:USERPROFILE\.claude\projects\*\$id.jsonl" -ErrorAction SilentlyContinue | Where-Object { ((Get-Date) - $_.LastWriteTime).TotalSeconds -lt 180 } | Select-Object -First 1) { return $true }
     # codex transcripts live under ~/.codex/sessions, not $proj - a live codex reads as DEAD otherwise.
     if (Get-ChildItem $codex -Recurse -Filter "*$id*.jsonl" -ErrorAction SilentlyContinue | Where-Object { ((Get-Date) - $_.LastWriteTime).TotalSeconds -lt 180 } | Select-Object -First 1) { return $true }
     return $false

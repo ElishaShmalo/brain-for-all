@@ -2,9 +2,9 @@
 
 These are the scripts the brain runs day to day: the recall path, the hooks that surface a note while an
 agent works, the nightly consolidation, and the evaluations that decided which changes were kept. They are
-copied as they run, with private paths replaced by placeholders. The set is partial. Some scripts import
-modules that are not here (`brain.py`, the reflex engine `instinct_prime.py`), because those carry private
-material and are not published. Read the scripts for the method; they will not all run as a package.
+copied as they run, with private paths replaced by placeholders. `brain.py` (recall) and the reflex engine
+`instinct_prime.py` are here too. A few scripts read data a deployment builds over time, or files that are
+not shipped, so not every one runs on a fresh install.
 
 ## What is here
 

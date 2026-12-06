@@ -139,8 +139,9 @@ if (-not $agents.Count) { "no enabled registered agents. (Discover, register, or
 $running = @(Get-CimInstance Win32_Process -Filter "name='claude.exe' OR name='codex.exe'" | ForEach-Object { "$($_.CommandLine)" })
 function Test-Alive($id) {
     foreach ($c in $running) { if ($c -match [regex]::Escape($id)) { return $true } }
-    $tf = Join-Path $proj "$id.jsonl"
-    if ((Test-Path $tf) -and (((Get-Date) - (Get-Item $tf).LastWriteTime).TotalSeconds -lt 180)) { return $true }
+    # every project folder, not only this one: a session started from another cwd writes its transcript under
+    # that folder's name (launch_one.ps1 and nudge.py look the same way)
+    if (Get-ChildItem "$env:USERPROFILE\.claude\projects\*\$id.jsonl" -ErrorAction SilentlyContinue | Where-Object { ((Get-Date) - $_.LastWriteTime).TotalSeconds -lt 180 } | Select-Object -First 1) { return $true }
     # codex transcripts live under ~/.codex/sessions (rollout-<ts>-<id>.jsonl), NOT $proj - check them too, or
     # a live codex reads as DEAD and a real relaunch duplicates it (verified 2026-07-11: C1/C3 019f4b99 /
     # 019f4d1e were alive yet mis-flagged dead). Full id only - the 8-char prefix collides across codex ids.
@@ -177,6 +178,9 @@ foreach ($d in $todo) {
     $q = ($pre + $task + $ckpt).Replace("'", "''")
     # resume must run from the session's real cwd; a cwd under .claude (a tool dir) is the 07-11 corruption -> fall back
     $cwd = if ($d.cwd -and (Test-Path $d.cwd) -and $d.cwd -notmatch '\\\.claude\\') { $d.cwd } else { "$env:USERPROFILE" }
+    # both go inside single quotes in the runner: an apostrophe is doubled, or the runner does not parse
+    $cwdq = ([string]$cwd).Replace("'", "''")
+    $tq = ([string]$d.title).Replace("'", "''")
     # generated runners live under runners\ since 2026-07-12: the fleet-root run_<id8>.ps1 files are
     # now hand-kept WRAPPERS routing through launch_one.ps1 - regenerating over them would strip the
     # duplicate guards exactly when a recovery pass runs (the incident class this whole day was about).
@@ -197,9 +201,9 @@ foreach ($d in $todo) {
         # Default relaunch of an interactive agent PRE-FILLS the prompt and does NOT inject Enter (no
         # focus-stealing) - so tell the owner to press it. Under -Interactive we auto-press, so no banner.
         $banner = if ($useInteractive -and -not $Interactive) { "`nWrite-Host '>>> PRESS ENTER to resume (prompt is pre-filled) <<<' -ForegroundColor Yellow" } else { '' }
-        $body = "Set-Location '$cwd'`n`$host.UI.RawUI.WindowTitle = '$($d.title)'`nWrite-Host '=== resume CLAUDE $($d.id) [$amode] ===' -ForegroundColor Cyan$banner`n$line"
+        $body = "Set-Location '$cwdq'`n`$host.UI.RawUI.WindowTitle = '$tq'`nWrite-Host '=== resume CLAUDE $($d.id) [$amode] ===' -ForegroundColor Cyan$banner`n$line"
     } else {
-        $body = "Set-Location '$cwd'`n`$host.UI.RawUI.WindowTitle = '$($d.title)'`nWrite-Host '=== resume CODEX $($d.id) ===' -ForegroundColor Green`ncodex resume $($d.id) --dangerously-bypass-approvals-and-sandbox '$q'"
+        $body = "Set-Location '$cwdq'`n`$host.UI.RawUI.WindowTitle = '$tq'`nWrite-Host '=== resume CODEX $($d.id) ===' -ForegroundColor Green`ncodex resume $($d.id) --dangerously-bypass-approvals-and-sandbox '$q'"
     }
     Set-Content -LiteralPath $runner -Value $body -Encoding UTF8
     $file = Join-Path $proj "$($d.id).jsonl"

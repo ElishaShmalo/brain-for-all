@@ -30,8 +30,8 @@ You already have one.
 - macOS: Applications, then Utilities, then Terminal. Many people use iTerm2 instead; either works.
 - Linux: your desktop's terminal (often Ctrl+Alt+T).
 
-You also need Python 3.10 or newer (`python --version` to check) and git (`git --version`). If
-either is missing, the next step can install them for you.
+You also need Python 3.11 or newer (`python3 --version` to check; on Windows `python --version`) and git
+(`git --version`). If either is missing, the next step can install them for you.
 
 ## Installing a terminal agent
 
@@ -67,7 +67,7 @@ Once one terminal agent runs, it can set up everything else. Start it in your ho
 
 ```
 I want to set up the brain framework from github.com/{{UPSTREAM_OWNER}}/math-brain-public on this
-computer. Check that Python 3.10+ and git are installed and install them if not. Clone the
+computer. Check that Python 3.11+ and git are installed and install them if not. Clone the
 repository somewhere permanent, read framework/bootstrap/README.md, do the dry run of the
 installer, show me what it plans, and after I say yes run it with --apply --merge-settings.
 Then start a new session and tell me what the wake-up message says.

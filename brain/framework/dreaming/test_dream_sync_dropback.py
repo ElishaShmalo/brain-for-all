@@ -19,7 +19,7 @@ import shutil
 import subprocess
 import sys
 
-NW = 0x08000000
+NW = 0x08000000 if os.name == "nt" else 0   # CREATE_NO_WINDOW; POSIX refuses any nonzero creationflags
 V1, V2, THIRD = b"one\n", b"two\n", b"third, local\n"
 HOOKS = ""
 
@@ -84,6 +84,9 @@ def flags(repo):
 
 def main():
     global HOOKS
+    if os.name != "nt":
+        print("SKIP - drives dream_git_sync.ps1 through powershell.exe (Windows only)")
+        return 0
     src_dir, work, expect = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), sys.argv[3]
     ps1_name = sys.argv[4] if len(sys.argv) > 4 else "dream_git_sync.ps1"
     if os.path.isdir(work):

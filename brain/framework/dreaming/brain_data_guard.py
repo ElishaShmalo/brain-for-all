@@ -3,8 +3,10 @@
 9 Nov 2026 (a fleet message, the user's words): "brain records, images, anything made by ai get uploaded to github in the
 correct place, added to the network and the brain, and deleted from the local computer". That overtakes the 26 Sep law
 below for data whose GitHub copy is checked. This gate still refuses a RAW delete of brain data (no check happened);
-the refusal points at gh_offload/gh_offload.py, which uploads, verifies GitHub's sha256, writes a restore stub and only
-then deletes. A `python gh_offload.py ...` command contains no delete call and is not refused.
+the refusal points at gh_offload/gh_offload.py where it is installed, which uploads, verifies GitHub's sha256, writes a
+restore stub and only then deletes. A `python gh_offload.py ...` command contains no delete call and is not refused.
+The protected names are judged on the text of the command and, through the shell reader below, on the paths a delete
+would act on after cd, variables and globs (6 Dec 2026: only the spelled-out form was refused before).
 
 Original law, kept for the record:
 
@@ -19,6 +21,7 @@ Path.unlink) and that names brain data is refused, with the reason. Protected:
   brain-repo: 11_raw_session_transcripts, 01_ai_consciousness, and the brain_graph,
   brain_improvement, audits and dreaming trees of 12_cognitive_architecture
   math-brain-build/local/population, math-brain-main/export, bank_recall_keys_quarantine
+  and, since 6 Dec 2026, the Mac's brain-data (the card store clone) and export/population
 Things rebuilt from those sources stay deletable: *.tmp, *.new, *.old, *.lock, __pycache__, *.pyc, the rebuilt store
 and sidecar, the study's cut stores, the hook's per-session state. A word inside an echo or a grep is not a command word
 and does not trip it. Every refusal is logged to ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/logs/guard.log. There is no override: only his
@@ -57,7 +60,9 @@ PROTECTED = re.compile(
     r"brain-repo[\\/]+(?:11_raw_session_transcripts|01_ai_consciousness|"
     r"12_cognitive_architecture[\\/]+(?:brain_graph|brain_improvement|audits|dreaming))|"
     r"math-brain-build[\\/]+local[\\/]+population|math-brain-main[\\/]+export|bank_recall_keys_quarantine|"
-    r"codex_fleet[\\/]+movies[\\/]+out\b)")
+    r"codex_fleet[\\/]+movies[\\/]+out\b|"
+    # 6 Dec 2026 (the owner's yes, Q46 of the sweep): the Mac's card store clone and the exported population
+    r"{{BRAIN_NAME}}[\\/]+brain-data\b|{{BRAIN_NAME}}[\\/]+export[\\/]+population\b)")
 # the film pictures, kept for reuse in later films; a runner deleted 1,954 of them on 11 Oct past an advisory reflex
 PICTURES = re.compile(r"(?i)codex_fleet[\\/]+movies[\\/]+out\b")
 # a path-like token is a run of non-separator characters that holds one of these words (split first, then tested: the
@@ -407,10 +412,18 @@ def _paths(raw, ctx, base, J, alts=None):
     return out
 
 
+def _data_hit(path):
+    """A resolved path the text gate refuses when it is spelled out: a PROTECTED name that is not DERIVED."""
+    p = os.path.normpath(path).replace("\\", "/") + ("/" if path.endswith(("/", "\\")) else "")
+    # PATHKEY first, as text_verdict reads only path tokens that hold one: /tmp/x/runtime/brain_graph stays deletable
+    return bool(PATHKEY.search(p) and PROTECTED.search(p)) and not DERIVED.search(p)
+
+
 class Judge:
     def __init__(self, ids):
-        self.live, self.chain, self.repo = ids
+        self.live, self.chain, self.repo = ids or (None, set(), set())   # no store here: only the brain-data test
         self.hits, self.memo = [], {}
+        self.data = []                      # brain-data paths (PROTECTED) a delete would act on
         self.globs = 32                     # glob calls per command; past that a pattern counts as its whole folder
 
     def hit(self, path, mode, follow):
@@ -456,6 +469,9 @@ class Judge:
         for p in _paths(raw, ctx, base, self):
             if self.hit(p, mode, follow):
                 self.hits.append("%s (%s)" % (raw, p))
+                return True
+            if mode == "delete" and _data_hit(p):
+                self.data.append("%s (%s)" % (raw, p))
                 return True
         return False
 
@@ -679,7 +695,7 @@ def _walk(cmd, ctx, J, depth=0):
     command. Heredoc bodies are data, read as commands only when a shell reads them."""
     words, redirs, pipe, stack, heredocs = [], [], [], [], []
     pos, comment = 0, False
-    while not J.hits:
+    while not (J.hits or J.data):
         m = LEX.search(cmd, pos)
         if not m:
             break
@@ -732,7 +748,7 @@ def _walk(cmd, ctx, J, depth=0):
                 elif depth < 3 and (kind or re.search(r"\|\s*(?:\S*/)?(?:bash|sh|zsh|dash|ksh)\b", cmd[at:start])):
                     _walk(cmd[start:body_end], ctx.copy(), J, depth + 1)
             heredocs = []
-    if not J.hits:
+    if not (J.hits or J.data):
         _simple(words, [(o, t if t is not None else "") for o, t in redirs], ctx, J, pipe, depth)
 
 
@@ -746,12 +762,40 @@ def store_verdict(cmd, cwd=""):
     return J.hits
 
 
+def resolved_verdict(cmd, cwd=""):
+    """(store hits, brain-data hits): what the command's deletes act on after cd, variables and globs. The store part
+    is active only where the store exists; the brain-data part (the PROTECTED names) everywhere. A reader error
+    leaves the text verdict alone in charge."""
+    if not cmd:
+        return [], []
+    J = Judge(store_ids())
+    try:
+        _walk(cmd, Ctx(cwd), J)
+    except Exception:
+        return J.hits, J.data
+    return J.hits, J.data
+
+
 def verdict(cmd, cwd=""):
     deny, hit = text_verdict(cmd, cwd)
     if deny:
         return deny, hit
-    hit = store_verdict(cmd or "", cwd or "")
+    store, data = resolved_verdict(cmd or "", cwd or "")
+    hit = store or data
     return bool(hit), hit
+
+
+OFFLOAD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gh_offload", "gh_offload.py")
+
+
+def _offload_advice():
+    """The checked offload command where gh_offload.py is installed; where it is not, no command that would fail."""
+    if os.path.exists(OFFLOAD):
+        return ('Use instead: %s "%s" <folder> --repo {{UPSTREAM_OWNER}}/brain-repo --release <tag> (uploads, checks GitHub\'s '
+                "sha256, writes a restore stub, then deletes; ghstore.py get <old path> restores). "
+                % ("python" if os.name == "nt" else "python3", OFFLOAD))
+    return ("No checked offload tool (gh_offload.py) is installed on this machine: leave the files where they are, "
+            "or ask the owner. ")
 
 
 def main():
@@ -764,7 +808,9 @@ def main():
     cmd = str((data.get("tool_input") or {}).get("command") or "")
     cwd = str(data.get("cwd") or "")
     deny, hit = text_verdict(cmd, cwd)
-    store = [] if deny else store_verdict(cmd, cwd)
+    store, dhits = ([], []) if deny else resolved_verdict(cmd, cwd)
+    if dhits and not store:
+        deny, hit = True, dhits
     if not deny and not store:
         return
     if store:
@@ -777,12 +823,10 @@ def main():
     else:
         reason = ("BRAIN DATA LEAVES THIS COMPUTER ONLY THROUGH A CHECKED GITHUB COPY. His 9 Nov 2026 order "
               "(a fleet message) sends brain records and AI outputs to GitHub and then deletes them here, but never a "
-              "file whose GitHub copy has not been checked. This raw command deletes %s with no check. Use instead: "
-              "python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/gh_offload/gh_offload.py <folder> --repo {{UPSTREAM_OWNER}}/brain-repo "
-              "--release <tag> (uploads, checks GitHub's sha256, writes a restore stub, then deletes; ghstore.py get "
-              "<old path> restores). Keep what a running job reads now (memory files and indexes, a live transcript). "
+              "file whose GitHub copy has not been checked. This raw command deletes %s with no check. %s"
+              "Keep what a running job reads now (memory files and indexes, a live transcript). "
               "Rebuildable files (.tmp .new .old .lock, the rebuilt store and sidecar) are not protected."
-              % ", ".join(sorted(set(hit))[:3]))
+              % (", ".join(sorted(set(hit))[:3]), _offload_advice()))
     if not store and any(PICTURES.search(h) for h in hit):
         reason = ("PICTURES ARE NEVER DELETED LOCALLY (they are kept for reuse in later films). This command deletes, moves out or "
                   "truncates %s. That holds after an upload and after a sha256 check, and to free disk: free it "

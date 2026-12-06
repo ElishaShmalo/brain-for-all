@@ -2,6 +2,10 @@
 For each mirrored paper: the abstract (what the paper claims as new), and the works it leans on most, measured by how
 often each bibliography entry is cited in the body text. Everything is taken from the paper's own .tex and .bib files;
 nothing is written by hand. Writes LF."""
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import io, os, re, sys
 
 root, out_md, out_tsv = sys.argv[1:4]

@@ -4,11 +4,13 @@ The public snapshot of 1 November 2026 holds 13,344 cards (theorems, conjectures
 23,287 live links between them. Seven cards in ten have one to three links, thirteen hubs have over a hundred, and
 406 cards have none at all; those can only be found by their words. Three tools read it, all read-only:
 
-    python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_recall.py "<question>" [--or "<second wording>"]   word search, eight whole cards
-    python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_recall.py --id <id> [<id> ...]                    a card whole, with its links
-    python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_walk.py --words "<question>"                      one line per card, near and far
-    python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_walk.py <id> [--toward "<what you need>"]        a card's links, grouped and ranked
-    python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_strength.py --card <id>                          what agents used together with it
+Commands here are written `python3`; on Windows type `python` instead.
+
+    python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_recall.py "<question>" [--or "<second wording>"]   word search, eight whole cards
+    python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_recall.py --id <id> [<id> ...]                    a card whole, with its links
+    python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_walk.py --words "<question>"                      one line per card, near and far
+    python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_walk.py <id> [--toward "<what you need>"]        a card's links, grouped and ranked
+    python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_strength.py --card <id>                          what agents used together with it
 
 ## Searching
 

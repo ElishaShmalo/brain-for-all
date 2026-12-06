@@ -143,7 +143,7 @@ def load_idle_lapse(home: Path) -> dict[str, float]:
         return out
     for resource, minutes in raw.items():
         try:
-            key = canonical_resource(str(resource))[0]
+            key = _fold(canonical_resource(str(resource))[0])
             value = float(minutes)
         except Exception:
             continue
@@ -362,7 +362,19 @@ def canonical_resource(raw: str) -> tuple[str, str, str]:
     return "key:" + logical, display, "key"
 
 
+# The Mac's default disks (APFS, HFS+) ignore case, so /x/Proj/f and /x/proj/F name one file there. The stored
+# canonical keeps the caller's case (claims already in the database stay valid); comparisons fold it.
+_FOLD_PATH_CASE = sys.platform == "darwin"
+
+
+def _fold(canonical: str) -> str:
+    if _FOLD_PATH_CASE and canonical.startswith("path:/"):
+        return canonical.lower()
+    return canonical
+
+
 def resources_overlap(a: str, b: str) -> bool:
+    a, b = _fold(a), _fold(b)
     if a == b:
         return True
     if a.startswith("path:") and b.startswith("path:"):
@@ -375,6 +387,7 @@ def resources_overlap(a: str, b: str) -> bool:
 
 def resource_covers(claim: str, target: str) -> bool:
     """True when claim is equal to or a hierarchical parent of target."""
+    claim, target = _fold(claim), _fold(target)
     if claim == target:
         return True
     if claim.startswith("path:") and target.startswith("path:"):
@@ -906,7 +919,7 @@ class Mesh:
             lapse = load_idle_lapse(self.db_path.parent)
             lapsed: list[str] = []
             for claim in live_claims:
-                cap = lapse.get(claim["canonical_resource"])
+                cap = lapse.get(_fold(claim["canonical_resource"]))
                 if cap:
                     idle = now - self._last_claim_use(agent_id, claim)
                     if idle >= dt.timedelta(minutes=cap):
@@ -949,7 +962,7 @@ class Mesh:
             for resource in resources:
                 try:
                     same = (resource == claim["resource"]
-                            or canonical_resource(str(resource))[0] == claim["canonical_resource"])
+                            or _fold(canonical_resource(str(resource))[0]) == _fold(claim["canonical_resource"]))
                 except Exception:
                     same = False
                 if same:
@@ -1026,10 +1039,10 @@ class Mesh:
                 self.event("claim_conflict", agent_id, purpose, conflicts=conflicts)
             else:
                 for canonical, display, kind in normalized:
-                    existing = self.conn.execute(
-                        "SELECT claim_id FROM claims WHERE agent_id=? AND canonical_resource=? AND released_at IS NULL",
-                        (agent_id, canonical),
-                    ).fetchone()
+                    existing = next((row for row in self.conn.execute(
+                        "SELECT claim_id,canonical_resource FROM claims WHERE agent_id=? AND released_at IS NULL",
+                        (agent_id,),
+                    ).fetchall() if _fold(row["canonical_resource"]) == _fold(canonical)), None)
                     if existing:
                         claim_id = existing["claim_id"]
                         self.conn.execute(
@@ -1047,7 +1060,10 @@ class Mesh:
                             """,
                             (claim_id, agent_id, display, canonical, kind, mode, purpose, iso(now), iso(now), expires, ttl),
                         )
-                    acquired.append({"claim_id": claim_id, "resource": display, "mode": mode, "expires_at": expires})
+                    # renewed: the agent held this resource before this call, so a wrapper that claims around one
+                    # command must leave it held afterwards (claimed_run, claim_then, claim_gate --release)
+                    acquired.append({"claim_id": claim_id, "resource": display, "mode": mode, "expires_at": expires,
+                                     "renewed": bool(existing)})
                 self.event("claim", agent_id, purpose, resources=[x[1] for x in normalized], mode=mode, ttl=ttl)
         if conflicts:
             raise ConflictError(json.dumps({"error": "claim_conflict", "conflicts": conflicts}, ensure_ascii=False))
@@ -1069,14 +1085,18 @@ class Mesh:
                     "UPDATE claims SET released_at=? WHERE agent_id=? AND released_at IS NULL", (now, agent_id)
                 )
             else:
-                canonical = [canonical_resource(r)[0] for r in (resources or [])]
+                canonical = {_fold(canonical_resource(r)[0]) for r in (resources or [])}
                 if not canonical:
                     raise MeshError("provide --resource or --all")
-                marks = ",".join("?" for _ in canonical)
+                ids = [row["claim_id"] for row in self.conn.execute(
+                    "SELECT claim_id,canonical_resource FROM claims WHERE agent_id=? AND released_at IS NULL",
+                    (agent_id,),
+                ).fetchall() if _fold(row["canonical_resource"]) in canonical] or [""]
+                marks = ",".join("?" for _ in ids)
                 cur = self.conn.execute(
                     f"UPDATE claims SET released_at=? WHERE agent_id=? AND released_at IS NULL "
-                    f"AND canonical_resource IN ({marks})",
-                    (now, agent_id, *canonical),
+                    f"AND claim_id IN ({marks})",
+                    (now, agent_id, *ids),
                 )
             self.event("release", agent_id, "", count=cur.rowcount)
         if cur.rowcount == 0:
@@ -1799,11 +1819,14 @@ class Mesh:
     def digest_with_ids(self, agent_id: str) -> tuple[str, list[str]]:
         """The digest text and the pending message ids it rendered, without stamping delivery.
         The caller prints the text first, then stamps with mark_delivered(ids)."""
-        text = self.digest(agent_id, mark_delivered=False)
-        pend = self.inbox(agent_id, mark_delivered=False, limit=8, pending_only=True)
-        return text, [m["message_id"] for m in pend]
+        # the ids come from the same inbox read the text was rendered from: a second read could hold a fire-once
+        # message that arrived after the text was built, and stamping it would lose it unseen
+        return self._digest(agent_id, mark_delivered=False)
 
     def digest(self, agent_id: str, mark_delivered: bool = True) -> str:
+        return self._digest(agent_id, mark_delivered)[0]
+
+    def _digest(self, agent_id: str, mark_delivered: bool) -> tuple[str, list[str]]:
         me = self.require_agent(agent_id)
         board = self.board()
         inbox_total = self.conn.execute(
@@ -1843,7 +1866,7 @@ class Mesh:
             lines.append("Relevant open tasks (published DATA): " + "; ".join(
                 f"#{t['task_id']} {peer_text(t['title'], 180)} ({t['status']})" for t in open_tasks[:8]))
         lines.append("Before editing shared state: acquire a write/exclusive claim. On conflict, message the holder or choose a separate scope; never bypass silently.")
-        return "\n".join(lines)
+        return "\n".join(lines), [m["message_id"] for m in inbox]
 
     def doctor(self) -> dict:
         pruned = self.prune()
@@ -2181,7 +2204,8 @@ def dispatch(mesh: Mesh, args: argparse.Namespace):
                 if not args.agent:
                     raise MeshError("status --write requires --agent and a live covering write claim")
                 mesh.assert_claim(args.agent, [args.write])
-                target = Path(args.write)
+                # the path the assert checked: a literal ~ or $HOME (quoted, or from cmd.exe) is expanded there too
+                target = Path(os.path.expandvars(os.path.expanduser(args.write)))
                 target.parent.mkdir(parents=True, exist_ok=True)
                 temp = target.with_suffix(target.suffix + f".{os.getpid()}.tmp")
                 temp.write_text(rendered, encoding="utf-8")

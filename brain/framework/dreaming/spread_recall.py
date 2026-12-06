@@ -79,6 +79,7 @@ except Exception:
 HOME = os.path.expanduser("~")
 MEM = os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "memory")
 DR = os.path.dirname(os.path.abspath(__file__))
+PY_CMD = "python" if os.name == "nt" else "python3"   # the command an advisory tells the agent to run
 EDGES = os.path.join(DR, "spread_edges.tsv")
 EDGES_FRESH = os.path.join(DR, "spread_edges_fresh.tsv")
 SAL = os.path.join(DR, "salience.tsv")
@@ -1436,6 +1437,14 @@ def _fresh(sess, slug, capped=False):
             # atomic replace (2026-09-02): a bare truncate-and-dump let a concurrent reader see a half-written
             # file, fall back to {} and write back only its own key - the race that wiped the reflex hook's
             # backoff state across 21 sessions; same shape here
+            # fold in keys another session wrote since our read, so a concurrent cold run does not drop them
+            try:
+                with io.open(STATE, encoding="utf-8") as _cf:
+                    for _k, _v in json.load(_cf).items():
+                        if now - _v < 86400 and _v > st.get(_k, 0):
+                            st[_k] = _v
+            except Exception:
+                pass
             _write_state(st)
         except Exception:
             pass
@@ -1681,12 +1690,12 @@ def _attachment_context(slug, include_auto=False):
             % (slug, len(docs), auto_count)
         )
         if not include_auto:
-            return note + " Read the complete node with `python %s node %s`." % (
-                os.path.join(DR, "brain.py"), slug)
+            return note + " Read the complete node with `%s %s node %s`." % (
+                PY_CMD, os.path.join(DR, "brain.py"), slug)
         rendered = node_docs.render_auto_documents(MEM, slug)
         if not rendered:
-            return note + " Read on-demand documents with `python %s node %s`." % (
-                os.path.join(DR, "brain.py"), slug)
+            return note + " Read on-demand documents with `%s %s node %s`." % (
+                PY_CMD, os.path.join(DR, "brain.py"), slug)
         candidate = note + "\n" + rendered
         if len(json.dumps(candidate)) <= HOOK_ATTACHMENT_JSON_CHARS:
             return candidate
@@ -1694,8 +1703,8 @@ def _attachment_context(slug, include_auto=False):
         return (
             note + " The complete auto-read text is too large for one safe hook context; "
             "nothing was partially injected. Immediately read all %d lossless parts, starting "
-            "with `python %s node %s --attachments-only --auto-only --part 1 --part-chars 6000`."
-            % (len(parts), os.path.join(DR, "brain.py"), slug)
+            "with `%s %s node %s --attachments-only --auto-only --part 1 --part-chars 6000`."
+            % (len(parts), PY_CMD, os.path.join(DR, "brain.py"), slug)
         )
     except Exception as exc:
         return (
@@ -1741,7 +1750,7 @@ def main():
             seeds, lex = _seeds_from_prompt(words, idx, skip_records=True)
         elif ev == "PostToolUse" and data.get("tool_name") == "Read":
             fp = ((data.get("tool_input", {}) or {}).get("file_path", "") or "")
-            if not fp.replace("/", "\\").lower().startswith(MEM.lower()):
+            if not fp.replace("/", os.sep).lower().startswith(MEM.lower()):
                 return
             slug = os.path.basename(fp)[:-3] if fp.endswith(".md") else ""
             if not slug or slug in SKIP:

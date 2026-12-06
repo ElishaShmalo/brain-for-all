@@ -815,7 +815,9 @@ function applyState(next) {
 async function refresh({ immediate = false } = {}) {
   clearTimeout(refreshTimer);
   if (currentRequest) currentRequest.abort();
-  currentRequest = new AbortController();
+  // this call's own controller: an aborted older call must not clear or reschedule for the newer one
+  const controller = new AbortController();
+  currentRequest = controller;
   const params = new URLSearchParams({
     layer: ui.layer.value,
     session: ui.session.value || "all",
@@ -825,18 +827,21 @@ async function refresh({ immediate = false } = {}) {
   try {
     const response = await fetch(`/api/state?${params}`, {
       cache: "no-store",
-      signal: currentRequest.signal,
+      signal: controller.signal,
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    applyState(await response.json());
+    const state = await response.json();
+    if (currentRequest === controller) applyState(state);
   } catch (error) {
     if (error.name !== "AbortError") {
       setConnection("offline", connected ? "Refresh interrupted" : "Viewer offline");
     }
   } finally {
-    currentRequest = null;
-    const delay = document.hidden ? 9000 : 3000;
-    refreshTimer = setTimeout(() => refresh(), immediate ? 50 : delay);
+    if (currentRequest === controller) {
+      currentRequest = null;
+      const delay = document.hidden ? 9000 : 3000;
+      refreshTimer = setTimeout(() => refresh(), immediate ? 50 : delay);
+    }
   }
 }
 

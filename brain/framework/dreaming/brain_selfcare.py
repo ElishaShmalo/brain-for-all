@@ -285,6 +285,11 @@ def _mirror_findings(home: Path, scope: str) -> tuple[list[dict], list[Finding]]
                  "12_cognitive_architecture" / "dreaming")
     observations = []
     findings = []
+    if not canonical.is_dir():
+        # A layout with no canonical brain-repo dreaming tree (the Mac's, and a fresh package install) has nothing to
+        # compare against; each present runtime file was a CRITICAL "unverifiable" and an owner alert on every wake.
+        observations.append({"label": "runtime-mirror", "skipped": "no canonical tree at %s" % canonical})
+        return observations, findings
     pairs = [
         (name, runtime / name, canonical / name)
         for name in (

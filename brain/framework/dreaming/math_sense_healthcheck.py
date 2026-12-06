@@ -22,8 +22,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 from typing import NamedTuple
 
@@ -92,7 +94,7 @@ MUST_SPEAK = [
      "deviation from the mean.", "hoeffding"),
     ("combinatorics with no anchor word (Turan unnamed; weak anchors 2026-09-11)",
      "Maximum number of edges in an n-vertex graph with no complete subgraph on r + 1 vertices, and the "
-     "extremal graph.", "tur"),
+     "extremal graph.", "turan"),
     ("plural strong anchor (Sylow theorems)", "Sylow theorems.", "sylow"),
 ]
 
@@ -107,6 +109,43 @@ KNOWN_GATE_MISSES = [
     # no anchor the gate accepts - until ENUMERATION_ANCHORS (measured at +0 fires on 33,278
     # archived prompts) fixed it; it is now a must-speak case above.
 ]
+
+# Rows about one brain's own research campaigns: a store without such cards (a new install's store ships none) cannot
+# answer them, so on that store the row is skipped and said so, never failed (a working hook went SILENT there) or passed
+# on a neighbour card (6 Dec 2026). The phrase is looked up in the store's titles and bodies; no store, no skip. Each
+# phrase is narrow on purpose: textbook cards also say "self-avoiding walk" or "first-passage percolation".
+NEEDS_STORE_WORD = {
+    "campaign/first-passage percolation": "block-increment exponent",
+    "campaign/wall reduction (was a gate miss until GREEK_ANCHORS)": "block-chaos",
+    "campaign/perceptron": "perceptron capacity",
+    "enumerated numeric family (H1 shape; margin rule 2026-09-05)": "stay in the strip",
+    "plain numeric-family question (was a gate miss until ENUMERATION_ANCHORS)": "stay in the strip",
+}
+
+
+def store_lacks(word: str) -> bool:
+    """True only when the store (MATHBRAIN_STORE) opens and holds no node naming the word."""
+    store = os.path.expanduser(os.environ.get("MATHBRAIN_STORE", "") or "")
+    if not store or not os.path.exists(store):
+        return False
+    try:
+        import sqlite3
+        con = sqlite3.connect(Path(store).resolve().as_uri() + "?mode=ro", uri=True, timeout=5.0)
+        try:
+            pat = "%" + word.lower() + "%"
+            row = con.execute("select 1 from nodes where lower(title) like ? or lower(body) like ? limit 1",
+                              (pat, pat)).fetchone()
+        finally:
+            con.close()
+        return row is None
+    except Exception:
+        return False
+
+
+def _fold(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text or "")
+    return "".join(c for c in text if not unicodedata.combining(c)).lower()
+
 
 MUST_STAY_SILENT = [
     ("ordinary shell work", "rename the deploy script and push it to the branch"),
@@ -212,11 +251,16 @@ def block_of(raw: str) -> str:
 def main() -> int:
     failures = []
     unjudged = []   # rows the hook never answered (timed out twice, or could not start): not a verdict on the brain
+    skipped = []    # campaign rows this store has no cards for (NEEDS_STORE_WORD)
 
     print("must SPEAK:")
     for entry in MUST_SPEAK:
         label, prompt = entry[0], entry[1]
         need = entry[2].lower() if len(entry) > 2 else None
+        if label in NEEDS_STORE_WORD and store_lacks(NEEDS_STORE_WORD[label]):
+            skipped.append(label)
+            print(f"  [skip] {label:38s} this store holds no card on {NEEDS_STORE_WORD[label]!r}")
+            continue
         reply = ask(prompt)
         why = broken(reply)
         block = block_of(reply.stdout)
@@ -231,7 +275,8 @@ def main() -> int:
         elif problem:
             ok = False
             failures.append(f"SPOKE but the block is broken ({problem}): {label}")
-        elif need and need not in block.lower():
+        elif need and not re.search(r"\b" + re.escape(need), _fold(block)):
+            # a word start, accents folded: "tur" was inside "structure" and "natural", so a neighbour card passed
             ok = False
             failures.append(f"SPOKE but the required title '{need}' is not in the block: {label}")
         head = block.split("\n")[1][:76] if "\n" in block else "(empty)"
@@ -282,7 +327,8 @@ def main() -> int:
             print(f"  NOT JUDGED: {u}")
         print(f"  could not judge: the hook did not answer {len(unjudged)} row(s) in time (exit 3, not a verdict)")
         return 3
-    print(f"  hook healthy: {len(MUST_SPEAK)} speak, {len(MUST_STAY_SILENT)} silent")
+    print(f"  hook healthy: {len(MUST_SPEAK) - len(skipped)} speak, {len(MUST_STAY_SILENT)} silent"
+          + (f", {len(skipped)} skipped (no such cards in this store)" if skipped else ""))
     return 0
 
 

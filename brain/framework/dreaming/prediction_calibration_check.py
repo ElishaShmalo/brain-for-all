@@ -57,8 +57,8 @@ LEDGER = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME
 # the first silently drops entries, which is how a calibration loses part of its own denominator.
 VALID = re.compile(r"\boutcome:\s*(hit|miss|void)\b", re.I)
 ALT = re.compile(r"\bRESOLVED\s+(HIT|MISS|VOID|YES|NO)\b", re.I)
-P_RE = re.compile(r"\bp:\s*([0-9.]+)")
-P_EQ_RE = re.compile(r"^- \[[ xX]\]\s*p=([0-9.]+)")          # "- [x] p=0.7 [infra] ..." (no bet id)
+P_RE = re.compile(r"\bp:\s*([0-9]*\.?[0-9]+)")          # "p:0.6." ends a sentence: the period is not the number's
+P_EQ_RE = re.compile(r"^- \[[ xX]\]\s*p=([0-9]*\.?[0-9]+)")          # "- [x] p=0.7 [infra] ..." (no bet id)
 SCOPE_RE = re.compile(r"\bscope:\s*([A-Za-z_]+)")
 SCOPE_BR_RE = re.compile(r"^- \[[ xX]\]\s*p=[0-9.]+\s*\[([A-Za-z_]+)\]")
 ID_RE = re.compile(r"- \[[ xX]\]\s*(p[A-Za-z0-9_-]+)")       # p52, pL1, pRW3, p17x-sws0819; not "p=0.7"
@@ -101,6 +101,8 @@ def parse(path=LEDGER, lines=None):
     a bet's id is that bet's resolution, not a bet of its own.
     """
     if lines is None:
+        if not os.path.exists(path):
+            return [], [], []                    # no ledger yet (a fresh install): nothing to score
         lines = io.open(path, encoding="utf-8", errors="replace").read().splitlines()
     # 1. group each checkbox bullet with its indented continuation lines
     entries, cur = [], None

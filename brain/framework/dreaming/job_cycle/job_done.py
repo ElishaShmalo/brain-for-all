@@ -37,7 +37,7 @@ gets a readme, filed in the brain, so the context can be cleared without losing 
    - What is true now      (only what a tool actually showed you - no claimed greens)
    - Next / open           (what you would pick up first)
 2. File it:
-     python "%(cli)s" write --title "<short title>" --body-file "<temp file>"
+     %(py)s "%(cli)s" write --title "<short title>" --body-file "<temp file>"
    Add --remember only if this job taught something durable that belongs in the memory corpus.
 3. Then write your normal final report to the owner, ending with the one-line restatement of which
    task this was (his words + the clock time), and tell him the readme is filed and he can /clear.
@@ -110,7 +110,7 @@ def main():
     J.bump_block(key)
     tools = ", ".join("%s x%d" % (k, v) for k, v in sorted(info["tools"].items(),
                                                            key=lambda kv: -kv[1])[:8])
-    reason = REASON % {"cli": os.path.join(J.HERE, "job_readme.py"),
+    reason = REASON % {"cli": os.path.join(J.HERE, "job_readme.py"), "py": "python" if os.name == "nt" else "python3",
                        "tools": ("\nThis turn ran: " + tools) if tools else ""}
     sys.stdout.write(json.dumps({"decision": "block", "reason": reason}))
     return 0

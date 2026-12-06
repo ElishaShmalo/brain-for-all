@@ -184,8 +184,12 @@ class Adopted:
             except ImportError:
                 if WINDOWS:
                     raise
-                with open('/proc/%d/cmdline' % self.pid, 'rb') as f:   # Linux without psutil
-                    cmd = f.read().replace(b'\0', b' ').decode('utf-8', 'replace')
+                if sys.platform == 'darwin':   # macOS without psutil: no /proc, ask ps
+                    cmd = subprocess.run(['/bin/ps', '-o', 'command=', '-p', str(self.pid)], capture_output=True,
+                                         text=True, check=True, timeout=10).stdout
+                else:
+                    with open('/proc/%d/cmdline' % self.pid, 'rb') as f:   # Linux without psutil
+                        cmd = f.read().replace(b'\0', b' ').decode('utf-8', 'replace')
         except Exception as e:
             raise OSError('cannot read pid %d: %s' % (self.pid, type(e).__name__))
         if 'recall_server.py' not in cmd:

@@ -54,6 +54,7 @@ def main():
     counts = {k: 0 for k in CLASSES}
     hit_paths = {k: set() for k in CLASSES}
     blobs = 0
+    skipped = []                           # blobs over 20 MB: read, not scanned, and reported as such
     for oid in paths:
         p.stdin.write((oid + "\n").encode())
         p.stdin.flush()
@@ -67,6 +68,7 @@ def main():
             continue
         blobs += 1
         if size > 20_000_000:
+            skipped.append(paths[oid])
             continue
         text = data.decode("utf-8", "replace")
         for k, rx in CLASSES.items():
@@ -79,16 +81,22 @@ def main():
     res = {"repo": os.path.basename(os.path.abspath(repo)), "rev": rev,
            "rev_oid": subprocess.run(["git", "-C", repo, "rev-parse", rev], capture_output=True, text=True,
                                      creationflags=NOWIN).stdout.strip(),
-           "blobs_read": blobs, "matches": counts,
+           "blobs_read": blobs, "blobs_not_scanned_over_20mb": len(skipped), "matches": counts,
+           "not_scanned_paths": sorted(set(skipped)),
            "paths": {k: [{"path": x, "in_tree_now": x in tree_now} for x in sorted(v)] for k, v in hit_paths.items() if v}}
-    print(json.dumps({k: v for k, v in res.items() if k != "paths"}, indent=1))
+    print(json.dumps({k: v for k, v in res.items() if k not in ("paths", "not_scanned_paths")}, indent=1))
     for k, v in res["paths"].items():
         print(k, len(v), "paths,", sum(1 for x in v if x["in_tree_now"]), "still in the tree")
         for x in v[:20]:
             print("   ", x["path"], "(in tree)" if x["in_tree_now"] else "(history only)")
+    if skipped:
+        print("NOT SCANNED: %d blobs over 20 MB, so the matches above do not cover them:" % len(skipped))
+        for x in res["not_scanned_paths"][:20]:
+            print("   ", x)
     if out:
         json.dump(res, open(out, "w", encoding="utf-8"), indent=1)
+    return 1 if skipped else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

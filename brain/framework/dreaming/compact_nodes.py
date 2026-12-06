@@ -716,13 +716,15 @@ def _gist_v1(summary):
     if not pick:
         pick = next(iter(lines), "")
     g = re.sub(r"^(?:[-*+]|\d{1,2}[.)])\s+", "", pick)
-    g = re.sub(r"\s+", " ", re.sub(r"[*_`\"\[\]<>]", "", g)).strip()
+    g = re.sub(r"\s+", " ", re.sub(r"[*`\"\[\]<>]|(?<!\w)_+|_+(?!\w)", "", g)).strip()
     return g[:150] or "summary text not parsed"
 
 
+# Markdown emphasis goes; an underscore inside a word stays (it is part of a slug or a path: "masters_projects" and
+# "compaction_claude_..." lost every underscore in the descriptions). Both gist rules share this.
 def _gist_line(line):
     g = re.sub(r"^(?:[-*+]|\d{1,2}[.)])\s+", "", line)
-    return re.sub(r"\s+", " ", re.sub(r"[*_`\"\[\]<>]", "", g)).strip()
+    return re.sub(r"\s+", " ", re.sub(r"[*`\"\[\]<>]|(?<!\w)_+|_+(?!\w)", "", g)).strip()
 
 
 def _first_under(lines, head_ok, inline_ask=False):
@@ -1051,11 +1053,17 @@ def save_node(summary, runtime, session_id, trigger, source_path="", when=None, 
         name = "compaction_%s_%s_%s" % (runtime, sid, when.strftime("%Y%m%dT%H%M%S"))
     if boundary_only:
         name += "_" + sha[:16]  # two observed boundaries in one second remain distinct
+    if any(r.get("name") == name for r in rows):
+        # Another text of this session already holds this name (a backfill landing in the same second as the hook's
+        # node): a new name, so the first node and its anchor are not overwritten and the node does not list itself
+        # as its own previous compaction.
+        name += "_" + sha[:8]
     path = os.path.join(day, name + ".md")
     prev = [r for r in rows if r.get("session_id") == session_id and r.get("node")
             and (r.get("agent_id") or "") == agent_id]
     prev = sorted(prev, key=lambda r: r.get("at", ""))
-    prev = [r for r in prev if r.get("at", "") <= when.isoformat(timespec="seconds")]   # same second: saved earlier
+    prev = [r for r in prev if r.get("at", "") <= when.isoformat(timespec="seconds")   # same second: saved earlier
+            and r.get("name") != name]
     tasks = _open_tasks(session_id, runtime, extra_agent=pool_actor)
     same_task = [r for r in rows if set(r.get("tasks") or []) & set(tasks) and r.get("session_id") != session_id][-5:]
     links = ["[[%s]] (the compaction hub)" % HUB]
@@ -1610,8 +1618,24 @@ def codex_sweep(days=3, paths=None, state=None, checkpoint=None):
 
 
 def sweep_file(path):
-    """Save the compaction summaries in one Codex rollout; return how many were new (compact_hooks.py, Codex Stop)."""
-    return codex_sweep(paths=[path])
+    """Save the compaction summaries in one Codex rollout; return how many were new (compact_hooks.py, Codex Stop).
+    It takes the sweep lock and reads from the saved cursor, as the background sweep does: without them every Codex Stop
+    reread the whole rollout from byte 0 and could race a running sweep inside save_node (two INDEX rows, one node).
+    A held lock returns 0: the running sweep covers this rollout."""
+    lock = _lock()
+    if not lock:
+        return 0
+    try:
+        st = _load_state()
+        n = codex_sweep(paths=[path], state=st)
+        _save_state(st)
+        return n
+    finally:
+        try:   # only while it still names this process: _lock lets a background sweep take over this hook's lock
+            if io.open(lock).read().strip() == str(os.getpid()):
+                os.remove(lock)
+        except (OSError, ValueError):
+            pass
 
 
 def _spawn_late_attribution(delay=45):

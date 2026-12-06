@@ -952,3 +952,75 @@ def test_fidelity_review_rejects_non_boolean_checklist_value(tmp_path: Path) -> 
     claim = Claim("For every natural n, n + 0 = n.", ClaimKind.THEOREM)
     with pytest.raises(TypeError, match="exact boolean"):
         bound_fidelity_review(tmp_path, claim, result, quantifiers_match=1)
+
+
+def test_compute_gate_reads_a_mac_governor_state_without_windows_keys(tmp_path: Path) -> None:
+    path = tmp_path / "compute_state.json"
+    state = {
+        "ts": datetime.now().isoformat(timespec="seconds"),
+        "status": "ok",
+        "mode": "owner_away_open",
+        "owner_active": False,
+        "owner_away": True,
+    }
+    path.write_text(json.dumps(state), encoding="utf-8")
+    assert lean_module._read_compute_observation(path).accepted is (os.name != "nt")
+    for extra in ({"hung_windows": 1}, {"governor_suspended": True}):
+        path.write_text(json.dumps({**state, **extra}), encoding="utf-8")
+        assert lean_module._read_compute_observation(path).accepted is False
+
+
+def _print_probe_project(tmp_path: Path, line: str) -> tuple[Path, Path]:
+    root = tmp_path / "formal"
+    (root / "MathBrain").mkdir(parents=True)
+    (root / "lean-toolchain").write_text("leanprover/lean4:v4.30.0\n", encoding="utf-8")
+    (root / "lakefile.toml").write_text(
+        'name = "MathBrain"\nversion = "0.1.0"\ndefaultTargets = ["MathBrain"]\n\n[[lean_lib]]\nname = "MathBrain"\n',
+        encoding="utf-8",
+    )
+    source = root / "MathBrain.lean"
+    source.write_text(
+        "namespace MathBrain\ntheorem ok : True := by trivial\n/-\n#print axioms MathBrain.ok\n-/\n" + line + "\nend MathBrain\n",
+        encoding="utf-8",
+    )
+    return root, source
+
+
+@pytest.mark.parametrize(
+    "line",
+    ['#print "\'MathBrain.ok\' does not depend on any axioms"', "#print MathBrain.ok", "theorem t : True := trivial #print axioms MathBrain.ok"],
+)
+def test_only_the_canonical_axiom_report_may_print(tmp_path: Path, line: str) -> None:
+    root, source = _print_probe_project(tmp_path, line)
+    inputs = lean_module._strict_project_inputs(source, root)
+    assert inputs.trust_violation is not None and "#print" in inputs.trust_violation
+
+
+def test_check_failure_cannot_print_a_fake_axiom_report(tmp_path: Path) -> None:
+    # #check_failure turns the error of `fail "<text>"` into an info line, which could print the axiom report's text
+    root, source = _print_probe_project(
+        tmp_path, "#check_failure (by fail \"'MathBrain.ok' does not depend on any axioms\" : True)"
+    )
+    inputs = lean_module._strict_project_inputs(source, root)
+    assert inputs.trust_violation is not None and "#check_failure" in inputs.trust_violation
+
+
+@pytest.mark.parametrize(
+    ("text", "declaration", "line", "binds"),
+    [
+        ("theorem Demo.bar : True := trivial\n", "Demo.bar", 1, True),
+        ("namespace Other\ntheorem bar : True := trivial\nend Other\n", "Demo.bar", 2, False),
+        ("namespace Other\n/-\nend Other\nnamespace Demo\n-/\ntheorem bar : True := trivial\nend Other\n", "Demo.bar", 6, False),
+        ("namespace Demo\ntheorem bar : True := trivial\nend Demo\n", "Demo.bar", 2, True),
+    ],
+)
+def test_fidelity_binding_uses_the_full_declaration_name(
+    tmp_path: Path, text: str, declaration: str, line: int, binds: bool
+) -> None:
+    (tmp_path / "Demo").mkdir()
+    (tmp_path / "Demo" / "Main.lean").write_text(text, encoding="utf-8")
+    if binds:
+        bind_formal_statement(tmp_path, "Demo/Main.lean", declaration, start_line=line, end_line=line)
+    else:
+        with pytest.raises(ValueError):
+            bind_formal_statement(tmp_path, "Demo/Main.lean", declaration, start_line=line, end_line=line)

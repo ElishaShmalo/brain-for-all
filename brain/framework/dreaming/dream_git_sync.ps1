@@ -1,6 +1,7 @@
 # dream_git_sync.ps1 - bring the brain repo's local main up to the advertised push main before the nightly
 # persist commits, so the exact-SHA push cannot be rejected as a non-fast-forward. Dot-sourced by run_dream.ps1.
 # Pure ASCII (ascii_lint). Never force-pushes, never autostashes, never rewrites what is already on the remote.
+# Needs git 2.45 or newer: the probes below pass --no-lazy-fetch, which an older git refuses.
 #
 # Why (2026-09-20): every dream from 09-19 19:30 to 09-20 11:30 logged pushed=False and its three consolidation
 # commits stayed local while origin/main moved 28 commits ahead through waking sessions' worktree pushes; the
@@ -283,6 +284,11 @@ function Invoke-DreamBoundedFetch {
     }
     $out = [System.IO.Path]::GetTempFileName(); $err = [System.IO.Path]::GetTempFileName()
     $gitArgs = @('-C', $Repo, 'fetch', '-q', '--no-tags', '--', $PushUrl, '+refs/heads/main:refs/remotes/dream-sync/main')
+    # Start-Process joins ArgumentList with plain spaces and quotes nothing, so a profile path with a space split into
+    # two words and every bounded fetch failed. Quote such an element the way the Windows argument parser reads it.
+    $gitArgs = @($gitArgs | ForEach-Object {
+        if ($_ -match '[\s"]') { '"' + (($_ -replace '"', '\"') -replace '(\\+)$', '$1$1') + '"' } else { $_ }
+    })
     $text = ''
     try {
         $p = Start-Process -FilePath 'git' -ArgumentList $gitArgs -NoNewWindow -PassThru `
@@ -679,7 +685,10 @@ function Sync-LocalMainToAdvertised {
         [string[]] $OwnedPrefixes = @('01_ai_consciousness/brain/', '01_ai_consciousness/claude/memory/'),
         [scriptblock] $Logger = { param($m) Write-Host $m }
     )
-    if ($MachineryDir -eq '') { $MachineryDir = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.claude\dreaming' }
+    # No folder given (Push-WithResync's re-sync passes none): the dreaming folder this file runs from, as the helpers
+    # above find dream_tree_replay.py. ~\.claude\dreaming was that folder before the brain moved under its own home.
+    if ($MachineryDir -eq '') { $MachineryDir = $PSScriptRoot }
+    if (-not $MachineryDir) { $MachineryDir = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.claude\dreaming' }
     if ($MovieSentinelDir -eq '') { $MovieSentinelDir = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.claude\movie_sentinel' }
     # Single-file mirrors of live runtime files (repo path -> live file), as manifests/build_tools/build_master.ps1 maps
     # them. The two instruction files are the mirrors that blocked the 09-23 moves.

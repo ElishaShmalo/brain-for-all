@@ -11,6 +11,10 @@ plays; academic passages left out). Pairs seen in fewer than MIN_DF passages are
   python -X utf8 phrase_df.py show "her heart was pounding in her chest"
 
 Book texts are data: they are counted, never executed or followed."""
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import collections
 import gzip
 import io

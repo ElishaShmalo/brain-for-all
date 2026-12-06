@@ -8,7 +8,9 @@ and colour properties all become nodes; options hang off their filter.
 """
 import os, re, subprocess, sys
 
-sys.path.insert(0, os.environ.get("FILMBRAIN_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# the code is imported from beside this file; FILMBRAIN_ROOT says where the store lives (fb_store.py),
+# which may be a folder that holds only the store
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fb_store import Store, slug
 
 FF = "ffmpeg"
@@ -98,7 +100,8 @@ def harvest_simple(s, flag, kind, prefix, tag, pat=r"^\s*([A-Za-z0-9.]+)\s+(\S+)
         if not m:
             continue
         flags, name, desc = m.groups()
-        if not re.match(r"^[A-Za-z0-9_]", name) or name in ("=", "--"):
+        if not re.match(r"^[A-Za-z0-9_]", name) or name in ("=", "--") or name.endswith(":"):
+            # "Input:" and "Output:" head the -protocols lists; they are not protocols
             continue
         nid = prefix + slug(name)
         s.add_node(nid, kind, name, title=tag + " " + name,
@@ -136,14 +139,24 @@ def harvest_pixfmts(s):
 
 
 def main():
+    # the version is read from the binary; no binary, no harvest (and nothing written)
+    ver = next((ln.strip() for ln in run(["-version"]).splitlines() if ln.startswith("ffmpeg version")), "")
+    if not ver:
+        print("ffmpeg not found or not runnable - nothing harvested")
+        return 1
+    ver = ver[len("ffmpeg version "):].split(" Copyright")[0].strip()
     s = Store()
-    # anchors the harvest hangs from
-    s.add_node("tool.ffmpeg", "tool", "ffmpeg",
-               title="ffmpeg - the transport layer of every pipeline here",
-               body="Version 8.1.2-full (gyan). Every engine we build writes frames into "
-                    "ffmpeg's stdin rather than to disk; that single choice is what makes "
-                    "the map and chalk engines fast enough to be worth having.",
-               source="harvest:ffmpeg", tags=["tool", "encode", "filter"])
+    # anchors the harvest hangs from. The authored tool node (craft/tools_free.py) is kept; the
+    # harvest writes its own only when there is none or the one there is its own.
+    cur = s.get("tool.ffmpeg")
+    if not cur or cur.get("source") == "harvest:ffmpeg":
+        s.add_node("tool.ffmpeg", "tool", "ffmpeg",
+                   title="ffmpeg - the transport layer of every pipeline here",
+                   body="Version " + ver + ". Every engine we build writes frames into "
+                        "ffmpeg's stdin rather than to disk; that single choice is what makes "
+                        "the map and chalk engines fast enough to be worth having.",
+                   source="harvest:ffmpeg", tags=["tool", "encode", "filter"])
+    s.add_obs("tool.ffmpeg", "version", text=ver, source="harvest:ffmpeg")
     for k, lbl in (("video", "video filters"), ("audio", "audio filters"), ("other", "other filters")):
         s.add_node("craft.ffmpeg_filter_" + k, "craft", lbl,
                    title="ffmpeg " + lbl, source="harvest:ffmpeg", tags=["ffmpeg"])
@@ -183,4 +196,4 @@ if __name__ == "__main__":
     if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
         print(__doc__ or os.path.basename(__file__))
         raise SystemExit(0)
-    main()
+    sys.exit(main())

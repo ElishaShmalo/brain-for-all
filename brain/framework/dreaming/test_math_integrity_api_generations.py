@@ -48,7 +48,8 @@ exhaust = exhaust == "1"
 os.environ["MATHBRAIN_SHADOW"] = "1"
 os.environ["MATHBRAIN_USE_LOG"] = "0"
 # the live store, named: a copied package would otherwise look for its vectors beside its own folder
-os.environ["MATHBRAIN_STORE"] = "~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/population/brain.sqlite3"
+os.environ["MATHBRAIN_STORE"] = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "population",
+                                             "brain.sqlite3")
 sys.path[:0] = [pkg, os.path.dirname(hook), dreaming]
 import math_brain.selection_integrity as SI
 from math_brain.current_note import NoteReadError, read_current_note

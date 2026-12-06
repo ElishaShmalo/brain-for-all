@@ -94,7 +94,10 @@ def check_tsv(path, wcol):
         issues.append("%d-way ragged column shape %s" % (len(cc), dict(cc)))
     if bad_w:
         issues.append("%d non-finite weights" % bad_w)
-    return ("OK" if not issues else "; ".join(issues)), rows, frag + bad_w
+    # wild raggedness counts its off-dominant rows as malformed, so the active/frozen classification can tell a
+    # stream still going ragged from a static one; counted as 0 it read "clean" and summary() kept it an issue forever
+    ragged = sum(v for k, v in cc.items() if k != dom and k > floor) if len(cc) > 3 else 0
+    return ("OK" if not issues else "; ".join(issues)), rows, frag + bad_w + ragged
 
 
 def check_jsonl(path):

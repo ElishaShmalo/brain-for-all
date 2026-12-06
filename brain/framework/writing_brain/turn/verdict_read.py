@@ -92,7 +92,7 @@ def hit(s, quotes):
 
 
 def make(a):
-    text = io.open(a.text, encoding="utf-8").read().replace("\r\n", "\n")
+    text = io.open(a.text, encoding="utf-8-sig").read().replace("\r\n", "\n")
     os.makedirs(a.out, exist_ok=True)
     io.open(os.path.join(a.out, "TEXT.md"), "w", encoding="utf-8", newline="\n").write(text)
     for k in range(1, a.runs + 1):
@@ -104,7 +104,7 @@ def make(a):
 
 
 def collect(a):
-    text = io.open(os.path.join(a.dir, "TEXT.md"), encoding="utf-8").read()
+    text = io.open(os.path.join(a.dir, "TEXT.md"), encoding="utf-8-sig").read()
     runs = []
     for f in sorted(glob.glob(os.path.join(a.dir, "judged", "*", "JUDGEMENT.json"))):
         try:
@@ -117,7 +117,7 @@ def collect(a):
     if not runs:
         sys.exit("no JUDGEMENT.json under %s/judged/*/" % a.dir)
     need = a.min or len(runs)
-    skip = [x.strip() for x in io.open(a.skip, encoding="utf-8").read().split("\n") if x.strip()] if a.skip else []
+    skip = [x.strip() for x in io.open(a.skip, encoding="utf-8-sig").read().split("\n") if x.strip()] if a.skip else []
     ss = sents(text)
     offered, listed = [], 0
     for s in ss:

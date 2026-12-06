@@ -75,6 +75,22 @@ def cut(path, upto_line, dst):
 
 
 def negatives(tmp):
+    # every file run() writes, and the STOP switch, are pointed into the scratch folder: the live STOP, fires.jsonl,
+    # served/emitted rows, session states and log are never touched (the graph sidecar is only read)
+    keep = {k: getattr(LM, k) for k in ("FIRES", "SESS", "SERVED", "EMITTED", "STOP", "HOME")}
+    LM.FIRES, LM.SESS, LM.SERVED, LM.EMITTED, LM.STOP, LM.HOME = (
+        os.path.join(tmp, "fires.jsonl"), os.path.join(tmp, "sessions"), os.path.join(tmp, "served.jsonl"),
+        os.path.join(tmp, "emitted.jsonl"), os.path.join(tmp, "STOP"), tmp)
+    try:
+        _negatives(tmp)
+    finally:
+        for k, v in keep.items():
+            setattr(LM, k, v)
+
+
+def _negatives(tmp):
+    if not os.path.exists(LM.SIDECAR):
+        print("note: no graph sidecar yet, so the controls below stop at run()'s first line and exercise nothing more")
     # a malformed payload, an empty one, one with no transcript
     for p in ({}, {"session_id": "x"}, {"session_id": "x", "transcript_path": os.path.join(tmp, "missing.jsonl")}):
         try:
@@ -99,8 +115,7 @@ def negatives(tmp):
     check(r == "", "a context the graph has never seen serves nothing")
     if os.path.exists(LM_STATE):
         os.remove(LM_STATE)
-    # STOP silences it
-    os.makedirs(os.path.dirname(LM.STOP), exist_ok=True)   # a fresh install has no live directory yet
+    # STOP silences it (the scratch STOP set in negatives)
     open(LM.STOP, "w").close()
     try:
         r = LM.run({"session_id": "neg-control-session", "transcript_path": fake, "hook_event_name": "UserPromptSubmit"},

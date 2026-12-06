@@ -23,7 +23,10 @@ if any(a in ("-h", "--help") for a in sys.argv[1:]):
 SETTINGS = os.path.join(os.path.expanduser("~"), ".claude", "settings.json")
 LIST = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming", "hook_dispatch_list.json")
 ENABLED = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming", "HOOK_DISPATCH_ENABLED")
-DISPATCH_CMD = "python -s ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/hook_dispatch.py"
+# this Python and the dispatcher beside the list, both absolute and quoted (a Mac has no `python`, and a shell does
+# not expand ~ inside quotes); forward slashes read the same in cmd and bash
+DISPATCH_CMD = '"%s" -s "%s"' % (sys.executable.replace("\\", "/"),
+                                 os.path.join(os.path.dirname(LIST), "hook_dispatch.py").replace("\\", "/"))
 
 
 def load(p):
@@ -72,8 +75,22 @@ def main():
                for blk in hooks[ev] for h in blk.get("hooks", [])):
             print("%s already wired to the dispatcher - refusing to double-wire" % ev)
             return 2
-    # the list file must hold the FULL current hooks section, so the dispatcher can find every entry and --off can restore
-    save(LIST, hooks)
+    # the list file must hold the FULL current hooks section, so the dispatcher can find every entry and --off can restore.
+    # An event already on the dispatcher holds only the dispatcher entry in settings: its real hooks are the blocks the
+    # list saved when it was wired, so those are kept (saving the settings copy would drop every one of them).
+    def on_dispatcher(blocks):
+        return any(("hook_dispatch.py" in (h.get("command", "") + " ".join(h.get("args") or [])))
+                   for blk in blocks for h in blk.get("hooks", []))
+    saved = load(LIST) if os.path.exists(LIST) else {}
+    new_list = dict(saved)
+    for ev, blocks in hooks.items():
+        if not on_dispatcher(blocks):
+            new_list[ev] = blocks
+        elif ev not in saved or on_dispatcher(saved[ev]):
+            print("%s is on the dispatcher, but %s holds no saved hooks for it - refusing (nothing changed)"
+                  % (ev, LIST))
+            return 2
+    save(LIST, new_list)
     b = backup()
     for ev in events:
         hooks[ev] = [{"matcher": ".*", "hooks": [{"type": "command", "command": DISPATCH_CMD, "timeout": 600}]}]

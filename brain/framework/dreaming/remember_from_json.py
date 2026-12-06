@@ -61,9 +61,19 @@ def main():
     body = tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8", newline="")
     body.write(note["body"])
     body.close()
+    try:
+        return _write_and_verify(note, slug, status, body.name)
+    finally:
+        try:
+            os.remove(body.name)
+        except OSError:
+            pass
+
+
+def _write_and_verify(note, slug, status, body_name):
     # argv is passed as a LIST: no shell, so backticks, quotes, dollars and newlines are just characters
     cmd = [sys.executable, BRAIN, "remember", slug, "--type", note["type"], "--status", status,
-           "--desc", note["desc"], "--body-file", body.name]
+           "--desc", note["desc"], "--body-file", body_name]
     if str(note.get("evidence", "")).strip():
         cmd += ["--evidence", note["evidence"]]
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -74,7 +84,9 @@ def main():
         return r.returncode
 
     # read the memory BACK and prove the fields survived, because that is the failure this tool exists for
-    path = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "memory", slug + ".md")
+    # brain.py honours BRAIN_MEM_DIR (its test seam), so the read-back must too
+    mem = os.environ.get("BRAIN_MEM_DIR") or os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "memory")
+    path = os.path.join(mem, slug + ".md")
     try:
         saved = open(path, encoding="utf-8").read()
     except Exception as e:
@@ -82,7 +94,9 @@ def main():
         return 4
     for field, want in (("desc", note["desc"]), ("evidence", note.get("evidence", ""))):
         want = str(want).strip()
-        if want and want[:60] not in saved:
+        # brain.py writes desc and evidence as JSON strings (a quote becomes \", a backslash \\), so either form counts
+        escaped = json.dumps(want, ensure_ascii=False)[1:-1]
+        if want and want[:60] not in saved and escaped[:60] not in saved:
             print("VERIFY FAILED: the %s field did not survive intact" % field)
             return 5
     if note["body"][:60] not in saved:

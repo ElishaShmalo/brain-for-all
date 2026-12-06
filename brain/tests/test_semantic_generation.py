@@ -21,11 +21,13 @@ file's answer there while a fresh import reads the second. A manifest beside the
 """
 from __future__ import annotations
 
+import atexit
 import hashlib
 import importlib.machinery
 import importlib.util
 import io
 import os
+import shutil
 import struct
 import sys
 import tempfile
@@ -38,6 +40,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(os.path.dirname(HERE), "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
+
+def _scratch(prefix):
+    """A temp folder removed when the run ends; each test used to leave its folder behind."""
+    td = tempfile.mkdtemp(prefix=prefix)
+    atexit.register(shutil.rmtree, td, True)
+    return td
+
 
 Q = np.array([1.0, 0.0, 0.0], dtype=np.float32)          # the fixed query direction
 IDS = np.array(["claim_A", "claim_B", "claim_C"])
@@ -86,7 +95,7 @@ def reused_top(m):
 
 def run(module_path=None):
     """(first, after_rebuild, fresh_after_rebuild, during_bad, fresh_during_bad, after_repair, fresh_after_repair)"""
-    td = tempfile.mkdtemp(prefix="semgen_")
+    td = _scratch("semgen_")
     art = os.path.join(td, "claim_embeddings.npz")
     base = 1_800_000_000_000_000_000
     write(art, G0, stamp=base)
@@ -105,7 +114,7 @@ def run(module_path=None):
 def hardlink_rewrite(module_path=None):
     """(first, reused_after, fresh_after, old_key_unchanged) for a same-size rewrite through a
     hard link with the old mtime restored: the inode, the size and the mtime stay as they were."""
-    td = tempfile.mkdtemp(prefix="semgen_link_")
+    td = _scratch("semgen_link_")
     art = os.path.join(td, "claim_embeddings.npz")
     write(art, G0, stamp=1_800_000_000_000_000_000)
     m = load_module(module_path)
@@ -262,7 +271,7 @@ def crc_collision_rewrite(module_path=None, manifest=False):
     """(first, reused_after, fresh_after, old_key_unchanged, bytes_differ) for an in-place rewrite through a hard link
     that keeps the inode, the size, the mtime and every member's name, CRC-32 and size. With manifest, the first file's
     SHA-256 is published beside it and left as it was."""
-    td = tempfile.mkdtemp(prefix="semgen_crc_")
+    td = _scratch("semgen_crc_")
     art = os.path.join(td, "claim_embeddings.npz")
     g0, g1 = colliding_pair()
     with open(art, "wb") as fh:
@@ -295,7 +304,7 @@ def test_a_rewrite_that_keeps_every_member_crc_is_read_again():
 
 def test_the_generation_is_the_digest_of_the_bytes():
     g0, g1 = colliding_pair()
-    td = tempfile.mkdtemp(prefix="semgen_digest_")
+    td = _scratch("semgen_digest_")
     art = os.path.join(td, "claim_embeddings.npz")
     m = load_module()
     m.ARTIFACT = art
@@ -317,7 +326,7 @@ def test_bytes_the_manifest_does_not_name_are_refused_by_reused_and_fresh_alike(
 
 
 def test_a_manifest_that_names_the_bytes_is_read_and_a_damaged_one_is_refused():
-    td = tempfile.mkdtemp(prefix="semgen_manifest_")
+    td = _scratch("semgen_manifest_")
     art = os.path.join(td, "claim_embeddings.npz")
     g0 = _npz_bytes(G0_4)
     with open(art, "wb") as fh:
@@ -345,7 +354,7 @@ def test_a_manifest_that_names_the_bytes_is_read_and_a_damaged_one_is_refused():
 def test_the_digest_and_the_vectors_come_from_one_read():
     # The file changes between the read and the parse. The loader parses the bytes it
     # read, under their own digest, and the next call reads the new file.
-    td = tempfile.mkdtemp(prefix="semgen_snapshot_")
+    td = _scratch("semgen_snapshot_")
     art = os.path.join(td, "claim_embeddings.npz")
     g0, g1 = _npz_bytes(G0_4), _npz_bytes(G1_4)
     with open(art, "wb") as fh:
@@ -373,7 +382,7 @@ def test_the_digest_and_the_vectors_come_from_one_read():
 
 
 def test_an_unchanged_file_is_parsed_once():
-    td = tempfile.mkdtemp(prefix="semgen_once_")
+    td = _scratch("semgen_once_")
     art = os.path.join(td, "claim_embeddings.npz")
     with open(art, "wb") as fh:
         fh.write(_npz_bytes(G0_4))
@@ -410,7 +419,7 @@ def test_reused_module_follows_the_artifact():
 
 
 def test_same_file_is_not_read_twice():
-    td = tempfile.mkdtemp(prefix="semgen_")
+    td = _scratch("semgen_")
     art = os.path.join(td, "claim_embeddings.npz")
     write(art, G0, stamp=1_800_000_000_000_000_000)
     m = load_module()

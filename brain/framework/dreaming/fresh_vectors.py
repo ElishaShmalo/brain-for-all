@@ -171,6 +171,9 @@ def pick_encoder_source(builder, model_name):
 
 def main():
     dry = "--dry" in sys.argv
+    if "--out" in sys.argv and sys.argv.index("--out") + 1 >= len(sys.argv):
+        print("--out needs a path")
+        return 2
     out = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else OUT
     for p in (D, os.path.join(D, "embedding_refresh")):
         if p not in sys.path:
@@ -422,7 +425,8 @@ def spawn_detached():
         os.makedirs(os.path.join(D, "embedding_refresh"), exist_ok=True)
         logf = io.open(os.path.join(D, "embedding_refresh", "fresh_vectors.spawn.log"), "a", encoding="utf-8")
         p = subprocess.Popen([sys.executable, "-B", os.path.abspath(__file__)], cwd=D, stdin=subprocess.DEVNULL,
-                             stdout=logf, stderr=subprocess.STDOUT, close_fds=True, start_new_session=True)
+                             stdout=logf, stderr=subprocess.STDOUT, close_fds=True, start_new_session=True,
+                             creationflags=0x08000000 if os.name == "nt" else 0)   # CREATE_NO_WINDOW
         # Write the child's pid into LOCK now: a second spawn a moment later would otherwise see no holder before the
         # child takes the lock itself (30 Oct, two pids). The child finds its own pid there and takes the lock over.
         try:

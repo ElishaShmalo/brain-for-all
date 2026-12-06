@@ -17,11 +17,11 @@ Classification policy or classifier-version changes require an explicit
 two-phase rebuild:
 
 ```text
-python project_memory_cli.py reclassify-prepare \
+python ../project_memory_cli.py reclassify-prepare \
   --config C:\private\projects.json \
   --prior-config C:\private\projects.prior.json
 
-python project_memory_cli.py reclassify-apply \
+python ../project_memory_cli.py reclassify-apply \
   C:\private\classification-rebuilds\candidate-....json \
   --config C:\private\projects.json
 ```
@@ -30,7 +30,7 @@ If the only policy change was adding one or more projects and the exact prior
 file is unavailable, preparation can reconstruct the prior semantic view:
 
 ```text
-python project_memory_cli.py reclassify-prepare \
+python ../project_memory_cli.py reclassify-prepare \
   --config C:\private\projects.json \
   --prior-without-project newly-added-project
 ```

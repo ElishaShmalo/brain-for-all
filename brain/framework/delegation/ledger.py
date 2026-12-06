@@ -77,22 +77,45 @@ def set_parent_verdict(task_id, parent_verdict, quality=None, path=LEDGER):
     """Rewrite the row for task_id with the parent's post-check verdict."""
     if not os.path.exists(path):
         return False
+    with open(path, "rb") as f:
+        raw = f.read()
     rows, hit = [], False
-    for line in open(path, encoding="utf-8"):
+    for line in raw.decode("utf-8", "replace").split("\n"):
         line = line.strip()
         if not line:
             continue
-        r = json.loads(line)
-        if r.get("task_id") == task_id:
+        try:
+            r = json.loads(line)
+        except Exception:
+            rows.append(line)              # a torn line is kept as it is (read_records skips it), never a crash
+            continue
+        if isinstance(r, dict) and r.get("task_id") == task_id:
             r["parent_verdict"] = parent_verdict
             if quality is not None:
                 r["quality"] = quality
             hit = True
-        rows.append(r)
+            line = json.dumps(r)
+        rows.append(line)
     if hit:
-        with open(path, "w", encoding="utf-8") as f:
-            for r in rows:
-                f.write(json.dumps(r) + "\n")
+        # a temp file of this call's own, then one rename: a kill mid-write leaves the ledger whole, and rows a worker
+        # appended while this ran are carried over
+        import tempfile
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(path)), suffix=".tmp")
+        with os.fdopen(fd, "wb") as f:
+            f.write("".join(r + "\n" for r in rows).encode("utf-8"))
+            with open(path, "rb") as g:
+                g.seek(len(raw))
+                f.write(g.read())
+        for i in range(5):                 # Windows refuses the rename while a reader has the ledger open
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if i == 4:
+                    os.remove(tmp)
+                    raise
+                import time
+                time.sleep(0.05 * (i + 1))
     return hit
 
 def read_records(path=LEDGER):

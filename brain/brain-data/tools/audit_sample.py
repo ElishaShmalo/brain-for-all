@@ -77,9 +77,9 @@ class Cfg:
     @property
     def spec_deny(self):
         """The folders the spec names: the store, the bundles, the owner's prompts, past audits, transcripts."""
-        b = os.path.join(HOME, "Brain")
-        return [os.path.join(b, "brain-data", "inbox"), os.path.join(b, "brain-data", "bundles"),
-                os.path.join(b, "brain-data", "prompts"), os.path.join(b, "{{BRAIN_NAME}}", "local"),
+        brain = os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}")   # brain-data lives inside the brain since 29 Nov
+        return [os.path.join(brain, "brain-data", "inbox"), os.path.join(brain, "brain-data", "bundles"),
+                os.path.join(brain, "brain-data", "prompts"), os.path.join(brain, "local"),
                 os.path.join(HOME, "research", "masters_projects", "checks", "audits"),
                 os.path.join(HOME, ".claude", "projects")] + \
             ([self.projects] if os.path.abspath(self.projects) != os.path.join(HOME, ".claude", "projects") else [])
@@ -94,14 +94,17 @@ class Cfg:
             paths = [p for p in v.split(":") if p]
         else:
             b = os.path.join(HOME, "Brain")
+            brain = os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}")
             paths = [os.path.join(HOME, ".claude"), os.path.join(HOME, "research"),
-                     os.path.join(b, "{{BRAIN_NAME}}"), os.path.join(b, "math-brain-ours"),
+                     brain, os.path.join(b, "math-brain-ours"),
                      os.path.join(b, "math-brain-public"), os.path.join(b, "store-snapshots"),
                      os.path.join(b, "memory-snapshots"), os.path.join(b, "outer_brain"),
                      os.path.join(b, "old-project-claude"), os.path.join(b, "dream-judged-inbox"),
                      os.path.join(b, "dream-reflex-inbox"), os.path.join(b, "dream-class-inbox")]
-            paths += [os.path.join(b, "brain-data", n) for n in ("cards", "records", "frozen", "sandbox_home", "day")]
-            paths += [os.path.join(b, "brain-data", "library", "digest")]
+            # the brain folder itself is dropped below (it holds the library), so its card, audit and memory folders
+            # are named one by one
+            paths += [os.path.join(brain, "brain-data", n) for n in ("cards", "records", "frozen", "sandbox_home", "day")]
+            paths += [os.path.join(brain, "brain-data", "library", "digest"), os.path.join(brain, "memory")]
             paths += [os.path.join(b, "masters_brain", n) for n in ("cards", "projects", "dreams", "log")]
         out = []
         for p in paths:
@@ -385,6 +388,8 @@ def stratum_of(entry):
 def landed_rows(t_from, t_to):
     """Ingested ledger rows with ts in [t_from, t_to], oldest first."""
     rows = []
+    if not os.path.exists(CFG.integration):
+        return rows        # a fresh install: nothing has landed yet
     with open(CFG.integration, encoding="utf-8") as f:
         for line in f:
             try:

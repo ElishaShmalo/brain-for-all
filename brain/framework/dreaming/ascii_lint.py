@@ -20,7 +20,7 @@ incomplete or invoked incorrectly. Usage: python ascii_lint.py
 """
 import os, io, sys, json, re, hashlib
 
-ROOT = os.path.expanduser(r"~\.claude")
+ROOT = os.path.join(os.path.expanduser("~"), ".claude")    # "~\.claude" never expands on POSIX
 EXTS = (".ps1", ".vbs")
 SKIP_DIRS = re.compile(r"crash_recovery|__pycache__|node_modules|\.git", re.I)
 MAX_CODES_PER_LINE = 12
@@ -180,6 +180,11 @@ def _legacy_sources(command):
         raise TypeError("hook command must be text")
     digest = hashlib.sha256(command.encode("utf-8")).hexdigest()
     if digest in CERTIFIED_LEGACY_COMMAND_SHA256:
+        return []
+    # On the Mac and Linux a hook command is a shell line (python3 -s hook.py --part 1, an if [ -f ... ] guard); it
+    # launches no .ps1 or .vbs, which is all this lint reads, so it has nothing to inspect. Before 6 Dec every such
+    # line raised "whitespace must be quoted" and the lint reported itself incomplete on every Mac run.
+    if os.name != "nt" and not LAUNCHER_SUFFIX_RE.search(command):
         return []
     python_file = _python_file_form(command)
     if python_file is not None:

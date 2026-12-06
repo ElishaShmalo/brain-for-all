@@ -94,7 +94,8 @@ out at that moment, write the node and the index line, and link the anchor with 
 code. Never delete the nodes: they are raw material for the nightly consolidation, and the summary of a session
 that has since ended exists nowhere else.
 
-The field-brain starter has a small working version: `examples/field_brain_starter/hooks/compaction_hook.py`. It
+The field-brain starter (`examples/field_brain_starter/` in the math repository, [math-brain-public](https://github.com/{{UPSTREAM_OWNER}}/math-brain-public/tree/main/examples/field_brain_starter); a brain-for-all install does not include it) has a small working version:
+`hooks/compaction_hook.py`. It
 files each summary in `memory/` as a provisional project record, links it to the same session's previous compaction
 and, in the request ledger, to the request the session was working on, and replaces e-mail addresses and home
 folders before writing. In Claude Code it runs under `SessionStart` with the matcher `compact`; Codex has no

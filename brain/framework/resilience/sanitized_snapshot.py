@@ -17,6 +17,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
+import sys
 from typing import Callable, Iterable
 
 
@@ -73,7 +74,10 @@ class SnapshotError(RuntimeError):
 
 
 def _run(args: list[str], cwd: Path, *, check: bool = True) -> subprocess.CompletedProcess[str]:
-    result = subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        result = subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except OSError as exc:    # a missing program is a failed step, not a traceback past the caller's handler
+        raise SnapshotError(f"command could not start: {' '.join(args)}: {exc}") from exc
     if check and result.returncode != 0:
         raise SnapshotError(f"command failed ({result.returncode}): {' '.join(args)}\n{result.stderr[-3000:]}")
     return result
@@ -341,7 +345,7 @@ def _remote_tip(repo: Path) -> str | None:
 
 
 def _scan_staged(repo: Path, scanner: Path) -> None:
-    result = _run(["python", str(scanner), "--staged"], repo, check=False)
+    result = _run([sys.executable, str(scanner), "--staged"], repo, check=False)
     if result.returncode != 0:
         raise SnapshotError("independent staged secret gate failed:\n" + (result.stdout + result.stderr)[-5000:])
 
@@ -401,7 +405,7 @@ def _verify_private_remote(repo: Path) -> None:
     if authenticated.returncode != 0:
         raise SnapshotError("authenticated Git access cannot see the GitHub backup repository")
     result = _run([
-        "curl.exe", "-L", "-sS", "-o", "NUL", "-w", "%{http_code}",
+        "curl.exe" if os.name == "nt" else "curl", "-L", "-sS", "-o", os.devnull, "-w", "%{http_code}",
         "https://api.github.com/repos/<github-user>/ai-brain-resilience-backup",
     ], repo, check=False)
     if result.returncode != 0 or result.stdout.strip() != "404":

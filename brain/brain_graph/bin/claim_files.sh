@@ -14,12 +14,15 @@
 # own registration had lapsed) the refusal printed and the write after the ';' ran anyway.
 set -u
 A="${MESH_AGENT:?set MESH_AGENT to your agent mesh id}"
+# the mesh script of the brain this file sits in (<brain>/brain_graph/bin), not a fixed path under the home folder
+BRAIN="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+MESH_PY="$BRAIN/framework/mesh/agent_mesh.py"
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
-    M="python -X utf8 $HOME/brain-repo/12_cognitive_architecture/agent_mesh/agent_mesh.py"
+    M=(python -X utf8 "$MESH_PY")
     winpath() { printf '%s' "$1" | sed -e 's#^/\([a-zA-Z]\)/#\1:/#' -e 's#/#\\#g'; };;
   *)  # macOS and Linux: keep POSIX paths as they are (the sed above would turn /Users/x into \Users\x)
-    M="python3 -X utf8 $HOME/brain/brain-framework/mesh/agent_mesh.py"
+    M=(python3 -X utf8 "$MESH_PY")
     winpath() { printf '%s' "$1"; };;
 esac
 TTL="${MESH_TTL:-2400}"
@@ -31,7 +34,7 @@ case "$ACT" in
     shift; n=0
     for f in "$@"; do
       win=$(winpath "$f")
-      out=$($M release --agent "$A" --resource "file:$win" 2>&1) && echo "$out" | grep -q '"released": [1-9]' && n=$((n+1))
+      out=$("${M[@]}" release --agent "$A" --resource "file:$win" 2>&1) && echo "$out" | grep -q '"released": [1-9]' && n=$((n+1))
     done
     echo "release: $n of $# released"
     [ "$n" -eq "$#" ] && exit 0 || exit 3;;
@@ -71,14 +74,14 @@ if [ "$ACT" = "claim" ] || [ "$ACT" = "run" ]; then
     win=$(winpath "$f")
     # a refusal names its reason: a bare "REFUSED" once read as another agent's claim when it was this agent's own
     # lapsed registration
-    out=$($M claim --agent "$A" --resource "file:$win" --mode write --ttl "$TTL" --purpose "$PURPOSE" 2>&1) \
+    out=$("${M[@]}" claim --agent "$A" --resource "file:$win" --mode write --ttl "$TTL" --purpose "$PURPOSE" 2>&1) \
       || { echo "REFUSED $win: $(printf '%s' "$out" | tr '\r\n' '  ' | tr -s ' ' | cut -c1-240)"; rc=3; }
   done
 fi
 if [ "$ACT" = "assert" ] || { [ "$ACT" = "run" ] && [ $rc -eq 0 ]; }; then
   for f in "${FILES[@]}"; do
     win=$(winpath "$f")
-    out=$($M assert --agent "$A" --resource "file:$win" 2>&1) \
+    out=$("${M[@]}" assert --agent "$A" --resource "file:$win" 2>&1) \
       || { echo "ASSERT FAILED $win: $(printf '%s' "$out" | tr '\r\n' '  ' | tr -s ' ' | cut -c1-240)"; rc=3; }
   done
 fi

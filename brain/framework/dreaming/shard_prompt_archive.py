@@ -22,7 +22,15 @@ crash cannot leave a half-written shard and an unchanged month does not churn th
 
 Usage:
     python shard_prompt_archive.py            # publish shards, print the manifest
+    python shard_prompt_archive.py --union-existing  # merge a partial ledger into existing shards
     python shard_prompt_archive.py --check     # verify only, write nothing (exit 1 on mismatch)
+
+Union mode preserves existing shard order and the maximum occurrence count of every exact
+line across the archive and local ledger. It does not deduplicate repeated ledger entries.
+Fetch/merge the latest repo archive before publishing; this is not a concurrent-writer lock.
+--check always audits against the local ledger, even with --union-existing: archive-only rows
+still fail that audit until the ledger is reconciled. Union publishing instead verifies the
+exact merged multiset, including archive-only rows, both before and after writing.
 """
 from __future__ import annotations
 
@@ -143,6 +151,26 @@ def existing_shards() -> dict[str, list[str]]:
     return found
 
 
+def union_shards(source: list[str], published: dict[str, list[str]]) -> dict[str, list[str]]:
+    """Keep all archived occurrences; append only missing occurrences from source.
+
+    Compare globally so an existing line in an unexpected shard is still preserved rather
+    than duplicated. Existing shard contents and ordering are never rewritten from source.
+    """
+    merged = {key: list(lines) for key, lines in published.items()}
+    available = collections.Counter(line for lines in published.values() for line in lines)
+    for line in source:
+        if available[line]:
+            available[line] -= 1
+        else:
+            month = month_of(line)
+            # a month already published in parts takes new lines in its last part, never a second whole-month file
+            parts = sorted(k for k in merged if k.startswith(month + ".p"))
+            key = month if month in merged or not parts else parts[-1]
+            merged.setdefault(key, []).append(line)
+    return merged
+
+
 def line_key(line: str) -> bytes:
     """A 16-byte stand-in for one ledger line in the multiset checks.
 
@@ -198,6 +226,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--check", action="store_true",
                     help="verify the published shards against the live ledger; write nothing")
+    ap.add_argument("--union-existing", action="store_true",
+                    help="publish the multiset union with existing shards; --check remains "
+                         "a strict local-ledger audit")
     args = ap.parse_args()
 
     if not os.path.exists(LIVE):
@@ -232,7 +263,16 @@ def main() -> int:
     # Prove the split is lossless BEFORE touching the repo: a multiset comparison both ways,
     # so a duplicated or dropped line cannot pass as equal counts.
     src_keys = key_counter(source)
-    if key_counter(l for k in sorted(buckets) for l in buckets[k]) != src_keys:
+    expected = src_keys
+    if args.union_existing:
+        # the dream publishes from one machine's ledger: keep every line the archive already holds
+        published_before = existing_shards()
+        archived = key_counter(l for lines in published_before.values() for l in lines)
+        expected = src_keys | archived  # maximum multiplicity, not a set or concatenation
+        buckets = union_shards(source, published_before)
+        print("union existing : %d archive-only occurrence(s) preserved"
+              % sum((archived - src_keys).values()))
+    if key_counter(l for k in sorted(buckets) for l in buckets[k]) != expected:
         print("shard_prompt_archive: ABORT - the split is not lossless; nothing written",
               file=sys.stderr)
         return 1
@@ -259,7 +299,7 @@ def main() -> int:
     # undated line. A MONTH shard is never removed here: a month missing from the ledger is a loss to investigate,
     # not to mirror, and the check below stays loud about it.
     undated_path = os.path.join(ARCHIVE, "PROMPTS_%s.jsonl" % UNDATED)
-    if UNDATED not in buckets and os.path.exists(undated_path):
+    if not args.union_existing and UNDATED not in buckets and os.path.exists(undated_path):
         os.remove(undated_path)
         changed.append(UNDATED + " (removed: no undated line left in the ledger)")
         print("%-10s %8d %10s  removed, no undated line left in the ledger" % (UNDATED, 0, "-"))
@@ -270,7 +310,7 @@ def main() -> int:
     stale = [k for k in shard_names() if k not in buckets and k != UNDATED
              and k.split(".p")[0] in {b.split(".p")[0] for b in buckets}]
     if stale:
-        if published_keys(only=set(buckets))[0] == src_keys:
+        if published_keys(only=set(buckets))[0] == expected:
             for k in stale:
                 os.remove(os.path.join(ARCHIVE, "PROMPTS_%s.jsonl" % k))
                 changed.append(k + " (removed: its records now live in the month's other layout)")
@@ -281,7 +321,7 @@ def main() -> int:
     # Re-read from disk and compare to the source again - the check that matters is what the
     # repo will actually carry, not what we intended to write.
     pub_keys, pub_n, pub_names = published_keys()
-    ok = pub_keys == src_keys
+    ok = pub_keys == expected
     print()
     print("source records : %d" % len(source))
     print("published      : %d across %d shards, %.2f MB total, largest %.2f MB"

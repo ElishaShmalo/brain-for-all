@@ -29,7 +29,7 @@ BASELINE = os.path.join(HERE, "help_hazard_baseline.txt")
 
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "node_modules"}
 WRITE_HINTS = ("os.replace", "shutil.copy", "shutil.move", "makedirs", "mkdir",
-               "subprocess.run", "subprocess.Popen", "to_csv", "savez", "dump(")
+               "subprocess.run", "subprocess.Popen", "to_csv", "savez", "dump(", "Store()")
 
 
 def _works_at_module_scope(tree):
@@ -38,7 +38,21 @@ def _works_at_module_scope(tree):
     Loops, with-blocks and bare calls at top level are work. print() is excluded so a
     banner does not count, and imports/defs/assignments are definition, not execution.
     """
-    for node in tree.body:
+    return _works_in(tree.body)
+
+
+def _works_in(body):
+    for node in body:
+        # A module-scope try or if runs its body on import as well, so look inside it: a git run and a sync under a
+        # top-level try passed as definition (6 Dec 2026).
+        if isinstance(node, ast.Try) or type(node).__name__ == "TryStar":
+            if _works_in(node.body + node.orelse + node.finalbody + [n for h in node.handlers for n in h.body]):
+                return True
+            continue
+        if isinstance(node, ast.If):
+            if _works_in(node.body + node.orelse):
+                return True
+            continue
         if isinstance(node, (ast.For, ast.While, ast.With, ast.AsyncWith)):
             return True
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
@@ -152,12 +166,20 @@ class HelpFlagIsInertTests(unittest.TestCase):
                    'with io.open("out.txt", mode="a") as fh:\n'
                    '    fh.write("x")\n')
         safe = 'import argparse\n\n\ndef main():\n    argparse.ArgumentParser()\n'
+        in_try = 'import subprocess\n\ntry:\n    subprocess.run(["x"])\nexcept OSError:\n    pass\n'
+        in_if = 'import subprocess, sys\n\nif len(sys.argv) >= 0:\n    subprocess.run(["x"])\n'
+        store = 'from fb_store import Store\n\nif __name__ == "__main__":\n    Store().put("x")\n'
+        import_only = 'try:\n    import json\nexcept ImportError:\n    json = None\n'
         with tempfile.TemporaryDirectory() as tmp:
             for label, body, want in (("guarded by __main__", guarded, True),
                                       ("module scope, no guard", unguarded, True),
                                       ("io.open in write mode", attr_open, True),
                                       ("open with mode= keyword", kw_mode, True),
-                                      ("has an argument parser", safe, False)):
+                                      ("has an argument parser", safe, False),
+                                      ("module-scope try", in_try, True),
+                                      ("module-scope if", in_if, True),
+                                      ("writes only through Store()", store, True),
+                                      ("a try around an import only", import_only, False)):
                 probe = os.path.join(tmp, "probe.py")
                 with io.open(probe, "w", encoding="utf-8") as fh:
                     fh.write(body)

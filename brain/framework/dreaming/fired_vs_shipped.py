@@ -24,7 +24,8 @@ sys.path.insert(0, HERE)
 import pre_report
 import mistake_graph as _mg    # the corpus half of the mistake->reflex map (correction wrong/lesson -> reflex)
 
-PROJ = os.path.join(os.path.expanduser("~"), ".claude", "projects", os.environ.get("BRAIN_SLUG", "default"))
+# every project folder: sessions start in many working folders (BRAIN_SLUG named one, and is unset outside a session)
+PROJ = os.path.join(os.path.expanduser("~"), ".claude", "projects")
 
 # genuine owner pushback - the shapes he actually corrects with. NOT a generic "no" inside a longer neutral
 # sentence: anchor to correction openings / "you were wrong" / "are you sure" / "did not work/fill".
@@ -154,7 +155,7 @@ def main():
     pats = sys.argv[1:] or ["4e59ca13", "0c44dd79", "afec84b0"]
     files = []
     for p in pats:
-        files += glob.glob(os.path.join(PROJ, "*%s*.jsonl" % p))
+        files += glob.glob(os.path.join(PROJ, "*", "*%s*.jsonl" % p))
     files = sorted(set(files))
     if not files:
         print("no transcripts matched", pats)

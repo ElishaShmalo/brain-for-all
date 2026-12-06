@@ -82,7 +82,8 @@ BH._verdicts_in(write("bh.jsonl", [queued("2026-09-27T09:00:00.000Z", "that is w
                 lambda ts, s, v: got.append(v), collections.Counter())
 check("the verdict backfill reads a queued correction and counts it once", got == ["correction"])
 
-REAL = os.path.expanduser(r"~\.claude\projects\{{BRAIN_SLUG}}\5e550002-ae81-4e52-bf60-6159a7bebd4a.jsonl")
+REAL = os.path.join(os.path.expanduser("~"), ".claude", "projects", "{{BRAIN_SLUG}}",   # joined: ~ then a backslash never expands on POSIX
+                    "5e550002-ae81-4e52-bf60-6159a7bebd4a.jsonl")
 if os.path.exists(REAL):
     t_corr = X.epoch("2026-09-26T17:11:01.000Z")
     e, st = scan(REAL)

@@ -40,6 +40,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 
 HOME = os.path.expanduser("~")
@@ -171,7 +172,7 @@ def build_ledgers(mop_sha):
             r["_ledger"] = "open-problems-repo:%s/attempts.jsonl" % p_path
             atts[r["problem_id"]].append(r)
     base = os.path.join(BRAIN, MATHDIR)
-    for d in sorted(os.listdir(base)):
+    for d in sorted(os.listdir(base)) if os.path.isdir(base) else ():   # a brain without the intake ledgers
         m = re.match(r"probability_1000_intake_([A-Za-z]+)_\d{8}$", d)
         if not m:
             continue
@@ -431,7 +432,9 @@ def build_index():
     t0 = time.time()
     mop_sha = git_mop("rev-parse", "origin/master").strip()
     if not re.fullmatch(r"[0-9a-f]{40}", mop_sha):
-        raise SystemExit("problem_recall: cannot read origin/master of %s" % MOP)
+        raise SystemExit("problem_recall: cannot read origin/master of %s, the open-problems repository this tool "
+                         "indexes (set PROBLEM_RECALL_MOP to its clone). Without it there is no prior problem work "
+                         "to read here." % MOP)
     probs, atts, op200 = build_ledgers(mop_sha)
     store = build_store()
     by_text, calib = store_text_matches(probs, op200, store)
@@ -442,10 +445,17 @@ def build_index():
            "store_by_text": by_text, "store_text_calibration": calib}
     idx["build_seconds"] = round(time.time() - t0, 1)
     os.makedirs(CACHE_DIR, exist_ok=True)
-    tmp = CACHE + ".tmp"
-    with gzip.open(tmp, "wt", encoding="utf-8") as fh:
-        json.dump(idx, fh)
-    os.replace(tmp, CACHE)
+    fd, tmp = tempfile.mkstemp(dir=CACHE_DIR, prefix="index_v1.", suffix=".tmp")   # unique: two rebuilds never share it
+    try:
+        with gzip.open(os.fdopen(fd, "wb"), "wt", encoding="utf-8") as fh:
+            json.dump(idx, fh)
+        os.replace(tmp, CACHE)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
     return idx
 
 
@@ -459,7 +469,10 @@ def start_background_rebuild():
         if os.path.exists(REBUILD_LOCK) and time.time() - os.path.getmtime(REBUILD_LOCK) < REBUILD_LOCK_SECONDS:
             return False
         os.makedirs(CACHE_DIR, exist_ok=True)
-        with open(REBUILD_LOCK, "w") as fh:
+        if os.path.exists(REBUILD_LOCK):
+            os.remove(REBUILD_LOCK)          # older than REBUILD_LOCK_SECONDS: a dead rebuild's
+        # O_EXCL: of two callers that both saw no live lock, only one creates it and starts a rebuild
+        with os.fdopen(os.open(REBUILD_LOCK, os.O_WRONLY | os.O_CREAT | os.O_EXCL), "w") as fh:
             fh.write("%d %s\n" % (os.getpid(), _dt.datetime.now().isoformat(timespec="seconds")))
         # NORMAL, named: with no class flag Windows gives the child its parent's class, and agent shells run
         # BelowNormal. A BelowNormal rebuild sat 30 min on 2 cpu-s in the store read on 30 Oct (busy box).

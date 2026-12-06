@@ -83,9 +83,9 @@ STORE_PATH = os.environ.get("MATHBRAIN_STORE", "")
 # context, and its silence notes go to the harness file. An evaluation arm that hands the block to a receiver which
 # may never read it runs this way, so a receiver that got nothing is not counted as exposed in the serve logs.
 SHADOW = os.environ.get("MATHBRAIN_SHADOW", "0").strip() in ("1", "on", "true")
-MAX_BLOCK_CHARS = int(os.environ.get("MATHBRAIN_MAX_BLOCK_CHARS", "3000"))
-MAX_STATEMENT_CHARS = int(os.environ.get("MATHBRAIN_MAX_STATEMENT_CHARS", "480"))
-TIME_BUDGET_S = float(os.environ.get("MATHBRAIN_TIME_BUDGET_S", "30"))   # was 2.5 until 2026-09-07: under load the
+MAX_BLOCK_CHARS = int(os.environ.get("MATHBRAIN_MAX_BLOCK_CHARS", "3000") or "3000")
+MAX_STATEMENT_CHARS = int(os.environ.get("MATHBRAIN_MAX_STATEMENT_CHARS", "480") or "480")
+TIME_BUDGET_S = float(os.environ.get("MATHBRAIN_TIME_BUDGET_S", "30") or "30")   # was 2.5 until 2026-09-07: under load the
                           # store load alone passed it and the lane abstained silently; the owner's order is that
                           # the brain always goes in, so the lane now waits (the hook's own timeout is the ceiling)
 # A HEADLESS WORKER WAITS LONGER (24 Sep 2026). Research sessions a scheduler launches run at below-normal priority; on a
@@ -111,9 +111,9 @@ def _headless_budget(prompt):
         TIME_BUDGET_S = max(TIME_BUDGET_S, HEADLESS_BUDGET_S)
 
 
-PREFILTER_K = int(os.environ.get("MATHBRAIN_PREFILTER_K", "300"))
-GATE_FLOOR = float(os.environ.get("MATHBRAIN_GATE_FLOOR", "25"))     # on-topic gate, 2026-09-07 (see the block after _select)
-GATE_RATIO = float(os.environ.get("MATHBRAIN_GATE_RATIO", "0.45"))   # a note must reach this fraction of the best prefilter score
+PREFILTER_K = int(os.environ.get("MATHBRAIN_PREFILTER_K", "300") or "300")
+GATE_FLOOR = float(os.environ.get("MATHBRAIN_GATE_FLOOR", "25") or "25")     # on-topic gate, 2026-09-07 (see the block after _select)
+GATE_RATIO = float(os.environ.get("MATHBRAIN_GATE_RATIO", "0.45") or "0.45")   # a note must reach this fraction of the best prefilter score
 # 2026-09-11: the floor is a raw BM25 sum, and a BM25 sum grows with the QUESTION. A proof-audit prompt of 1,900
 # characters carries a query self-score (sum of idf over its distinct indexed tokens) of about 295, so its best
 # node clears 25 without trying (99 of 100 mdlit prompts); a mathematician's one-line question carries a self-score
@@ -123,7 +123,7 @@ GATE_RATIO = float(os.environ.get("MATHBRAIN_GATE_RATIO", "0.45"))   # a note mu
 # the question: min(GATE_FLOOR, GATE_FRAC x self-score). On long prompts GATE_FLOOR still binds (0.3 x 295 = 88 > 25),
 # so the proof-bank behaviour the gate was tuned on is unchanged; on short questions the gold node passes 88/89
 # unnamed and 89/89 named (offline, gate_analysis_20260911.json). Rollback: GATE_FRAC=0 restores the raw floor.
-GATE_FRAC = float(os.environ.get("MATHBRAIN_GATE_FRAC", "0.3"))
+GATE_FRAC = float(os.environ.get("MATHBRAIN_GATE_FRAC", "0.3") or "0.3")
 # THE QUESTION PART: a card that fails the whole-prompt floor is kept when its score on the prompt's closing paragraph
 # clears that part's own scaled floor (see the on-topic gate). QPART_SOLO: the margin a lone rescued card must clear.
 GATE_QPART = os.environ.get("MATHBRAIN_GATE_QPART", "1") not in ("0", "", "off")
@@ -142,8 +142,8 @@ QPART_SOLO = float(os.environ.get("MATHBRAIN_QPART_SOLO", "1.5") or 0)
 # walk counts 40/40, the open problems 40/40 and the pairs 29/30, and still cuts absent-target fires 34 -> 30 of 40.
 # Self-score medians: theorem questions 26-37, absent targets 42, locate questions 70-113 - the length of an enumerated
 # question is what made the first form blind to it.
-COVERAGE_MIN = float(os.environ.get("MATHBRAIN_COVERAGE_MIN", "0.45"))
-COVERAGE_QSELF_MAX = float(os.environ.get("MATHBRAIN_COVERAGE_QSELF_MAX", "60"))
+COVERAGE_MIN = float(os.environ.get("MATHBRAIN_COVERAGE_MIN", "0.45") or "0.45")
+COVERAGE_QSELF_MAX = float(os.environ.get("MATHBRAIN_COVERAGE_QSELF_MAX", "60") or "60")
 
 # Ranking constants, measured at this surface on 2026-08-22 over three populations
 # (126 stratified benchmark probes, his own math-gated prompts, and campaign claims
@@ -161,8 +161,8 @@ SYMBOL_WEIGHT = 0.1       # scales the channel's own 1.35, giving an effective 0
 # defaults byte-for-byte the standing values - unset, the hook behaves exactly as before (2026-09-13). The near-tie
 # margin is on the owner's own do-not-land list, so this is a measurement door, not a change: it lets a paired run
 # say what a different margin would cost and buy before he rules on it. Never ship a non-default value in a launcher.
-MIN_SUPPORT = float(os.environ.get("MATHBRAIN_MIN_SUPPORT", "0.5"))   # re-applied to the re-ranked order
-MIN_MARGIN = float(os.environ.get("MATHBRAIN_MIN_MARGIN", "0.1"))
+MIN_SUPPORT = float(os.environ.get("MATHBRAIN_MIN_SUPPORT", "0.5") or "0.5")   # re-applied to the re-ranked order
+MIN_MARGIN = float(os.environ.get("MATHBRAIN_MIN_MARGIN", "0.1") or "0.1")
 CANDIDATE_POOL = 100000   # rank the whole store, then cut - retrieve()'s own limit
 SLOT_WINDOW = 40          # would cut on the pre-rerank order and hide the answer
 MAX_CAMPAIGN_SLOTS = 1
@@ -1856,7 +1856,9 @@ def _select(hits, apply_gates=True, cap=3, title_query=None, prompt=None, anchor
              and not _linked_to(ranked[0].node.id, h.node.id)),
             None,
         )
-        if rival is not None and (top - _rs(rival)) < MIN_MARGIN:
+        # abs: with MATHBRAIN_COVER_EPS on, the coverage reorder can put a near-tied card above a higher-scoring rival,
+        # and the signed difference then went negative and silenced a clear winner (6 Dec 2026); unchanged when off
+        if rival is not None and abs(top - _rs(rival)) < MIN_MARGIN:
             # MEASUREMENT WITHDRAWN 2026-09-13: the numbers below were taken while `unicodedata` was not imported
             # in this module, so _title_is_the_query raised NameError, the exception left _select through the main
             # try, and the hook served NOTHING for those items - the arm measured "silent", not "exempted". The
@@ -2047,6 +2049,24 @@ SERVED_ARCHIVE = os.environ.get("MATHBRAIN_SERVED_ARCHIVE") or os.path.join(
     HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "brain_graph", "live", "math_served_archive.jsonl")
 
 
+def _archive_shard(name, rec_text, now):
+    """Append one shard's record to SERVED_ARCHIVE (never deleted). True when the append landed."""
+    try:
+        try:
+            body = json.loads(rec_text)
+        except ValueError:
+            body = {"raw": rec_text[:20000]}
+        line = json.dumps({"shard": name, "archived": round(now, 1), "rec": body}, separators=(",", ":"))
+        os.makedirs(os.path.dirname(SERVED_ARCHIVE), exist_ok=True)
+        with io.open(SERVED_ARCHIVE, "a", encoding="utf-8") as out:
+            out.write(line + "\n")
+            out.flush()
+            os.fsync(out.fileno())
+        return True
+    except Exception:
+        return False
+
+
 def _prune_session_shards(now, sample=1):
     """Retire shards past the TTL. Runs on roughly one call in `1/sample`, never on the read path's
     critical section, and never raises: a directory scan is cheap but it is not free, and the guard
@@ -2063,20 +2083,15 @@ def _prune_session_shards(now, sample=1):
             p = os.path.join(SESSION_DIR, n)
             try:
                 if now - os.path.getmtime(p) > SESSION_STATE_TTL_S:
-                    with io.open(p, encoding="utf-8") as f:
+                    # claim it first: of two pruners only one wins the rename, so a shard is archived once
+                    claimed = "%s.pruning.%d" % (p, os.getpid())
+                    os.rename(p, claimed)
+                    with io.open(claimed, encoding="utf-8") as f:
                         rec = f.read()
-                    try:
-                        body = json.loads(rec)
-                    except ValueError:
-                        body = {"raw": rec[:20000]}
-                    line = json.dumps({"shard": n[:-5], "archived": round(now, 1), "rec": body},
-                                      separators=(",", ":"))
-                    os.makedirs(os.path.dirname(SERVED_ARCHIVE), exist_ok=True)
-                    with io.open(SERVED_ARCHIVE, "a", encoding="utf-8") as out:
-                        out.write(line + "\n")
-                        out.flush()
-                        os.fsync(out.fileno())
-                    os.remove(p)
+                    if _archive_shard(n[:-5], rec, now):
+                        os.remove(claimed)
+                    elif not os.path.exists(p):
+                        os.rename(claimed, p)
             except OSError:
                 pass
     except Exception:
@@ -2105,11 +2120,15 @@ def _already_injected(session_id, node_ids, *, record=True):
             if not record:
                 return set()
             try:
-                os.remove(path)
+                with io.open(path, encoding="utf-8", errors="replace") as f:
+                    if _archive_shard(os.path.basename(path)[:-5], f.read(), now):
+                        os.remove(path)
             except OSError:
                 pass
             rec = {}
         if not isinstance(rec, dict) or now - float(rec.get("ts", 0) or 0) >= SESSION_STATE_TTL_S:
+            if record and isinstance(rec, dict) and rec.get("ids"):
+                _archive_shard(os.path.basename(path)[:-5], json.dumps(rec), now)   # about to be overwritten
             rec = {}
         # ONE CONTEXT, NOT 48 HOURS (5 Nov 2026, MATHBRAIN_DEDUP_PER_CONTEXT, default on). A compaction
         # drops every block the session was shown, so an id recorded before the session's newest compaction is not a
@@ -2129,7 +2148,10 @@ def _already_injected(session_id, node_ids, *, record=True):
         dup = set(node_ids) & seen
         if not record:
             return dup
-        rec = {"ids": sorted(seen | set(node_ids))[:400], "ts": now, "ctx": max(_ctx, float(rec.get("ctx", 0) or 0))}
+        # the newest 400, oldest first: a sorted cut kept the 400 smallest ids and dropped new cards unrecorded
+        new = list(dict.fromkeys(node_ids))
+        rec = {"ids": ([i for i in (rec.get("ids") or []) if i not in set(new)] + new)[-400:], "ts": now,
+               "ctx": max(_ctx, float(rec.get("ctx", 0) or 0))}
         try:
             os.makedirs(SESSION_DIR, exist_ok=True)
         except OSError:
@@ -3575,8 +3597,8 @@ def _incoherent_weak_block(prompt, ids):
             _COH_POS = (_S._ids, {i: n for n, i in enumerate(_S._ids)})
         pos = _COH_POS[1]
         rows = [pos[str(i)] for i in ids if str(i) in pos]
-        if len(rows) < 2:
-            return None
+        if len(rows) < 2 or str(ids[0]) not in pos:
+            return None                     # the lead card has no vector: its cosine cannot be read, keep the block
         vs = _S._vecs[rows]
         g = vs @ vs.T
         n = len(rows)
@@ -3715,7 +3737,7 @@ def _current_revision_mask(ids, np_):
     if key not in _CURRENT_MASK:
         try:
             import sqlite3
-            con = sqlite3.connect("file:%s?mode=ro" % STORE_PATH, uri=True)
+            con = sqlite3.connect("file:%s?mode=ro" % str(STORE_PATH).replace(chr(92), "/"), uri=True)
             try:
                 old = frozenset(t for (t,) in con.execute("SELECT target_id FROM edges WHERE kind='supersedes'"))
             finally:
@@ -4045,10 +4067,13 @@ def _block_cov_verdict(prompt, chosen, pinned_ids, split_used=False):
         return None
     # NAMED SUBJECT: a served card whose title carries a name the prompt uses (an acronym, a proper name - _name_tokens)
     # is on the prompt's subject however few of its other words the card repeats. A capitalised word that opens a
-    # sentence is grammar, not a name.
+    # sentence is grammar, not a name - unless 's follows it (6 Dec 2026, sweep Q63): "Talagrand's ..." opening a prompt
+    # lost its name here. Measured on 50 name-led prompts: one block silenced by the floor now serves its card, and 45
+    # control prompts are unchanged. MATHBRAIN_COV_NAME_OPENER=0 strips the possessive opener as before.
     if os.environ.get("MATHBRAIN_BLOCK_COV_NAME_EXEMPT", "1") != "0":
         try:
-            nm = _name_tokens(re.sub(r"(^|[.!?:;]\s+)[A-Z][a-z]+\b", r"\1", prompt.strip()))
+            _keep = "" if os.environ.get("MATHBRAIN_COV_NAME_OPENER", "1").strip() == "0" else "(?!['\u2019]s\\b)"
+            nm = _name_tokens(re.sub(r"(^|[.!?:;]\s+)[A-Z][a-z]+\b" + _keep, r"\1", prompt.strip()))
             if nm and any(nm & set(re.findall(r"[a-z0-9]+", (h.node.title or "").casefold())) for h in chosen):
                 return None
         except Exception:
@@ -4570,6 +4595,9 @@ def _pointer_python():
 
 
 _RECALL_POINTER = "Card + links: %s ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_recall.py --id ID" % _pointer_python()
+# The note pointer the header prints names the same interpreter (6 Dec 2026: it said `python`, which a stock Mac lacks).
+# _NOTE_POINTER above keeps the old spelling so a block written with it is still recognised and replaced.
+_NOTE_POINTER_PY = _NOTE_POINTER.replace("Full note: python ", "Full note: %s " % _pointer_python(), 1)
 _TRACE_TERM = re.compile(r"""matched (?:normalized term|title phrase) ['"](.+?)['"]\s*$""")
 
 
@@ -4596,8 +4624,10 @@ def _finish_block(block, emitted_ids, hits_by_id):
     """The finished block with the walk pointer and the matched-terms hint; the block unchanged on any doubt."""
     try:
         out = block
-        if RECALL_POINTER and _NOTE_POINTER in out:
-            out = out.replace(_NOTE_POINTER, _RECALL_POINTER, 1)
+        for _np in (_NOTE_POINTER_PY, _NOTE_POINTER):
+            if RECALL_POINTER and _np in out:
+                out = out.replace(_np, _RECALL_POINTER, 1)
+                break
         try:
             k = int(os.environ.get("MATHBRAIN_MATCHED_TERMS", "3") or 0)
         except ValueError:
@@ -4662,6 +4692,7 @@ def _emit(out, text):
     with lock:
         if _EMIT["abandoned"]:
             return False
+        _EMIT["written"] = True
         out.write(text)
         out.flush()
         return True
@@ -4742,7 +4773,9 @@ def _main_body_guarded(data, out):
 def main():
     """Read the UserPromptSubmit JSON; run the body under the hard ceiling. Returns "abandoned" when it gave up."""
     try:
-        data = json.load(sys.stdin)
+        # bytes, decoded as UTF-8: a text read uses the locale code page (cp1252 on Windows) and garbles the prompt
+        _buf = getattr(sys.stdin, "buffer", None)
+        data = json.loads(_buf.read().decode("utf-8", "replace")) if _buf is not None else json.load(sys.stdin)
     except Exception:
         return
     if not isinstance(data, dict):
@@ -4756,6 +4789,7 @@ def main():
     import threading
     _EMIT["lock"] = threading.Lock()
     _EMIT["abandoned"] = False
+    _EMIT["written"] = False
     _EMIT["exc"] = None
     t0 = time.time()
     worker = threading.Thread(target=_main_body_guarded, args=(data, out), name="math_sense_body", daemon=True)
@@ -4764,6 +4798,10 @@ def main():
     if worker.is_alive():
         with _EMIT["lock"]:
             _EMIT["abandoned"] = True
+            served = _EMIT.get("written")
+        if served:
+            # the block went out before the ceiling: it is not a silence, so no hard_deadline row
+            return "abandoned"
         _silence_note(data, "hard_deadline:%.0fs" % (time.time() - t0))
         return "abandoned"
     if _EMIT["exc"] is not None and os.environ.get("MATHBRAIN_DEBUG"):
@@ -5656,6 +5694,7 @@ def _main_body(data, out):
             # SelectionUnavailable (a card changed under us, an incomplete note) still refuses, as before.
             if str(exc) != "integrity_budget_exhausted":
                 _silence_note(data, "integrity:%s" % exc)
+                exc._silence_noted = True   # the outer except must not log the same refusal again
                 raise
             try:
                 _grace = float(os.environ.get("MATHBRAIN_INTEGRITY_GRACE_S",
@@ -5779,7 +5818,7 @@ def _main_body(data, out):
         header = (
             "[math-brain] leads, not verdicts - a match can expose a step as easily as support it, and none "
             "of this is independently verified: check each result's hypotheses against the step that uses it. "
-            "Full note: python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_note.py SOURCE_ID"
+            + (_NOTE_POINTER if RECALL_POINTER else _NOTE_POINTER_PY)   # the walk pointer replaces it when on
         )
         if ctx_used is not None:
             header += (" This prompt names no topic, so these follow the session's last mathematical prompt - "
@@ -5887,7 +5926,8 @@ def _main_body(data, out):
         # A swallowed exception here is the brain going silent with no trace. Record the class and reason so
         # silence under load is COUNTABLE (2026-09-12): mathbrain_silence.tsv beside surfaced.tsv.
         try:
-            _silence_note(data, "%s:%s" % (type(exc).__name__, str(exc)[:80]))
+            if not getattr(exc, "_silence_noted", False):
+                _silence_note(data, "%s:%s" % (type(exc).__name__, str(exc)[:80]))
         except Exception:
             pass
         if os.environ.get("MATHBRAIN_DEBUG"):
@@ -5997,7 +6037,8 @@ def cli_query(query):
                             twin_line[cid] = "  same result on record: %s (%s)" % (title, pid)
             except Exception:
                 twin_line = {}
-        print("Full current note: python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_note.py SOURCE_ID")
+        print("Full current note: %s ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_note.py SOURCE_ID"
+              % _pointer_python())
         reads = _review_reads([h.node.id for h in chosen])
         parts = _claim_parts([h.node.id for h in chosen])
         for hit in chosen:

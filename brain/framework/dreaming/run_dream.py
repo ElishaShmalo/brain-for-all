@@ -46,7 +46,10 @@ T_START = time.time()
 # 4 Nov 20:10: the 19:30 dream's embedding refresh loaded its model while a 13B film render made a clip, swap
 # went 2.6 -> 6.2 GB and the film's guard killed the clip (7 min lost). These steps now wait for macOS's shared
 # heavy_job.lock (the film releases it between clips) and hold it while they run. HEAVY_RUN="" turns this off.
-HEAVY_RUN = os.environ.get("HEAVY_RUN", os.path.join(HOME, "brain", "porting", "heavy_lock_run.sh"))
+# 6 Dec: off by default (the owner's call, Q17 of the sweep). The wrapper it named (~/brain/porting/heavy_lock_run.sh)
+# was never written and nothing else here takes the lock, so the steps always ran unlocked. To arm it, write the
+# wrapper and set HEAVY_RUN to its path; heavy jobs of your own must then take heavy_job.lock too.
+HEAVY_RUN = os.environ.get("HEAVY_RUN", "")
 # bm25 too (the same log): its full build ran 20:03:27-20:09:46 beside that clip, swap
 # 2.9 -> 3.7 GB at io 1710/s, before the embedding step took it to 6.2. Under the lock it delays a clip ~6 min at worst.
 HEAVY_STEPS = {"embedding refresh", "embedding refresh (retry)", "embedding publish", "bm25"}
@@ -64,6 +67,13 @@ TAIL = [
     # a class_model from 24 Nov and corrections the keyword list missed never reached the mistake section.
     ("prompt class inbox merge", ["prompt_class_inbox_merge.py", "--settle", "0"]),
     ("compact_index apply", ["compact_index.py", "apply"]),
+    # Never-built items wired 6 Dec 2026 (the owner: as much of the functionality working as possible). The associative
+    # pusher prunes .spread_fired.json to 24 h, so its history is kept here, early, where a spent budget cannot skip it
+    # (a gap of more than a day between dreams still loses pushes); and the math store's signal sidecar log is cut back
+    # when it passes 64 MB (math_recall_prebuild.py is the only code that does it; only its trim runs here, since the
+    # resident recall server keeps the prepared state warm and a full prebuild would write 460 MB).
+    ("spread push archive", ["archive_spread_fired.py", "--quiet"]),
+    ("math sidecar log trim", ["math_recall_prebuild.py", "--trim-only"], 300),
     # The macOS's ledger is partial, so a plain republish would replace Windows' rows (3,547 in October). Fetch the
     # shards from origin/main first (unmodified files only), then publish the UNION (29 Oct); --check stays strict.
     ("prompt shards fetch", ["fetch_prompt_shards.py"]),
@@ -76,7 +86,7 @@ TAIL = [
     # into place, so a capped run keeps the previous generation. Views under VIEWS_FRESH_H old are not rebuilt (a
     # deferral, see main): three dreams a day each redoing 80 min of work bought nothing.
     # the builder lives in a framework checkout and reads the brain repo; both default to macOS's layout
-    ("navigation views", [os.path.join(os.environ.get("BRAIN_FRAMEWORK_DIR") or os.path.join(HOME, "brain", "brain-framework"),
+    ("navigation views", [os.path.join(os.environ.get("BRAIN_FRAMEWORK_DIR") or os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "framework"),
                                        "manifests", "build_tools", "build_brain_architecture.py"),
                           os.environ.get("BRAIN_REPO_DIR") or os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "brain-repo"),
                           MEM], 7200),
@@ -108,11 +118,16 @@ TAIL = [
     ("ern_learn", ["ern_learn.py"]),
     ("ern_reliability", ["ern_reliability.py"]),
     ("reflex_ranking refresh", ["build_reflex_ranking.py", "--write", "--quiet"]),
+    # The graph-fire model (graph_fire/reflex_anchors_cal.json), built by hand on 6 Dec at the owner's yes (Q9 of the
+    # sweep): recalibrate.py re-samples typical actions from every project's newest transcripts, rebuilds the anchors,
+    # calibrates a candidate and adopts it only if it is not worse than the live one (Q165). The graph lanes stay
+    # shadow-only until graph_fire/ENABLED exists. About 20 s.
+    ("graph-fire recalibrate", ["graph_fire/recalibrate.py"]),
     ("network dream_grow", ["network/dream_grow.py"]),
     ("heed_audit trend", ["heed_audit.py", "--days", "1", "--jsonl", os.path.join(BASE, "heed_trend.jsonl")]),
     ("precision_audit", ["precision_audit.py", "--days", "2", "--exposure"]),
     ("precision mechanism split", ["precision_audit.py", "--days", "1", "--by-mechanism"]),
-    ("predict", ["predict.py", MEM]),
+    ("predict", ["predict.py", MEM, "--views-dir", VIEWS]),
     ("build_prompt_views", ["build_prompt_views.py"]),
     ("ensure_index", ["ensure_index.py", "--write"]),
     ("orphan_edges build", ["build_orphan_edges.py", "--quiet"]),
@@ -159,7 +174,30 @@ TAIL = [
     ("eval_premise_follow", ["eval_premise_follow.py"]),
     ("reflex_audit", ["reflex_audit.py"]),
     ("prediction_calibration_check", ["prediction_calibration_check.py"]),
+    # The SWS prompt's seven sleep stages (dream_prompt_sws.md), which the REM session's Bash allowlist refuses on the
+    # Mac, so before 6 Dec they ran nowhere here and the humility safety gate never ran (the owner's yes, Q139 of the
+    # sweep). Each takes about a second; each can be switched off in DREAM_STEPS_OFF.txt by its name.
+    # humility_check puts back the live hook stamps it touches, so hook liveness below still reads real fires (Q56).
+    ("reconsolidate", ["reconsolidate.py"]),
+    ("reactivation", ["reactivation.py"]),
+    ("schema_extract", ["schema_extract.py"]),
+    ("link_audit", ["link_audit.py"]),
+    ("humility_check", ["humility_check.py"]),
+    ("ascii_lint", ["ascii_lint.py"]),
+    ("eval_recall_signals", ["eval_recall_signals.py"]),
     ("hook liveness", ["hook_liveness.py"]),
+    # the owner's asks still open with nothing recorded on them for three days (6 Dec, Q161 of the sweep: only `done`
+    # closes an ask now, so the dream names the ones nobody has touched)
+    ("checklist stale asks", ["task_checklist_hook.py", "stale", "--days", "3"]),
+    # INTENTIONS.md only grew (73 open, none closed, 6 Dec): open lines older than 7 days are marked [-] with the date
+    # (the owner's yes, Q149 of the sweep; the SWS prompt's ageing paragraph, done mechanically)
+    ("intentions age", ["intentions_age.py", "--days", "7"]),
+    # finished Claude subagents into the delegation ledger route.py learns from (its running copy lives in the brain
+    # repo's delegation folder, where the hourly High broadcast runs); then the creator's weekly heed report, written to
+    # ~/Downloads once a week (--if-due prints "not due" on the other nights). Both 6 Dec 2026.
+    ("delegation hand-back harvest", [os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "brain-repo",
+                                                    "12_cognitive_architecture", "delegation", "harvest_handbacks.py")], 600),
+    ("heed weekly report", ["heed_weekly_report.py", "--if-due"], 600),
     ("curiosity", ["curiosity.py", MEM, VIEWS]),
     # the Mac twin of dream_git_sync (29 Nov 2026): a versioned local copy of the memory folder, committed every dream
     ("memory mirror commit", ["memory_mirror.py"]),
@@ -309,6 +347,8 @@ def run_step(name, argv, cap=STEP_CAP):
         return None
     cmd = [PY, "-s", script] + argv[1:]
     heavy = name in HEAVY_STEPS and HEAVY_RUN and os.path.exists(HEAVY_RUN)
+    if name in HEAVY_STEPS and HEAVY_RUN and not heavy:
+        log("heavy_job.lock wrapper not found at %s - %s runs without the lock" % (HEAVY_RUN, name))
     if heavy:
         cmd = ["/bin/zsh", HEAVY_RUN, "dream %s: %s" % (STAMP, name)] + cmd
     log("step start: %s (machine %s)%s" % (name, _machine(), " under heavy_job.lock" if heavy else ""))
@@ -395,6 +435,7 @@ def main():
         if dtype not in ("sws", "nap", "rem", "mixed"):
             dtype = "mixed"
         os.environ["DREAM_TYPE"] = dtype
+        focus_was_present = os.path.exists(os.path.join(BASE, "DREAM_FOCUS.md"))
         log("refreshing consciousness tiers + generating dream agenda (type=%s)" % dtype)
         run_step("consciousness", ["consciousness.py"], cap=900)
         # verdict files a past run left in the inbox (a merge that failed or was off, a REM run by hand) meet the agenda
@@ -441,6 +482,17 @@ def main():
                     log("REM phase did not complete (see the REM lines above) - mechanical tail still runs")
             except Exception as e:
                 log("REM phase error: %r - mechanical tail still runs" % (e,))
+        # one-shot dream focus (CONSCIOUSNESS.md; run_dream.ps1 3b): retire it once this dream has read it, rename never
+        # delete, so one focus steers one dream; a focus that appeared mid-dream is left for the next
+        _focus = os.path.join(BASE, "DREAM_FOCUS.md")
+        try:
+            if focus_was_present and os.path.exists(_focus):
+                os.replace(_focus, os.path.join(BASE, "DREAM_FOCUS.last"))
+                log("retired DREAM_FOCUS.md -> .last")
+            elif os.path.exists(_focus):
+                log("DREAM_FOCUS.md appeared mid-dream - left for the next dream")
+        except OSError as e:
+            log("focus retire failed (nonfatal): %r" % (e,))
         steps_off = _steps_off()
         log("mechanical tail starting (%d steps)" % len(TAIL))
         rcs = {}
@@ -486,7 +538,7 @@ def main():
             # one every few minutes the 1 Nov dream lost that race (401 memories left out of semantic recall). Each
             # retry rebuilds only the rows that moved (433 encoded in 45 s by hand that morning), so two are cheap.
             for _ in range(2 if name == "embedding publish" else 0):
-                if rc in (0, 75, 124):
+                if rc in (0, 75, 124) or rc is None:   # None: the step's script is not installed, a retry cannot help
                     break
                 if not _budget_cap(STEP_CAP):
                     break

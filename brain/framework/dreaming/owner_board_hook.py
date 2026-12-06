@@ -59,6 +59,20 @@ REPEAT_NOTE = ("[owner-board] unchanged since it reached this context (his messa
                " line as of now:")
 
 
+def _compacted_since(sess, at):
+    """This session compacted after the board last went to it (the compaction index once_per_context reads), so its
+    context no longer holds the board. Unknown (no session, unreadable index) is False: the hourly gate holds."""
+    if not sess:
+        return False
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from once_per_context import last_compaction_at
+        comp = last_compaction_at(sess)
+    except Exception:
+        return False
+    return bool(comp) and comp >= at - 5
+
+
 def _once(sess, full):
     """The control line goes every hour; the header and his message only once per context, again when they change,
     after a compaction or after three hours (4 Nov 2026, an agent: 2,845 chars a fire, 91 pct a repeat to the
@@ -102,7 +116,8 @@ def main():
         except Exception:
             st = {}
         now = time.time()
-        if st.get("board_mtime") == mtime and now - float(st.get("at") or 0) < EVERY_S:
+        if st.get("board_mtime") == mtime and now - float(st.get("at") or 0) < EVERY_S and not _compacted_since(
+                str(payload.get("session_id") or payload.get("thread_id") or ""), float(st.get("at") or 0)):
             return 0
         text = _once(str(payload.get("session_id") or payload.get("thread_id") or ""), board_text())
         with io.open(sp, "w", encoding="utf-8") as f:

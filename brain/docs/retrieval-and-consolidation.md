@@ -146,4 +146,5 @@ Printing less is cheaper but not yet shown to be as good. A listing with the
 title, a short id and the matched words for each hit used seven to eight times
 fewer tokens at the same wall time. Whole cards scored 83 of 100 against 34 for
 snippets on the bank, so a short listing helps only if the agent then reads the
-cards it picks with `agent_tools/math_recall.py --id <id>`.
+cards it picks with `math_recall.py --id <id>` (`agent_tools/` in the math repository, `dreaming/` in an
+installed framework).

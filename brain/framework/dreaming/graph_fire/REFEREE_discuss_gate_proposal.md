@@ -34,7 +34,8 @@ So `check()` still computes `discuss` and returns it for logging, and it suppres
 
 ## Trying again
 
-A new gate has to pass two checks before it is wired in:
+A new gate has to pass two checks before it is wired in. Both scripts sit in `dreaming/`, one level up from this
+note, so run them from there (`python3` on a Mac, `python` on Windows); some installs leave the prototype out.
 
 1. `python referee_mention_fix_proto.py`: every ACT case and every ADVERSARIAL case still blocks (no new
    false negatives), with the MENTION cases as high as you can get them. On a fresh install with no

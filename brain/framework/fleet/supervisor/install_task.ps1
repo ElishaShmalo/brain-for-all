@@ -4,8 +4,9 @@
 param([switch]$Uninstall, [switch]$RunNow)
 $ErrorActionPreference = 'Stop'
 $name = 'FleetContinuitySupervisor'
-$vbs = "$env:USERPROFILE\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\fleet\codex_continuity\launch_supervisor.vbs"
-$supervisor = "$env:USERPROFILE\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\fleet\codex_continuity\supervisor.py"
+# the install puts this folder at local\runtime\fleet\supervisor
+$vbs = "$env:USERPROFILE\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\fleet\supervisor\launch_supervisor.vbs"
+$supervisor = "$env:USERPROFILE\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\fleet\supervisor\supervisor.py"
 
 if ($Uninstall) {
     Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
@@ -14,7 +15,10 @@ if ($Uninstall) {
 }
 
 if (-not (Test-Path -LiteralPath $vbs)) { throw "missing $vbs" }
-& 'C:\Python314\python.exe' $supervisor --validate
+# the Python on PATH, the one the task's launcher (pythonw.exe from PATH) will run
+$python = (Get-Command python -ErrorAction SilentlyContinue).Source
+if (-not $python) { throw "python is not on PATH" }
+& $python $supervisor --validate
 if ($LASTEXITCODE -ne 0) { throw "continuity preflight failed: $LASTEXITCODE" }
 $user = "$env:USERDOMAIN\$env:USERNAME"
 $action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument ('//B "{0}"' -f $vbs)

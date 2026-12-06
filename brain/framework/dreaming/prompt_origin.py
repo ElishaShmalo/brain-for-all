@@ -39,7 +39,7 @@ Distinct owner asks = records with origin "owner" and no `repeat_of`.
 The live hook must stay O(1) and fail-open, so recent keys live in a small sidecar rather than a
 scan of the 66MB ledger.
 """
-import os, io, json, re, hashlib
+import os, io, json, re, hashlib, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RECENT_KEEP = 800
@@ -200,10 +200,18 @@ def save_recent(seen, order):
         while len(order) > RECENT_KEEP:
             seen.pop(order.pop(0), None)
         p = _recent_path()
-        tmp = p + ".tmp"
-        with io.open(tmp, "w", encoding="utf-8", newline="\n") as f:
-            json.dump({"seen": seen, "order": order}, f)
-        os.replace(tmp, p)
+        # a temp of its own beside the file: two hooks sharing one fixed ".tmp" name could install a torn file
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(p)), prefix=".prompt_recent.", suffix=".tmp")
+        try:
+            with io.open(fd, "w", encoding="utf-8", newline="\n") as f:
+                json.dump({"seen": seen, "order": order}, f)
+            os.replace(tmp, p)
+        except BaseException:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            raise
     except Exception:
         pass
 

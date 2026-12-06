@@ -177,7 +177,7 @@ def launch_one(sid, prompt, dry_run, mode="gentle"):
     return r.returncode
 
 
-def do_wake(sid, prompt, dry_run, force):
+def do_wake(sid, prompt, dry_run, force, mode="gentle"):
     mine = procs_for(sid)
     ent = registry_entry(sid)
     if ent.get("disabled") and not force:
@@ -214,7 +214,7 @@ def do_wake(sid, prompt, dry_run, force):
             ledger_append({"action": "refuse-rate", "sid": sid, "why": why})
             return 6
         print("state=DEAD (no live process serves %s, transcript stale) -> guarded launch" % sid[:8])
-        rc = launch_one(sid, prompt, dry_run)
+        rc = launch_one(sid, prompt, dry_run, mode)
         ledger_append({"action": "wake-launch", "sid": sid, "dry_run": dry_run, "rc": rc,
                        "evidence": "no live claude/codex process with sid in cmdline"})
         return rc
@@ -282,7 +282,7 @@ def do_wake(sid, prompt, dry_run, force):
                   "-and $kids.Count -eq 0) { Stop-Process -Id %d -Force; 'retired %d' } "
                   "else { 'SKIP %d (state changed)' }" % (pid, pid, sid[:8], pid, pid, pid))
         print((chk.stdout or chk.stderr).strip())
-    rc = launch_one(sid, prompt, dry_run=False)
+    rc = launch_one(sid, prompt, dry_run=False, mode=mode)
     ledger_append({"action": "wake-retire+launch", "sid": sid, "dry_run": False, "pids": pids,
                    "rc": rc, "evidence": "childless + quiet>=%s ticks per watch log" % streak})
     return rc
@@ -336,7 +336,7 @@ def main():
     if a.cmd == "mail":
         return do_mail(resolve_sid(a.sid), a.message, a.sender)
     if a.cmd == "wake":
-        return do_wake(resolve_sid(a.sid), a.prompt, a.dry_run, a.force)
+        return do_wake(resolve_sid(a.sid), a.prompt, a.dry_run, a.force, a.mode)
     if a.cmd == "ledger":
         try:
             for line in open(LEDGER, encoding="utf-8-sig").readlines()[-a.n:]:

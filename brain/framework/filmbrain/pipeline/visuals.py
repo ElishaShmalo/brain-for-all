@@ -32,7 +32,10 @@ CNW = (0x08000000 if os.name == "nt" else 0)
 #   1 - first version
 #   2 - card: explicit axes limits and transAxes (text was not drawing at all,
 #       and the rule spanned the full frame); image_move gains fit=True
-VERSION = 5
+#   6 - frame counts rounded, not truncated (beatfilm hands each maker a whole
+#       number of frames); specs hold whole data and every parameter; captions
+#       find Georgia on the Mac
+VERSION = 6
 
 INK = "#f4f1ea"
 GROUND = "#14161a"
@@ -93,7 +96,7 @@ def new_fig(w, h, dpi=100):
 def card(title, subtitle=None, rule=True):
     def make(path, seconds, film):
         w, h, fps = film.w, film.h, film.fps
-        n = max(int(seconds * fps), 1)
+        n = max(int(round(seconds * fps)), 1)
         p = _writer(path, w, h, fps)
         fig = new_fig(w, h)
         ax = fig.add_axes([0, 0, 1, 1])
@@ -164,7 +167,7 @@ def image_move(img_path, zoom=1.08, pan=(0.0, 0.0), caption=None, fit=False):
     def make(path, seconds, film):
         from PIL import Image
         w, h, fps = film.w, film.h, film.fps
-        n = max(int(seconds * fps), 1)
+        n = max(int(round(seconds * fps)), 1)
         im = Image.open(img_path).convert("RGB")
         iw, ih = im.size
         if fit:
@@ -195,6 +198,7 @@ def image_move(img_path, zoom=1.08, pan=(0.0, 0.0), caption=None, fit=False):
         p.stdin.close()
         p.wait()
     make.spec = ("image_move", VERSION, img_path, zoom, pan, caption, fit)
+    make.files = (img_path,)
     return make
 
 
@@ -205,7 +209,12 @@ def _caption(arr, text, w, h):
     try:
         f = ImageFont.truetype("georgia.ttf", 30)
     except Exception:
-        f = ImageFont.load_default()
+        # Pillow matches the file name exactly; the Mac's is Georgia.ttf, so ask
+        # matplotlib where Georgia (or its nearest font) lives
+        try:
+            f = ImageFont.truetype(font_manager.findfont("Georgia"), 30)
+        except Exception:
+            f = ImageFont.load_default()
     # a scrim, not a drop shadow - a shadow muddies, a scrim reads clean
     d.rectangle([0, h - 120, w, h], fill=(10, 12, 16, 190))
     d.text((70, h - 82), text, font=f, fill=(244, 241, 234, 255))
@@ -220,7 +229,7 @@ def chart_build(series, xlabel="", ylabel="", title="", annotate=None,
     asks the viewer to search it while you are still talking."""
     def make(path, seconds, film):
         w, h, fps = film.w, film.h, film.fps
-        n = max(int(seconds * fps), 1)
+        n = max(int(round(seconds * fps)), 1)
         keys = order or list(series.keys())
         p = _writer(path, w, h, fps)
         fig = new_fig(w, h)
@@ -290,8 +299,8 @@ def chart_build(series, xlabel="", ylabel="", title="", annotate=None,
         p.stdin.close()
         p.wait()
         plt.close(fig)
-    make.spec = ("chart_build", VERSION, str(series)[:400], xlabel, ylabel, title,
-                 str(annotate), str(human_band))
+    make.spec = ("chart_build", VERSION, str(series), xlabel, ylabel, title,
+                 str(annotate), str(human_band), str(order))
     return make
 
 
@@ -312,6 +321,7 @@ def clip(src, start=0.0, treat=True):
                         "-pix_fmt", "yuv420p", path],
                        creationflags=CNW, capture_output=True)
     make.spec = ("clip", VERSION, src, start, treat)
+    make.files = (src,)
     return make
 
 
@@ -333,7 +343,7 @@ def diagram(items, title="", pad=0.06):
     """
     def make(path, seconds, film):
         w, h, fps = film.w, film.h, film.fps
-        n = max(int(seconds * fps), 1)
+        n = max(int(round(seconds * fps)), 1)
         p = _writer(path, w, h, fps)
         fig = new_fig(w, h)
         ax = fig.add_axes([0, 0, 1, 1])
@@ -417,7 +427,7 @@ def diagram(items, title="", pad=0.06):
         p.stdin.close()
         p.wait()
         plt.close(fig)
-    make.spec = ("diagram", VERSION, str(items)[:600], title)
+    make.spec = ("diagram", VERSION, str(items), title)
     return make
 
 
@@ -429,7 +439,7 @@ def number(value, label="", prefix="", suffix="", compare=None, decimals=1,
     it needs a unit and a comparison, so this makes both hard to omit."""
     def make(path, seconds, film):
         w, h, fps = film.w, film.h, film.fps
-        n = max(int(seconds * fps), 1)
+        n = max(int(round(seconds * fps)), 1)
         p = _writer(path, w, h, fps)
         fig = new_fig(w, h)
         ax = fig.add_axes([0, 0, 1, 1])
@@ -460,7 +470,7 @@ def number(value, label="", prefix="", suffix="", compare=None, decimals=1,
         p.stdin.close()
         p.wait()
         plt.close(fig)
-    make.spec = ("number", VERSION, value, label, prefix, suffix, compare, decimals)
+    make.spec = ("number", VERSION, value, label, prefix, suffix, compare, decimals, count_from)
     return make
 
 
@@ -471,7 +481,7 @@ def table(rows, headers=None, title="", highlight=None):
     want noticed."""
     def make(path, seconds, film):
         w, h, fps = film.w, film.h, film.fps
-        n = max(int(seconds * fps), 1)
+        n = max(int(round(seconds * fps)), 1)
         p = _writer(path, w, h, fps)
         fig = new_fig(w, h)
         ax = fig.add_axes([0, 0, 1, 1])
@@ -519,5 +529,5 @@ def table(rows, headers=None, title="", highlight=None):
         p.stdin.close()
         p.wait()
         plt.close(fig)
-    make.spec = ("table", VERSION, str(rows)[:600], str(headers), title, highlight)
+    make.spec = ("table", VERSION, str(rows), str(headers), title, highlight)
     return make

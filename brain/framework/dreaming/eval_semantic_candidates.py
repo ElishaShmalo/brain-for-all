@@ -159,6 +159,8 @@ def main():
 
     print(f"eval_semantic_candidates (k={k}): does adding top-cosine candidates lift recall of real reads?")
     d10 = []
+    if not events:
+        raise SystemExit("eval_semantic_candidates: no retrieval event names a memory in the corpus - nothing measured")
     for split in (0.60, 0.70, 0.80):
         T = events[int(split * len(events))][0]
         pre = [e for e in events if e[0] < T]; post = [e for e in events if e[0] >= T]

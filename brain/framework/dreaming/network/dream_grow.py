@@ -40,6 +40,11 @@ def main(argv=None):
             ctypes.windll.kernel32.GetCurrentProcess(), 0x00004000)  # BelowNormal
     except Exception:
         pass
+    if os.name != "nt":
+        try:
+            os.nice(max(0, 10 - os.nice(0)))    # the Mac governor lowers no process's priority
+        except OSError:
+            pass
 
     # the memory-corpus project slug is the FULL project dir with ':' and separators
     # replaced by '-' (the transcript-dir convention: ~ -> {{BRAIN_SLUG}}),

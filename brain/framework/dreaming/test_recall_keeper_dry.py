@@ -42,15 +42,27 @@ def test_endpoint_pid_of_another_program_is_not_adopted():
 
 def test_no_store_exits_at_once():
     saved_log, saved_store = K.LOG, os.environ.pop('MATHBRAIN_STORE', None)
+    # a lock name of this test's own: the live keeper holds the one for this folder, and main() would exit 0 on it
+    saved_tag, K.TAG = K.TAG, 'test_%d_%s' % (os.getpid(), K.TAG)
     fd, name = tempfile.mkstemp(suffix='.log')
     os.close(fd)
     K.LOG = Path(name)
     try:
-        assert K.main() is None
+        try:
+            assert K.main() is None
+        except SystemExit as e:
+            raise AssertionError('main() exited (%r) before reaching the no-store check' % (e.code,))
         text = Path(name).read_text(encoding='utf-8')
         assert 'no MATHBRAIN_STORE' in text, text
     finally:
-        K.LOG = saved_log
+        K.LOG, K.TAG = saved_log, saved_tag
+        if K._INSTANCE is not None and not K.WINDOWS:
+            K._INSTANCE.close()
+            try:
+                os.remove(K._INSTANCE.name)
+            except OSError:
+                pass
+            K._INSTANCE = None
         if saved_store is not None:
             os.environ['MATHBRAIN_STORE'] = saved_store
         os.remove(name)

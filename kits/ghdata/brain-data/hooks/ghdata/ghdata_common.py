@@ -68,27 +68,190 @@ def off(flag):
     return os.path.exists(os.path.join(STATE, flag))
 
 
-def calls(cmd, cwd=None):
-    """Every ghdata.py call in a Bash command: [(verb, args, cwd)], args after the verb, env prefixes dropped; cwd is
-    the folder the call runs in, following any `cd DIR` earlier in the command."""
-    out = []
+SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
+KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "(", "time"}
+# wrappers that run the command after them, with the options of theirs that take a value
+WRAPPERS = {"sudo": {"-u", "-g", "-C", "-h", "-p", "-U", "-D"}, "env": {"-u", "-C", "-S"}, "command": set(),
+            "nohup": set(), "nice": {"-n"}, "exec": {"-a"}, "timeout": {"-s", "-k"}, "caffeinate": {"-t", "-w"},
+            "xargs": {"-n", "-I", "-L", "-P", "-d", "-s", "-E", "-a"}, "builtin": set()}
+HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+
+
+def _strip_prefix(toks):
+    """The words of a simple command from the command it runs: assignments, shell keywords, a subshell's '(' and the
+    wrappers above (with their options) taken off the front."""
+    i = 0
+    while i < len(toks):
+        t = toks[i].lstrip("({")
+        if not t or t in KEYWORDS or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", t):
+            i += 1
+            continue
+        w = os.path.basename(t)
+        if w in WRAPPERS:
+            i += 1
+            while i < len(toks) and (toks[i].startswith("-") or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", toks[i])):
+                i += 2 if toks[i] in WRAPPERS[w] else 1
+            if w == "timeout" and i < len(toks):
+                i += 1                                   # the duration
+            continue
+        return [t] + toks[i + 1:]
+    return []
+
+
+def _closing(cmd, i, opener):
+    """Index just past the ')' or '`' that closes the substitution starting at i (after '$(' or '`')."""
+    depth, q = 1, None
+    while i < len(cmd):
+        c = cmd[i]
+        if q:
+            if c == q:
+                q = None
+            elif c == "\\" and q == '"':
+                i += 1
+        elif c == "\\":
+            i += 1
+        elif c in "'\"" and opener == "(":
+            q = c
+        elif opener == "`" and c == "`":
+            return i + 1
+        elif opener == "(" and c == "(":
+            depth += 1
+        elif opener == "(" and c == ")":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return len(cmd)
+
+
+def _split_top(cmd):
+    """(segments, inner): the simple-command texts of a Bash command, split at ; & && || | and newlines outside quotes;
+    each $( ... ) and `...` becomes a placeholder word in its segment and its text goes to inner, to be read as commands
+    too. A here-document's body is data and is left out (`cat > f <<EOF` with a gh line in it is not a gh call), except
+    when a shell reads it (`bash <<EOF`): then the body goes to inner. A comment is left out."""
+    segs, inner, buf, q, i = [], [], [], None, 0
+    pending = []                                  # here-documents opened on this line: (marker, read by a shell)
+    while i < len(cmd):
+        c = cmd[i]
+        if q == "'":
+            buf.append(c)
+            if c == "'":
+                q = None
+            i += 1
+            continue
+        if c == "\\" and i + 1 < len(cmd):
+            if cmd[i + 1] == "\n" and not q:
+                i += 2                            # a line continued
+                continue
+            buf.append(cmd[i:i + 2])
+            i += 2
+            continue
+        if q == '"':
+            if c == '"':
+                q = None
+                buf.append(c)
+                i += 1
+                continue
+        if c in "'\"" and not q:
+            q = c
+            buf.append(c)
+            i += 1
+            continue
+        if cmd.startswith("$(", i) and not cmd.startswith("$((", i):
+            j = _closing(cmd, i + 2, "(")
+            inner.append(cmd[i + 2:j - 1])
+            buf.append("_SUBST_")
+            i = j
+            continue
+        if c == "`":
+            j = _closing(cmd, i + 1, "`")
+            inner.append(cmd[i + 1:j - 1])
+            buf.append("_SUBST_")
+            i = j
+            continue
+        if q:
+            buf.append(c)
+            i += 1
+            continue
+        if c == "#" and (not buf or buf[-1][-1:].isspace() or buf[-1][-1:] in ";|&("):
+            while i < len(cmd) and cmd[i] != "\n":
+                i += 1
+            continue
+        m = HEREDOC.match(cmd, i) if c == "<" else None
+        if m:
+            first = _strip_prefix("".join(buf).split())
+            pending.append((m.group(2), bool(first) and os.path.basename(first[0]) in SHELLS))
+            buf.append(m.group(0))
+            i = m.end()
+            continue
+        if c == "\n" or c == ";" or c == "|" or (c == "&" and not (buf and buf[-1][-1:] in "<>")
+                                                and not cmd.startswith("&>", i)):
+            segs.append("".join(buf))
+            buf = []
+            i += 2 if cmd[i:i + 2] in ("&&", "||", "|&", ";;") else 1
+            if c == "\n" and pending:
+                for marker, shell in pending:
+                    body = []
+                    while i < len(cmd):
+                        e = cmd.find("\n", i)
+                        line = cmd[i:] if e < 0 else cmd[i:e]
+                        i = len(cmd) if e < 0 else e + 1
+                        if line.strip() == marker:
+                            break
+                        body.append(line)
+                    if shell:
+                        inner.append("\n".join(body))
+                pending = []
+            continue
+        buf.append(c)
+        i += 1
+    segs.append("".join(buf))
+    return [s for s in segs if s.strip()], inner
+
+
+def simple_commands(cmd, cwd=None, depth=0):
+    """[(words, cwd)] of every simple command a Bash command runs, the words from the command itself on (assignments,
+    keywords and wrappers like sudo taken off), looking inside `bash -c '...'`, $( ... ), backticks and a here-document
+    a shell reads; cwd follows any `cd DIR` before it. A script run by name (`bash publish.sh`) is not looked into."""
     cwd = cwd or os.getcwd()
-    for seg in re.split(r"&&|\|\||;|\n|\|", cmd):
+    segs, inner = _split_top(cmd)
+    out = []
+    for seg in segs:
         try:
             toks = shlex.split(seg)
         except ValueError:
             toks = seg.split()
+        toks = _strip_prefix(toks)
+        if not toks:
+            continue
         if len(toks) >= 2 and toks[0] in ("cd", "pushd"):
             cwd = resolve(toks[1], cwd)
             continue
-        if not TOOL_RE.search(seg):
+        if (os.path.basename(toks[0]) in SHELLS and len(toks) >= 3 and re.match(r"^-[A-Za-z]*c[A-Za-z]*$", toks[1])
+                and depth < 4):
+            out += simple_commands(toks[2], cwd, depth + 1)
             continue
+        out.append((toks, cwd))
+    if depth < 4:
+        for text in inner:
+            out += simple_commands(text, cwd, depth + 1)
+    return out
+
+
+def calls(cmd, cwd=None):
+    """Every ghdata.py call in a Bash command: [(verb, args, cwd)], args after the verb, env prefixes dropped; cwd is
+    the folder the call runs in, following any `cd DIR` earlier in the command. Calls inside `bash -c`, $( ... ) and
+    the like count (simple_commands)."""
+    out = []
+    if not TOOL_RE.search(cmd):
+        return out
+    for toks, ecwd in simple_commands(cmd, cwd or os.getcwd()):
         i = next((k for k, t in enumerate(toks) if t.endswith("ghdata.py")), None)
         if i is None or i + 1 >= len(toks) or toks[i + 1] not in VERBS:
             continue
         args = toks[i + 2:]
         k = next((j for j, t in enumerate(args) if re.match(r"^\d?[<>]", t)), None)
-        out.append((toks[i + 1], args if k is None else args[:k], cwd))      # redirections are not arguments
+        out.append((toks[i + 1], args if k is None else args[:k], ecwd))      # redirections are not arguments
     return out
 
 
@@ -279,19 +442,15 @@ def write_rows(path, rows):
     os.replace(tmp, path)
 
 
+def gh_calls(cmd, cwd=None):
+    """[(words, cwd)] of the simple commands that are themselves `gh ...` calls (not mentions of one: a quoted string,
+    a here-document's text), wrapped ones too (sudo, bash -c, X=$(gh ...))."""
+    return [(t, c) for t, c in simple_commands(cmd, cwd) if os.path.basename(t[0]) == "gh"]
+
+
 def gh_segments(cmd):
-    """The token lists of the segments of a command that are themselves `gh ...` calls (not mentions of one)."""
-    out = []
-    for seg in re.split(r"&&|\|\||;|\n|\|", cmd):
-        try:
-            toks = shlex.split(seg)
-        except ValueError:
-            toks = seg.split()
-        while toks and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", toks[0]) or toks[0] in ("command", "env", "do", "then")):
-            toks = toks[1:]
-        if toks and os.path.basename(toks[0]) == "gh":
-            out.append(toks)
-    return out
+    """The token lists of the `gh ...` calls in a command (gh_calls without the folders)."""
+    return [t for t, _ in gh_calls(cmd)]
 
 
 def event_of(d):

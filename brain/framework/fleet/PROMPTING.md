@@ -5,6 +5,10 @@ whether it is mid-task, sitting idle at its prompt, or dead - without creating d
 and without killing the wrong process. Written 2026-07-12 after the triple relaunch wave
 that morning; pairs with README.md (recovery) in this directory.
 
+On macOS run every `python` command here as `python3` (macOS has no `python`), with `/` paths under
+`~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/fleet/`. The .ps1 launchers have a POSIX twin there, `fleet_mac.py`
+(register, launch-one, relaunch, killall, status; README.md lists the commands), which nudge.py calls on a Mac.
+
 ## The state machine: three states, three medicines
 
 Every fleet agent is in exactly one of these states, and each has ONE correct way to
@@ -96,6 +100,8 @@ One command, once:
 
     powershell -File <HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\fleet\relaunch.ps1 -Faithful
 
+(on a Mac: `python3 fleet_mac.py relaunch --faithful`)
+
 It reads the registry (which registry_refresh keeps fresh every turn), skips anyone still
 alive, and reproduces each agent the way it was running. It now also takes a pass-lock so
 a second recovery pass inside 10 minutes (a second agent "helping", a double-click) skips
@@ -158,7 +164,7 @@ an advisory reflex channel in `~/.codex/hooks.json` on UserPromptSubmit + PreToo
 an arbitrary-mail channel: use the mesh (they poll digests) or wake an idle session for
 mail. Their transcripts live under ~/.codex/sessions (health.py and status.ps1 both know).
 
-There is also a dedicated peer system for codex continuity: `fleet\codex_continuity\`
+There is also a dedicated peer system for codex continuity: `fleet\supervisor\` (Windows)
 (built 2026-07-12 by a codex supervisor agent) - manifest-enrolled headless resume with a
 fixed continuation envelope, minute-cadence roster, singleton locks, windowless. For
 sustained codex supervision prefer enrolling a session there over ad-hoc wakes; the two

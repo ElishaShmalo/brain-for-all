@@ -44,7 +44,8 @@ import sys
 import time
 
 HOME = os.path.expanduser("~").replace("\\", "/")
-PROJ = os.path.join(os.path.expanduser("~"), ".claude", "projects", (os.environ.get("BRAIN_SLUG") or os.path.expanduser("~").replace(":", "-").replace(chr(92), "-").replace("/", "-")))
+# the fallback follows Claude Code's folder rule: every character other than a letter, digit or "-" becomes "-"
+PROJ = os.path.join(os.path.expanduser("~"), ".claude", "projects", (os.environ.get("BRAIN_SLUG") or re.sub(r"[^A-Za-z0-9-]", "-", os.path.expanduser("~"))))
 MEMDIR = (HOME + "/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/memory").lower()   # the brain home's memory folder (moved 29 Nov 2026)
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -71,7 +72,7 @@ RCLONE_RX = re.compile(r"\b(" + "|".join(re.escape(x) for x in (os.environ.get("
 DB_RX = re.compile(r"([A-Za-z0-9_.-]+\.(?:sqlite3|sqlite|db))\b")
 SRV_RX = re.compile(r"(/srv/[a-z0-9_]+|/raid\b|/var/local\b)")
 TASK_RX = re.compile(r"\bT-20\d{6}-\d{3}\b")
-ASK_HOOK_RX = re.compile(r"\[checklist\][^\n]{0,120}?(?:follow-up is on|registered as|your entry)\s+(T-20\d{6}-\d{3})")
+ASK_HOOK_RX = re.compile(r"\[checklist\][^\n]{0,120}?(?:follow-up is on|registered as|registered the ask as|repeated ask is|your entry)\s+(T-20\d{6}-\d{3})", re.I)
 RECALL_RX = re.compile(r"(?m)^\s*\d+\.\d+\s+\[[^\]]*\]\s+([a-z0-9_]{8,})\s*$")
 SERVED_RX = re.compile(r"this reminds me of `([a-z0-9_]+)`")
 SCAR_RX = re.compile(r"->\s*\[\[([a-z0-9_]+)")
@@ -562,6 +563,10 @@ def scan_file(path, start, emit, stats, end=None):
                         m = re.search(r"brain\.py\s+remember\s+([a-z0-9_]{8,})", cmd)
                         if m:
                             extra.append(("memw", m.group(1)))
+                    # `brain.py node <slug>` is how a memory is read after a recall (the footer recall prints says
+                    # so); it named no path, so the search it answered was judged "nothing opened" and dropped
+                    for m in re.finditer(r"brain\.py\s+node\s+([A-Za-z0-9][A-Za-z0-9_-]{2,})", cmd):
+                        extra.append(("mem", m.group(1).lower()))
                 seen = set()
                 for pth in paths:
                     for kind, nid in path_nodes(pth, cwd if name in ("Bash", "PowerShell") else None):
@@ -613,7 +618,14 @@ def seed_from_transcript(path, now=None, window=600.0, k=40, tail_bytes=4 << 20)
 
 
 def polite():
-    """BelowNormal, and opted out of Windows power throttling (a throttled windowless job ran 4-10x slower, 25 Sep)."""
+    """BelowNormal, and opted out of Windows power throttling (a throttled windowless job ran 4-10x slower, 25 Sep).
+    Elsewhere: nice 10, set absolutely (a process already at 10 or more is left so)."""
+    if os.name != "nt":
+        try:
+            os.setpriority(os.PRIO_PROCESS, 0, max(10, os.getpriority(os.PRIO_PROCESS, 0)))
+        except OSError:
+            pass
+        return
     try:
         import ctypes
         import ctypes.wintypes as w

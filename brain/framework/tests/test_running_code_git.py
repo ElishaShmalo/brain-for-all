@@ -30,6 +30,7 @@ def test_script_of():
     assert R.script_of(["python3", "-c", "print(1)"]) is None
     assert R.script_of(["python3", "-m", "http.server"]) is None
     assert R.script_of(["/bin/zsh", "x.py"]) is None
+    assert R.script_of(["pythonw.exe", "gov.py"]) == "gov.py"      # Windows background jobs run under pythonw
 
 
 def test_states(tmp_path):
@@ -42,6 +43,17 @@ def test_states(tmp_path):
     outside = tmp_path / "loose.py"
     outside.write_text("x = 1\n")
     assert R.git_state(str(outside)) is None
+
+
+def test_ignored_is_not_clean(tmp_path):
+    work = _repo(tmp_path)
+    (work / ".gitignore").write_text("local/\n")
+    _git(work, "add", ".gitignore")
+    _git(work, "commit", "-q", "-m", "ignore")
+    _git(work, "push", "-q", "origin", "HEAD")
+    (work / "local").mkdir()
+    (work / "local" / "gov.py").write_text("print(4)\n")
+    assert R.git_state(str(work / "local" / "gov.py"))[1] == "ignored"
 
 
 def test_unpushed(tmp_path):

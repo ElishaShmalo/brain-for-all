@@ -18,8 +18,9 @@ def check(cond, what):
     fails += 0 if cond else 1
 
 
+# the shipped defaults plus the overrides below, never the live policy.json (live tuning must not move a test; the line
+# that merged it called a load_policy live_membrane never had)
 pol = dict(lm.DEFAULT_POLICY) if hasattr(lm, "DEFAULT_POLICY") else {}
-pol.update(lm.load_policy() if hasattr(lm, "load_policy") else {})
 pol.update({"serve_mem": True, "serve_place": True, "serve_err": False, "serve_attr": False, "serve_word": False,
             "serve_verdict": False, "serve_orders": False, "serve_successor": False, "hold_every": 4,
             "hold_every_diffuse": 2,

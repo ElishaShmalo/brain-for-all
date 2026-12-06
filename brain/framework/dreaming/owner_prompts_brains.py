@@ -71,6 +71,7 @@ DELTA_MAX_GAP_S = 80 * 60
 ACTIVE_KEEP_S = 3 * 3600    # a film or math brain nothing pointed at for this long before a compaction is not re-sent
 TOUCH_EVERY_S = 600         # a brain's last touch is written at most this often (no state write per tool step)
 SELF = os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/owner_prompts_brains.py")
+PY = "python" if os.name == "nt" else "python3"   # the command an agent is told to run (macOS has no `python`)
 # the budget (v2, 8 Oct): a brain's block is ONE part, header included; a delta is capped; a tool step sends nothing
 FIRST_MAX = int(os.environ.get("OWNER_PROMPTS_FIRST_MAX", "8800"))
 DELTA_MAX = int(os.environ.get("OWNER_PROMPTS_DELTA_MAX", "3000"))
@@ -263,7 +264,8 @@ PROJECT_MATH_RX = re.compile(r"math[-_]?brain|math[-_]open[-_]problems|open[-_]p
 def project_brains(transcript):
     """The brains a session works in by its project folder alone (empty for Codex: its rollout path names no project)."""
     name = os.path.basename(os.path.dirname(str(transcript or "")))
-    if not name.startswith("C--"):
+    # a Claude project folder: C--Users-<name>-<project> (any drive letter) on Windows, -Users-<name>-... / -home-<name>-... on macOS and Linux
+    if not re.match(r"[A-Za-z]--|-", name):
         return set()
     out = set()
     if PROJECT_MOVIE_RX.search(name):
@@ -567,8 +569,8 @@ def brain_block(host, bm, b, touched, now, limit=None, sess8=""):
             "newest first. Sent once per context (again after a compaction), then only his new important prompts, "
             "hourly. His later words win over an earlier task." % (b, n_all, POOL_N, ps[0]["ts"][:16],
                                                                    ps[-1]["ts"][:16], FULL_HOURS, OWN_CUT, PASTE_CUT))
-    foot_fmt = ("[owner-prompts] shown %d of the %d lines (re-asks folded); all of them: python %s --show %s. Never "
-                "mark the checklist seen yourself.")
+    foot_fmt = ("[owner-prompts] shown %d of the %d lines (re-asks folded); all of them: " + PY + " %s --show %s. "
+                "Never mark the checklist seen yourself.")
     room = limit - len(head) - 1 - len(foot_fmt % (99999, 99999, SELF, b)) - 1 - (ALSO_MAX + 1) - 8
     sb = host.standing_block(host.standing(bm, None, now, min_n=2)[:6], min(STANDING_MAX, max(0, room // 4)),
                              "WHAT HE KEEPS SAYING (%s brain):" % b, quote=100)
@@ -641,7 +643,7 @@ def brain_delta(host, bm, b, since, now, sess8, touched=(), limit=None):
     order = sorted(by, key=lambda t: (t not in (touched or ()), -max(_epoch(p["ts"]) for p in by[t])))
     head = ("[owner-prompts] HIS NEW IMPORTANT PROMPTS for the %s brain since %s (%d; this context already holds the "
             "block sent at its start):" % (b, time.strftime("%H:%M", time.localtime(since)), len(new)))
-    foot_fmt = "  and %d more: python %s --show %s"
+    foot_fmt = "  and %d more: " + PY + " %s --show %s"
     room = limit - len(head) - 1 - len(foot_fmt % (99999, SELF, b)) - 1 - 8
     ls, k, n, named = _fill(host, bm, order, by, room, sess8, now)
     out = [head] + ls
@@ -684,8 +686,8 @@ def _topic(host, text):
 def nudge_line(sess, prompt):
     pid = prompt_id(str(sess)[:8], prompt)
     return ("[owner-prompts] no rule could judge his prompt just now (id %s). If it only continues or pings (\"keep "
-            "working\", \"ok\"), record: python %s --verdict %s DROP --by <your agent id>   (unsure = KEEP, which needs "
-            "nothing)\n" % (pid, SELF, pid))
+            "working\", \"ok\"), record: %s %s --verdict %s DROP --by <your agent id>   (unsure = KEEP, which needs "
+            "nothing)\n" % (pid, PY, SELF, pid))
 
 
 def decide_core(host, event, sess, prompt, st, now, comp_at, hint, loader, only=None, proj=()):
@@ -1039,7 +1041,7 @@ def controls(host):
         p12, st = fire("UserPromptSubmit", "sessA0001", "queue the lanes for the new law, next hour", st, h0 + 185 * 60)
         d = "".join(p12)
         check("3 a delta too big for its cap is cut to DELTA_MAX with an 'and N more' line and the command",
-              kind(p12) == ["delta:main"] and len(d) <= DELTA_MAX and re.search(r"  and \d+ more: python \S+ --show main", d)
+              kind(p12) == ["delta:main"] and len(d) <= DELTA_MAX and re.search(r"  and \d+ more: python3? \S+ --show main", d)
               and "order 39" in d)
         old = {"mode": "simple", "served_at": now - 100,
                "pending": ["[owner-prompts] HIS PROMPTS - part 2 of 71 (continuing the delivery started 10:00)\nold block text"]}
@@ -1078,6 +1080,11 @@ def controls(host):
               and project_brains(os.path.join(tmp, "C--Users-me-open-problems", "x.jsonl")) == {"math"}
               and project_brains(os.path.join(tmp, "C--Users-me", "x.jsonl")) == set()
               and project_brains(os.path.expanduser("~/.codex/sessions/2026/10/08/rollout-x.jsonl")) == set())
+        check("3 the project folder on macOS and on another Windows drive: the same brains, home still none",
+              project_brains(os.path.join(tmp, "-Users-me-movie-projects", "x.jsonl")) == {"movie"}
+              and project_brains(os.path.join(tmp, "-Users-me-research-math-open-problems", "x.jsonl")) == {"math"}
+              and project_brains(os.path.join(tmp, "D--work-open-problems", "x.jsonl")) == {"math"}
+              and project_brains(os.path.join(tmp, "-Users-me", "x.jsonl")) == set())
         os.makedirs(os.path.dirname(pm), exist_ok=True)
         with io.open(pm, "w", encoding="utf-8") as f:
             f.write(json.dumps({"type": "user", "message": {"role": "user", "content": "hi"}}) + "\n")
@@ -1274,6 +1281,8 @@ def seed(host, judge_dir=None):
                 if ln.startswith("#") or not ln.strip():
                     continue
                 f = ln.rstrip("\n").split("\t")
+                if len(f) < 2:
+                    continue   # an id with no verdict: nothing to record
                 judged[f[0]] = (f[1].upper(), "judge:" + (f[2] if len(f) > 2 else ""))
     byid = {}
     for c in cl:
@@ -1493,7 +1502,7 @@ def main(argv=None):
         want = argv[i + 1] if len(argv) > i + 1 and argv[i + 1] in BRAINS else "all"
         bms = brain_metas(host.load(), None)[0]
         for b in (BRAINS if want == "all" else (want,)):
-            sys.stdout.write(brain_block(host, bms[b], b, [], time.time()))
+            sys.stdout.write(brain_block(host, bms[b], b, [], time.time(), limit=10 ** 9))   # all of it: no cap
         return 0
     print(__doc__)
     return 0

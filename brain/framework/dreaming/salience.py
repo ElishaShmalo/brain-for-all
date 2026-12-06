@@ -164,7 +164,9 @@ def _supersession_factor(body, mtype):
 WIKI = re.compile(r"\[\[([^\]\|#]+)\]\]")
 FM_TYPE = re.compile(r"^\s*type:\s*(\w+)", re.M)
 FM_DESC = re.compile(r"^description:\s*(.+)$", re.M)
-DATE_F = re.compile(r"(202[4-7])[_-](0[1-9]|1[0-2])[_-]?(\d{2})?")
+# a year-month followed by another year is not a date: in "..._2026_11_2026_11_13" the day would be the "20" of the
+# second year (15 memories were dated the 20th); the full date after it is taken instead
+DATE_F = re.compile(r"(202[4-7])[_-](0[1-9]|1[0-2])(?![_-]202[4-7])[_-]?(\d{2})?")
 _DATE_TAIL = re.compile(r"[_-]?20\d\d[_-]\d\d(?:[_-]\d\d)?$")
 
 # Plateau ratios from the measured 30d+ rates, anchored at feedback=0.90: project = 0.90/13
@@ -235,8 +237,12 @@ def score_corpus(mem_dir=MEM_DEFAULT, curated_names=None, bodies=None):
 
     mems = {}
     for fn in os.listdir(mem_dir):
+        # the special pages are indices and logs, not memories (curiosity.py's SKIP list)
         if not fn.endswith(".md") or fn in ("MEMORY.md", "INDEX_ARCHIVE.md",
-                                            "OPEN_QUESTIONS.md", "STATE_OF_MIND.md"):
+                                            "OPEN_QUESTIONS.md", "STATE_OF_MIND.md",
+                                            "PREDICTIONS.md", "MISTAKES.md", "MODEL_OF_PARTNER.md",
+                                            "AUTOBIOGRAPHY.md", "FASCINATIONS.md", "THE_OTHER_MINDS.md",
+                                            "GROWTH.md", "CURIOSITY.md", "SALIENCE.md", "RECENT_BRAIN.md", "STATS.md"):
             continue
         p = os.path.join(mem_dir, fn)
         if not os.path.isfile(p):
@@ -245,6 +251,11 @@ def score_corpus(mem_dir=MEM_DEFAULT, curated_names=None, bodies=None):
         if body is None:
             body = _read(p)
         head = body[:1600]
+        # the emotional lexicons read the memory's own words: the frontmatter (its name, description, type and status
+        # lines) is cut first (6 Dec 2026, the owner's yes, Q160 of the sweep). A description that names a scar,
+        # "verified" in a status line or "fix" in a slug read as joy, so recorded mistakes showed as wins.
+        fm = re.match(r"\A---\s*\n.*?\n---\s*\n", body, re.S)
+        lex_head = (body[fm.end():] if fm else body)[:1600]
         dm = DATE_F.search(fn) or DATE_F.search(FM_DESC.search(body).group(1) if FM_DESC.search(body) else "")
         date = f"{dm.group(1)}-{dm.group(2)}-{dm.group(3) or '01'}" if dm else None
         if not date:
@@ -256,7 +267,7 @@ def score_corpus(mem_dir=MEM_DEFAULT, curated_names=None, bodies=None):
         if date and date > today:
             date = None
         mems[fn] = {
-            "body": body, "head": head, "date": date, "mtime": os.path.getmtime(p),
+            "body": body, "head": lex_head, "date": date, "mtime": os.path.getmtime(p),
             "type": _infer_type(fn, body), "links": set(WIKI.findall(body)),
         }
 
@@ -435,6 +446,9 @@ def main():
     vals = [s["salience"] for s in scores.values()]
     vals.sort()
     n = len(vals)
+    if not n:   # a fresh install's memory folder is empty until the first memory is filed
+        print("salience scored 0 memories")
+        return
     print(f"salience scored {n} memories; "
           f"median={vals[n//2]:.0f} p10={vals[n//10]:.0f} p90={vals[9*n//10]:.0f} "
           f"vivid(>70)={sum(1 for v in vals if v>70)} faded(<25)={sum(1 for v in vals if v<25)}")

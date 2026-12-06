@@ -25,6 +25,10 @@ Claude Code: plain text through hook_dispatch.py. Codex: --codex prints JSON hoo
 to ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/motivation_hooks/fires.jsonl. Silent on any error. A file ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/motivation_hooks/OFF silences it.
 MOTIVATION_STATE and MOTIVATION_FIRES override the stores (tests). Other uses: --selftest, --status,
 --pick <kind> (print one line of that kind; --pick list names the kinds)."""
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import hashlib
 import json
 import os
@@ -61,6 +65,8 @@ REFUSAL_RE = re.compile(
     r"refus|denied|\bdeny\b|not allowed|forbidden|blocked|\bguard\b|\bbanned?\b|\bhis call\b|"
     r"needs? (?:his|a) (?:word|card|approval)|approval card|security card|permission|must not|"
     r"\bnever (?:run|start|ssh|use|touch|send)\b|rejected|declined|doesn't want|does not want|\blaw\b", re.I)
+# the system's own errors that share those words but are no rule: a closed port, a file mode, a push behind the remote
+NOT_A_RULE_RE = re.compile(r"connection refused|permission denied|\[rejected\]|updates were rejected", re.I)
 CANNOT_RE = re.compile(
     r"\bi (?:can ?not|can't|am unable to|could ?n[o']t|couldn't)\b|\bnot possible\b|\bimpossible\b|"
     r"\bthere is no way\b|\bno way to\b|\bunable to\b", re.I)
@@ -255,7 +261,7 @@ def decide(data, st, now, sid, last_text=None):
         if data.get("is_interrupt"):
             return None, None
         err = error_text(data)
-        if REFUSAL_RE.search(err[:800]):        # a rule said no: never counted as a stuck failure
+        if REFUSAL_RE.search(NOT_A_RULE_RE.sub(" ", err[:800])):   # a rule said no: never counted as a stuck failure
             return ("rule_stopped", "strong") if now - last_fire >= GAP_STRONG else (None, None)
         if BARE_EXIT_RE.fullmatch(err):         # exit 1 and nothing else: a search that found nothing
             return None, None

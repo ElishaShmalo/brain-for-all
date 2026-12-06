@@ -140,11 +140,12 @@ python -m math_brain.nightly run --store brain.sqlite --queue queue.jsonl --requ
 
 The digest it prints ends with the open requests by day, as `backlog` shows them.
 
-When `MATH_BRAIN_REQUESTS` is set, `agent_tools/math_recall.py --id` ends a walk with one `[request]` line for each request that asked about, produced or was answered by an opened card.
+When `MATH_BRAIN_REQUESTS` is set, the math repository's `agent_tools/math_recall.py --id` (not the framework's copy in `dreaming/`) ends a walk with one `[request]` line for each request that asked about, produced or was answered by an opened card.
 
 ## Without installing the package
 
-`examples/field_brain_starter` reads and writes the same ledger with the standard library alone. `ledger.py` has
+The field-brain starter (`examples/field_brain_starter/` in the math repository, [math-brain-public](https://github.com/{{UPSTREAM_OWNER}}/math-brain-public/tree/main/examples/field_brain_starter); a brain-for-all install does not include it) reads and writes the same ledger with the
+standard library alone. `ledger.py` has
 `ask`, `link`, `drop` and `list` (`--repeats` for the requests asked on two or more days), `recall.py` lists the
 earlier requests that match a question after the records it found, and `hooks/request_hook.py` is the prompt
 hook. A ledger can move between the two: the package reads what the starter wrote and the other way round. The

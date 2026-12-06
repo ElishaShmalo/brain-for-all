@@ -53,6 +53,7 @@ _METRIC_SURFACES = {
     "UserPromptSubmit": "prompt",
     "PreToolUse": "pre_action",
     "PostToolUse": "post_action",
+    "PostToolUseFailure": "post_action",   # wired 6 Dec 2026 (the owner's yes, Q70 of the sweep)
     "Stop": "report",
 }
 _METRIC_RUNTIMES = frozenset(("claude", "codex", "cli"))
@@ -366,8 +367,10 @@ def event_from_payload(payload: Mapping[str, Any]) -> Optional[Event]:
         return None
     tool_input = payload.get("tool_input") or {}
     tool_name = str(payload.get("tool_name") or payload.get("tool") or "")
-    response = payload.get("tool_response") or payload.get("response") or ""
-    outcome_hint = _structured_outcome(payload, response)
+    # a PostToolUseFailure payload carries the failure text under "error" and no tool_response; the event itself says
+    # the call failed
+    response = payload.get("tool_response") or payload.get("response") or payload.get("error") or ""
+    outcome_hint = "failure" if event_name == "PostToolUseFailure" else _structured_outcome(payload, response)
     session = str(payload.get("session_id") or payload.get("session") or "unknown")
     projection_truncated = False
     extra_features: set[str] = set()

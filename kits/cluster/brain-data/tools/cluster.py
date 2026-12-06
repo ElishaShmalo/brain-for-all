@@ -268,18 +268,23 @@ def lock_file(f, block=True):
 
 def log(line):
     os.makedirs(sp("logs"), exist_ok=True)
-    with open(sp("logs", "cluster.log"), "a") as f:
+    with open(sp("logs", "cluster.log"), "a", encoding="utf-8") as f:
         f.write(f"{now()} {C.agent} {line}\n")
 
 
 # ---- ledger and budget ----------------------------------------------------------------------------------------------
 
 def jsonl(path):
-    try:
-        with open(path) as f:
-            return [json.loads(l) for l in f if l.strip()]
-    except FileNotFoundError:
-        return []
+    for attempt in range(50):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return [json.loads(l) for l in f if l.strip()]
+        except FileNotFoundError:
+            return []
+        except PermissionError:         # Windows: a writer holds its msvcrt lock (lock_file) for one short write
+            if attempt == 49:
+                raise
+            time.sleep(0.1)
 
 
 def ledger_rows():
@@ -734,7 +739,7 @@ BANNED = [
     (re.compile(r"^\s*#SBATCH\b[^#\n]*?(?:\s)(--array\b|-a\b)", re.M), "a job array (it multiplies the core-hours)"),
     (re.compile(r"^\s*#SBATCH\b[^#\n]*?(?:\s)--exclusive\b", re.M), "--exclusive (whole nodes, more cores than asked)"),
     (re.compile(r"\b(sbatch|salloc)\b", re.M), "a script that submits more jobs"),
-    (re.compile(r"\brm\s+-[a-zA-Z]*r", re.M), "rm -r (a job must not delete folders)"),
+    (re.compile(r"\brm(?:\s+-[\w-]+)*?\s+(?:-[a-zA-Z]*[rR]|--recursive)", re.M), "rm -r (a job must not delete folders)"),
 ]
 QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
 
@@ -856,7 +861,12 @@ def v_lint(a):
 TIME_DIRECTIVE = re.compile(r"^\s*#SBATCH\b[^#\n]*?\s(?:--time[= ]\s*|-t\s*)(\d\S*)", re.M)
 ACCOUNT_DIRECTIVE = re.compile(r"^\s*#SBATCH\b[^#\n]*?\s(?:--account[= ]|-A\s*)\S", re.M)
 VALUE_OPTS = {"-t", "-n", "-N", "-p", "-J", "-c", "-o", "-e", "-A", "-q", "--time", "--ntasks", "--nodes", "--partition",
-              "--job-name", "--cpus-per-task", "--output", "--error", "--mem", "--account", "--qos", "--constraint"}
+              "--job-name", "--cpus-per-task", "--output", "--error", "--mem", "--account", "--qos", "--constraint",
+              "-C", "-D", "-G", "-L", "-M", "-b", "-d", "-i", "-m", "-w", "-x", "--begin", "--chdir", "--clusters",
+              "--comment", "--dependency", "--distribution", "--exclude", "--export", "--gpus", "--gpus-per-node",
+              "--gres", "--hint", "--input", "--licenses", "--mail-type", "--mail-user", "--mem-per-cpu",
+              "--mem-per-gpu", "--nodelist", "--ntasks-per-node", "--open-mode", "--reservation", "--signal",
+              "--wckey"}
 
 
 def opt_time(opts):
@@ -935,6 +945,10 @@ def submit(place, script, args, why, test_only, ntasks=None, cpus=None, time_=No
             ledger_add({"event": "unknown", "rid": rid, "job_hours": req["job_hours"], "error": str(e)[-300:]})
             raise RuntimeError(f"the outcome of request {rid} is unknown ({e}). It counts against the budget until "
                                f"`cluster.py settle {rid} <jobid|none>` after a look at `cluster.py status`.")
+        except BaseException as e:          # any other way out (ssh missing, an interrupt): the outcome is unknown too
+            ledger_add({"event": "unknown", "rid": rid, "job_hours": req["job_hours"],
+                        "error": (str(e) or type(e).__name__)[-300:]})
+            raise
         jobid = r.stdout.strip().split(";")[0] if r.returncode == 0 else ""
         if r.returncode != 0 or not jobid.isdigit():
             ledger_add({"event": "failed", "rid": rid, "error": (r.stderr or r.stdout).strip()[-300:]})
@@ -990,7 +1004,9 @@ def v_resubmit(a):
 
 def v_settle(a):
     q = requests().get(a.rid)
-    if not q or "unknown" not in q["events"]:
+    # an unknown outcome, or a request with no outcome at all (the process ended between the request row and sbatch's
+    # answer), is settled by hand
+    if not q or not ("unknown" in q["events"] or q["events"] == ["request"]):
         raise Refused(f"request {a.rid} has no unknown outcome to settle")
     if a.outcome == "none":
         ledger_add({"event": "settled_none", "rid": a.rid})
@@ -1038,7 +1054,8 @@ def job_states(ids):
 NEXT_STEP = {"COMPLETED": "fetch the data", "TIMEOUT": "resubmit (it continues if the code skips finished work)",
              "PREEMPTED": "resubmit", "NODE_FAIL": "resubmit", "BOOT_FAIL": "resubmit",
              "FAILED": "read `errors` and `job`, fix, push, pull, resubmit", "OUT_OF_MEMORY": "raise --mem, resubmit",
-             "CANCELLED": "find out who cancelled it before resubmitting", "DEADLINE": "resubmit"}
+             "CANCELLED": "find out who cancelled it before resubmitting", "DEADLINE": "resubmit",
+             "GONE": "neither squeue nor sacct knows it: check the job id (`job <jobid>`, `status`)"}
 
 
 def v_wait(a):
@@ -1059,11 +1076,13 @@ def v_wait(a):
     deadline = time.time() + a.max_hours * 3600
     last = {}
     down_since = None
+    misses, gone = {}, set()
     while True:
         try:
             st = job_states(ids)
-        except Down:
-            # the machine slept or the VPN dropped: the jobs keep running on the cluster; wait for the next login
+        except (Down, Refused):
+            # the machine slept or the VPN dropped (a dead link can hang a call past its timeout, which reads as
+            # Refused): the jobs keep running on the cluster; wait for the next login
             if down_since is None:
                 down_since = now()
                 say(f"{now()[:16]} the connection is down; waiting for the user to log in again "
@@ -1076,11 +1095,22 @@ def v_wait(a):
         if down_since is not None:
             say(f"{now()[:16]} connection back (down since {down_since[:16]})")
             down_since = None
+        # a job neither squeue nor sacct knows (a mistyped id, purged accounting) on three answered polls in a row is
+        # GONE, as the watcher marks it, instead of being waited on until --max-hours
+        for j in ids:
+            if j in st:
+                misses.pop(j, None)
+            else:
+                misses[j] = misses.get(j, 0) + 1
+                if misses[j] >= 3:
+                    gone.add(j)
+        for j in gone:
+            st.setdefault(j, ("GONE", "", ""))
         for j in ids:
             if j in st and st[j][0] != last.get(j):
                 say(f"{now()[:16]} job {j}: {st[j][0]} (elapsed {st[j][1]})")
                 last[j] = st[j][0]
-        if ids and all(j in st and st[j][0] in TERMINAL for j in ids):
+        if ids and all(j in st and st[j][0] in TERMINAL | {"GONE"} for j in ids):
             say("all ended:")
             for j in ids:
                 s, el, code = st[j]
@@ -1095,7 +1125,8 @@ def v_wait(a):
 RUN_BANNED = [
     (re.compile(r"(?<![\w.-])(sbatch|srun|salloc|scancel|scontrol)(?![\w.-])"),
      "job control goes through submit, resubmit and cancel, so the budget and the ledger stay right"),
-    (re.compile(r"(?<![\w.-])rm\s+(-[a-zA-Z]*[rR]|--recursive)"), "rm -r: deleting folders on the cluster is the user's to do"),
+    (re.compile(r"(?<![\w.-])rm(?:\s+-[\w-]+)*?\s+(-[a-zA-Z]*[rR]|--recursive)"),
+     "rm -r: deleting folders on the cluster is the user's to do"),
 ]
 
 
@@ -1244,7 +1275,13 @@ def v_watch(a):
             continue
         if t >= week and known.get(jid, {}).get("state") not in TERMINAL | {"GONE"}:
             live.add(jid)
-    unresolved = [rid for rid, q in requests().items() if q["events"][-1] in ("request", "unknown")]
+    def recent(q):
+        try:
+            return dt.datetime.fromisoformat(q["req_ts"]).timestamp() >= week
+        except (KeyError, TypeError, ValueError):
+            return False
+    # an unresolved request keeps the watcher polling for a week; after that `cluster.py settle` is the way out
+    unresolved = [rid for rid, q in requests().items() if q["events"][-1] in ("request", "unknown") and recent(q)]
     if not (a.force or live or unresolved or not known):
         return OK
     up = connected()

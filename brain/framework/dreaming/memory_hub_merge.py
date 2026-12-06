@@ -6,6 +6,8 @@ file copy in either direction loses the other side's entries. Here an item is a 
 continuation lines. An item only the origin has goes in after the item that precedes it in the origin; a checkbox
 closed in the origin (`- [x]`) over the same open item here (`- [ ]`) takes the origin's version, because it was
 resolved on the other computer. A line the live file has is never dropped. Nothing is written without --apply.
+An origin item that reads like an item only here is taken as that item's old form and left out, unless the two carry
+different keys (a prediction id such as p14 or P-20261206-1, a mistake's leading clock time): those are two entries.
 """
 if "-h" in __import__("sys").argv[1:] or "--help" in __import__("sys").argv[1:]:
     print((__doc__ or "").strip() or "usage: python %s" % __import__("os").path.basename(__file__))
@@ -19,6 +21,20 @@ import sys
 
 PRED = re.compile(r"^- \[([ x])\] (p\d+) \|")
 CHK = re.compile(r"^(\s*- \[)([ x])\] (.*)$")
+# an item's own key: a prediction id before the first " |" (p14, P-20261206-1) or a mistake's leading date (and time);
+# an edit keeps it, so two different keys are two entries
+KEY = re.compile(r"^- (?:\[[ x]\] )?(?:([A-Za-z]+-?\d[\w-]*) \||(\d{4}-\d\d-\d\d(?:[ T]\d\d:\d\d)?)\b)")
+
+
+def _key(x):
+    m = KEY.match(x)
+    return (m.group(1) or m.group(2)) if m else None
+
+
+def _other_item(x, y):
+    """Both lines carry a key and the keys differ: two entries, however alike their templated text reads."""
+    kx, ky = _key(x), _key(y)
+    return bool(kx and ky and kx != ky)
 
 
 def _items(L):
@@ -56,13 +72,14 @@ def merge_items(lv, og):
                     conts_add.setdefault(i, []).append(c)
             prev = i
             continue
-        hit = next((y for y in live_only if _similar(f, y)), None)
+        hit = next((y for y in live_only if _similar(f, y) and not _other_item(f, y)), None)
         if hit is not None:
             mo, ml = CHK.match(f), CHK.match(hit)
             if hit in first_idx:
                 i = first_idx[hit]
                 same_item = mo and ml and (mo.group(3) == ml.group(3) or (
-                    PRED.match(f) and PRED.match(hit) and PRED.match(f).group(2) == PRED.match(hit).group(2)))
+                    PRED.match(f) and PRED.match(hit) and PRED.match(f).group(2) == PRED.match(hit).group(2)) or (
+                    _key(f) is not None and _key(f) == _key(hit)))
                 if same_item and mo.group(2) == "x" and ml.group(2) == " ":
                     LI[i][0] = f
                     replaced.append(f[:90])

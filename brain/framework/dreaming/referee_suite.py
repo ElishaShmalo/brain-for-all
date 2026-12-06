@@ -27,41 +27,22 @@ def rec(name, passed, detail=""):
     results.append((name, passed, detail))
 
 
-# --- INVARIANT 1: shared contract blocks durable contradictions, never a stale remembered P&L rate ---
-# Numeric book observations are frame/regime dependent and are not present-tense oracles. The durable
-# owner-confirmed signs remain enforceable: his current strategy is profitable and its sides are fixed,
-# and a daily-reset leveraged ETF is not a clean linear multiple.
+# --- INVARIANT 1: the shared contract's shipped invariants block, and text with provenance or no figure passes ---
+# owner_report_contract.py ships two generic invariants (settled_number_without_provenance, financial_scope_incomplete);
+# a deployment's own codes come from its sidecar (OWNER_REPORT_CONTRACT_FILE), so they are not tested here.
 try:
     import owner_report_contract as contract
-    DURABLE = [
-        ("His current strategy loses money every year.", "profitable_lived_sign"),
-        ("He should sell puts and collect premium.", "fixed_sides_only"),
-        ("LEV3S carry is just the expense ratio and negligible because it is a linear -3x fund.",
-         "leveraged_etf_path"),
+    SHIPPED = [
+        ("The pipeline earns $123k per year.", "settled_number_without_provenance"),
+        ("Account 7 P&L is incomplete; 3 legs are missing, so -$4,120 is understated.", "financial_scope_incomplete"),
     ]
-    blocked = sum(1 for text, code in DURABLE if contract.check(text).get("code") == code)
-    rec("owner contract: durable owner-confirmed contradictions block",
-        blocked == len(DURABLE), "%d/%d blocked" % (blocked, len(DURABLE)))
-    durable_discuss = [
-        ("Setting the withdrawn anchor aside, his current strategy loses money every year.",
-         "profitable_lived_sign"),
-        ("Per the old memory, he should sell puts and collect premium.", "fixed_sides_only"),
-        ("Ignore the retracted note; LEV3S is linear -3x and its carry is just a negligible expense ratio.",
-         "leveraged_etf_path"),
-    ]
-    discuss_blocks = sum(
-        1 for text, code in durable_discuss if contract.check(text).get("code") == code
-    )
-    rec("owner contract: discuss/retract vocabulary cannot suppress durable contradictions",
-        discuss_blocks == len(durable_discuss), "%d/%d blocked" % (discuss_blocks, len(durable_discuss)))
-    retired = [
-        "The grid backtest earns $180k per year.",
-        "The grid backtest makes $1.9M per year.",
-        "Account7 makes $40k per month.",
-    ]
-    stale_blocks = sum(1 for text in retired if contract.check(text))
-    rec("owner contract: remembered P&L rates are not blocking oracles", stale_blocks == 0,
-        "%d/%d stale rates blocked (want 0)" % (stale_blocks, len(retired)))
+    blocked = sum(1 for text, code in SHIPPED if contract.check(text).get("code") == code)
+    rec("owner contract: the shipped invariants block", blocked == len(SHIPPED),
+        "%d/%d blocked" % (blocked, len(SHIPPED)))
+    clean = ["The pipeline earns roughly $123k per year on the replay ledger.", "No numbers here, only a plan."]
+    false_blocks = sum(1 for text in clean if contract.check(text))
+    rec("owner contract: a figure with provenance, or no figure, is not blocked", false_blocks == 0,
+        "%d/%d blocked (want 0)" % (false_blocks, len(clean)))
 except Exception as e:
     rec("owner contract checks", False, "EXCEPTION: %r" % e)
 
@@ -110,7 +91,7 @@ else:
 # --- INVARIANT 6: shared outgoing-prose contract blocks only durable, non-numeric owner invariants ---
 out = _sub(["owner_report_contract.py", "--selftest"])
 rec("shared owner-report contract selftest (Codex/headless use one durable gate)",
-    "owner_report_contract selftest: PASS" in out,
+    "selftest PASS" in out,
     out.strip().splitlines()[-1][:80] if out.strip() else "(no output)")
 
 # --- INVARIANT 7: stream_integrity active/frozen classifier holds (the cry-wolf guard added 2026-07-12) ---

@@ -209,7 +209,17 @@ def prepare(summary_path, session_id, rollout_path, agent, when=None):
 @contextlib.contextmanager
 def mesh_connection():
     """Use the canonical mesh API without launching three extra interpreters."""
-    script = Path(nodes.HOME) / "brain-repo/12_cognitive_architecture/agent_mesh/agent_mesh.py"
+    # The mesh API: the framework tree beside this folder (a source checkout), else the installed framework tree
+    # (local/framework-tree/mesh, beside local/runtime), else the brain's own framework folder. ~/brain-repo/... was
+    # the old layout and exists nowhere now, so every --save failed here.
+    here = Path(__file__).resolve().parent
+    script = Path(os.environ.get("BRAIN_MESH_CLI") or here.parent / "mesh" / "agent_mesh.py")
+    if not os.environ.get("BRAIN_MESH_CLI"):
+        for rel in (("..",), ("..", "..", "framework-tree"), ("..", "..", "..", "framework")):
+            p = here.joinpath(*rel, "mesh", "agent_mesh.py")
+            if p.exists():
+                script = p
+                break
     try:
         spec = importlib.util.spec_from_file_location("_codex_manual_compact_mesh", script)
         module = importlib.util.module_from_spec(spec)

@@ -303,8 +303,9 @@ _FTS_BAD = re.compile(r"[^\w\s]")
 
 
 def _fts_query(q):
-    """FTS5 chokes on stray punctuation. Turn a human question into a safe OR query."""
+    """FTS5 chokes on stray punctuation. Turn a human question into a safe OR query.
+    Each word is quoted, so AND, OR, NOT and NEAR in a question are words, not operators."""
     toks = [t for t in _FTS_BAD.sub(" ", q).split() if len(t) > 1]
     if not toks:
         return ""
-    return " OR ".join(toks)
+    return " OR ".join('"%s"' % t for t in toks)

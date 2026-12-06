@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""lit_recall.py - ask the harvested literature a question (BM25 over title + abstract + body).
+"""literature_recall.py - ask the harvested literature a question (BM25 over title + abstract + body).
 
-  python lit_recall.py "hippocampal replay consolidation prioritized"            # top 8
-  python lit_recall.py "spreading activation fan effect ACT-R" --n 12 --domain mathematics
-  python lit_recall.py --stats
+  python literature_recall.py "hippocampal replay consolidation prioritized"            # top 8
+  python literature_recall.py "spreading activation fan effect ACT-R" --n 12 --domain mathematics
+  python literature_recall.py --stats
 
 Returns ranked papers with id, year, domain, title and a snippet of the abstract, plus the path of
 the extracted text so the caller can read the paper. Scores are BM25 (k1 = 1.2, b = 0.75) over the
-index built by extract.py (title + abstract weighted 3x, body 1x). This is the literature lane the
+index built by literature_extract.py (title + abstract weighted 3x, body 1x). This is the literature lane the
 brain consults; it is deliberately separate from the memory corpus so a paper never masquerades as
 a lived memory.
 """
@@ -89,6 +89,10 @@ def main():
     ap.add_argument("--stats", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
+    if not os.path.exists(BM25_PATH) or not os.path.exists(LIT_INDEX):
+        print("literature_recall: no literature index in %s (harvest with literature_harvest.py, then build it with "
+              "literature_extract.py)" % ROOT)
+        return 1
     idx, meta = load()
     if a.stats or not a.query:
         by = {}

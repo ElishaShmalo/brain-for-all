@@ -24,13 +24,15 @@ that across rounds, crashes and context compaction.
 
 ## Every round
 
+Commands here are written `python3`; on Windows type `python` instead.
+
 1. Read `ORDER.md`, then the top line of `NEXT.md`.
 2. Recall what the brain has on the step before doing it:
-   `python brain.py recall "<the step, in the words a note would use>"`.
+   `python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/brain.py recall "<the step, in the words a note would use>"`.
 3. Do the one step. Keep it small enough to finish in the round.
 4. Check the result once in a different way (rerun, compare, read the output back).
 5. Save. Durable things go into the brain, where other agents can find them:
-   `python brain.py remember <slug> --type project --desc "<one line>" --body "<what and why>"`.
+   `python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/brain.py remember <slug> --type project --desc "<one line>" --body "<what and why>"`.
    Routine progress goes only in `NEXT.md`.
 6. Prepend a new line to `NEXT.md` with the time, what was done and the next step.
 7. If nothing changed this round (waiting on something), say so in one line and stop. A quiet

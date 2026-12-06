@@ -1,9 +1,11 @@
 import json
+import os
 import sqlite3
 import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -238,10 +240,28 @@ class LiveBrainTests(unittest.TestCase):
                 csp = response.headers.get("Content-Security-Policy")
             self.assertEqual(payload["app"], "brain-live")
             self.assertIn("default-src 'self'", csp)
+            # a DNS-rebinding page reaches 127.0.0.1 under its own name: refused
+            rebound = urllib.request.Request(url, headers={"Host": f"attacker.example:{server.server_port}"})
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(rebound, timeout=5)
+            self.assertEqual(caught.exception.code, 403)
+            caught.exception.close()
+            local = urllib.request.Request(url, headers={"Host": f"localhost:{server.server_port}"})
+            with urllib.request.urlopen(local, timeout=5) as response:
+                self.assertEqual(json.load(response)["app"], "brain-live")
         finally:
             server.shutdown()
             server.server_close()
             thread.join(timeout=5)
+
+    @unittest.skipIf(os.name == "nt", "home paths of macOS and Linux")
+    def test_extracts_posix_home_paths(self):
+        text = ('{"command":"sed -n 1,5p /Users/example/x/bm25.py && cat /home/example/notes.md",'
+                '"file_path":"/Users/example/a.md"}')
+        self.assertEqual(
+            extract_file_paths(text),
+            ["/Users/example/x/bm25.py", "/home/example/notes.md", "/Users/example/a.md"],
+        )
 
 
 if __name__ == "__main__":

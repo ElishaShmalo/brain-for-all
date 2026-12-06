@@ -12,9 +12,11 @@ small lowercase-hex text files. An independently trusted manifest pin is require
 to restore a new directory. Traversal, links/junctions, device aliases, collisions,
 corruption, reordering, missing parts and oversized expansion are rejected.
 
+Commands here are written `python3`; on Windows type `python` instead.
+
 ```sh
-python dreaming/portable_artifact.py build-git --repository REPO --revision EXACT_COMMIT --include ALLOWED_PATH --output NEW_BUNDLE
-python dreaming/portable_artifact.py restore --bundle FETCHED_BUNDLE --manifest-sha256 TRUSTED_PIN --revision EXACT_COMMIT --destination NEW_DIRECTORY
+python3 dreaming/portable_artifact.py build-git --repository REPO --revision EXACT_COMMIT --include ALLOWED_PATH --output NEW_BUNDLE
+python3 dreaming/portable_artifact.py restore --bundle FETCHED_BUNDLE --manifest-sha256 TRUSTED_PIN --revision EXACT_COMMIT --destination NEW_DIRECTORY
 ```
 
 Use actual observed values. A digest establishes bytes only when its expected
@@ -33,8 +35,8 @@ conflicting output, genuine Git-object reads from a dirty checkout and fragment
 authorization. Run:
 
 ```sh
-python -B -m unittest discover -s tests -p test_portable_artifact.py -v
-python scripts/check_no_private_labels.py
+python3 -B -m unittest discover -s tests -p test_portable_artifact.py -v
+python3 scripts/check_no_private_labels.py
 ```
 
 Keep private prompts, memory populations, operational identifiers and user source

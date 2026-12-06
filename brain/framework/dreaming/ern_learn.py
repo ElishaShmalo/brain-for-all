@@ -37,6 +37,9 @@ DISPLAY_CMD = re.compile(r"^\s*(echo|printf|cat|type|head|tail|ls|dir|grep|rg|eg
                          r"select-string|sed\s+-n|awk|Get-Content|Write-Output|Write-Host|less|more)\b", re.I)
 # ...or when the command's OWN text names the signature it then "matched" (self-referential: a command
 # that greps for or echoes the trigger word is not that failure happening).
+# A Mac shell command usually opens with "cd <dir> &&" or "D=<dir>;" before the display command itself; anchored at
+# the start, DISPLAY_CMD never saw it ("D=...; sed -n 59,266p $D/instincts.py" was learned as a git conflict).
+LEAD = re.compile(r"^\s*(?:(?:cd\s+[^;&|]+|[A-Za-z_]\w*=[^\s;&|]*|set\s+-o\s+\w+)\s*(?:&&|;)\s*)+")
 SELF_REF = re.compile(r"(leaked secret|traceback|corrupt|secret|private key|syntaxerror|mojibake|sharpe|drawdown)", re.I)
 
 
@@ -45,7 +48,7 @@ def is_false_alarm(cmd, sigs):
     c = (cmd or "").strip()
     if not c:
         return True                       # no command captured -> matched some incidental output; can't learn a reflex from it
-    if DISPLAY_CMD.match(c):
+    if DISPLAY_CMD.match(c) or DISPLAY_CMD.match(LEAD.sub("", c)):
         return True                       # a display/search command didn't "fail" - it showed text that matched
     if SELF_REF.search(c):
         return True                       # the command is ABOUT the signature (a test / a grep for it), not the event

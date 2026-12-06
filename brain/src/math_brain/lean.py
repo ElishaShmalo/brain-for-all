@@ -72,7 +72,8 @@ _FORBIDDEN_TRUST_RE = re.compile(
     r"trace|dbg_trace|logInfo|logWarning|logError"
     r")(?![A-Za-z0-9_'])"
 )
-_FORBIDDEN_COMMAND_RE = re.compile(r"#(?:eval|reduce|run|guard|guard_msgs)\b")
+# #check_failure turns an error into an info line, so `fail "<text>"` inside it prints any line, the axiom report too
+_FORBIDDEN_COMMAND_RE = re.compile(r"#(?:eval|reduce|run|guard|guard_msgs|check_failure)\b")
 _IMPORT_LINE_RE = re.compile(r"\s*import\s+([A-Za-z0-9_.' ]+)\s*\Z")
 _AXIOM_PRINT_LINE_RE = re.compile(
     r"\s*#print\s+axioms\s+([A-Za-z_][A-Za-z0-9_']*(?:\.[A-Za-z_][A-Za-z0-9_']*)+)\s*\Z"
@@ -371,12 +372,17 @@ def _strict_project_inputs(source: Path, root: Path) -> _ProjectInputs:
         imports: list[str] = []
         for line in text.splitlines():
             stripped = line.strip()
-            if stripped.startswith("#print"):
+            if "#print" in line:
                 axiom_print = _AXIOM_PRINT_LINE_RE.fullmatch(line)
                 if axiom_print is not None:
                     axiom_prints.append(axiom_print.group(1))
                 elif stripped.startswith("#print axioms") and trust_violation is None:
                     trust_violation = f"{relative} contains a noncanonical axiom report"
+                elif trust_violation is None:
+                    # Only the canonical axiom report may print: `#print "<text>"`, or `#print` of a declaration
+                    # whose docstring holds the text, can write the very line the axiom check reads, and a
+                    # commented-out report would still be counted above.
+                    trust_violation = f"{relative} contains a #print command other than a canonical axiom report"
             if not stripped.startswith("import"):
                 continue
             import_match = _IMPORT_LINE_RE.fullmatch(line)
@@ -690,9 +696,12 @@ def _read_compute_observation(path: Path) -> _ComputeObservation:
         return _ComputeObservation(digest, False, "compute governor mode is not open")
     if state.get("owner_active") is not False or state.get("owner_away") is not True:
         return _ComputeObservation(digest, False, "owner is not confirmed away")
-    if state.get("hung_windows") != 0:
+    # The Mac governor has no hung windows to count and no suspended state, so it writes neither key; off Windows
+    # an absent key reads as the open value, while a key that is present is still enforced everywhere.
+    absent_open = os.name != "nt"
+    if state.get("hung_windows", 0 if absent_open else None) != 0:
         return _ComputeObservation(digest, False, "hung windows are present")
-    if state.get("governor_suspended") is not False:
+    if state.get("governor_suspended", False if absent_open else None) is not False:
         return _ComputeObservation(digest, False, "compute governor is suspended")
     timestamp = state.get("ts")
     if not isinstance(timestamp, str):
@@ -1839,18 +1848,127 @@ def _line_span(raw: bytes, start_line: int, end_line: int) -> bytes:
     return b"".join(lines[start_line - 1 : end_line])
 
 
-def _fragment_names_declaration(fragment: bytes, declaration: str) -> bool:
+_LEAN_CHAR_LITERAL_RE = re.compile(r"'(?:\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|.)|[^\\'\n])'")
+_LEAN_RAW_STRING_RE = re.compile(r'r(#*)"')
+_LEAN_SCOPE_OR_HEADER_RE = re.compile(
+    r"(?m)^[ \t]*(?:(?:private|protected|noncomputable)\s+)*(?:"
+    r"(?P<scope>namespace|section|end|mutual)(?![A-Za-z0-9_'.])[ \t]*(?P<scope_name>[^\s]*)"
+    r"|(?:theorem|lemma|def|abbrev|structure|class|inductive)\s+"
+    r"(?P<name>[A-Za-z_][A-Za-z0-9_']*(?:\.[A-Za-z_][A-Za-z0-9_']*)*)(?![A-Za-z0-9_'.])"
+    r")"
+)
+
+
+def _lean_code_only(text: str) -> str | None:
+    """`text` with comments and string and character literals blanked, newlines kept; None if one never closes."""
+
+    out = list(text)
+    size = len(text)
+
+    def blank(begin: int, end: int) -> None:
+        for k in range(begin, end):
+            if out[k] != "\n":
+                out[k] = " "
+
+    i = 0
+    while i < size:
+        char = text[i]
+        after_name = i > 0 and (text[i - 1].isalnum() or text[i - 1] in "_'.!?")
+        if text.startswith("--", i):
+            end = text.find("\n", i)
+            end = size if end < 0 else end
+            blank(i, end)
+            i = end
+        elif text.startswith("/-", i):
+            depth, j = 1, i + 2
+            while j < size and depth:
+                if text.startswith("/-", j):
+                    depth, j = depth + 1, j + 2
+                elif text.startswith("-/", j):
+                    depth, j = depth - 1, j + 2
+                else:
+                    j += 1
+            if depth:
+                return None
+            blank(i, j)
+            i = j
+        elif char == "«":
+            end = text.find("»", i)
+            if end < 0:
+                return None
+            i = end + 1
+        elif char == "r" and not after_name and _LEAN_RAW_STRING_RE.match(text, i):
+            hashes = _LEAN_RAW_STRING_RE.match(text, i).group(1)
+            end = text.find('"' + hashes, i + 2 + len(hashes))
+            if end < 0:
+                return None
+            blank(i, end + 1 + len(hashes))
+            i = end + 1 + len(hashes)
+        elif char == '"':
+            j = i + 1
+            while j < size and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            if j >= size:
+                return None
+            blank(i, j + 1)
+            i = j + 1
+        elif char == "'" and not after_name and _LEAN_CHAR_LITERAL_RE.match(text, i):
+            end = _LEAN_CHAR_LITERAL_RE.match(text, i).end()
+            blank(i, end)
+            i = end
+        else:
+            i += 1
+    return "".join(out)
+
+
+def _span_names_declaration(raw: bytes, start_line: int, end_line: int, declaration: str) -> bool:
+    """Whether lines start_line..end_line declare `declaration` exactly once, by its full name.
+
+    The full name is the header's name inside the namespaces open at that line (or the name after `_root_.`),
+    so a dotted header binds and a same-named declaration in another namespace does not. Anything the scope
+    reader cannot follow (an unclosed comment or string, an `end` that does not match) binds nothing.
+    """
+
     try:
-        text = fragment.decode("utf-8")
+        text = raw.decode("utf-8")
     except UnicodeDecodeError:
         return False
-    short_name = declaration.rsplit(".", 1)[-1]
-    header = re.compile(
-        rf"(?m)^[ \t]*(?:(?:private|protected|noncomputable)\s+)*"
-        rf"(?:theorem|lemma|def|abbrev|structure|class|inductive)\s+"
-        rf"{re.escape(short_name)}(?=[^A-Za-z0-9_']|\Z)"
-    )
-    return len(header.findall(text)) == 1
+    # the same line breaks as _line_span (bytes.splitlines: LF, CR LF and a lone CR)
+    code = _lean_code_only(text.replace("\r\n", "\n").replace("\r", "\n"))
+    if code is None:
+        return False
+    scopes: list[tuple[str, tuple[str, ...]]] = []
+    hits = 0
+    line, position = 1, 0
+    for match in _LEAN_SCOPE_OR_HEADER_RE.finditer(code):
+        line += code.count("\n", position, match.start())
+        position = match.start()
+        if line > end_line:
+            break
+        kind = match.group("scope")
+        if kind is not None:
+            name = match.group("scope_name")
+            parts = tuple(name.split(".")) if name else ()
+            if kind == "namespace":
+                if not parts:
+                    return False
+                scopes.append((kind, parts))
+            elif kind in {"section", "mutual"}:
+                scopes.append((kind, () if kind == "mutual" else parts))
+            else:
+                if not scopes or scopes[-1][1] != parts:
+                    return False
+                scopes.pop()
+        elif line >= start_line:
+            name = match.group("name")
+            if name.startswith("_root_."):
+                full_name = name[len("_root_.") :]
+            else:
+                full_name = ".".join(
+                    [part for scope, names in scopes if scope == "namespace" for part in names] + [name]
+                )
+            hits += full_name == declaration
+    return hits == 1
 
 
 def claim_statement_hash(claim: Claim) -> str:
@@ -1884,7 +2002,9 @@ def bind_formal_statement(
     source = root.joinpath(*PurePosixPath(candidate.source_path).parts)
     raw = read_stable_file(source, root=root, max_file_bytes=MAX_SOURCE_FILE_BYTES)
     fragment = _line_span(raw, candidate.start_line, candidate.end_line)
-    if not _fragment_names_declaration(fragment, candidate.declaration):
+    if not _span_names_declaration(
+        raw, candidate.start_line, candidate.end_line, candidate.declaration
+    ):
         raise ValueError("formal statement span must contain exactly one named declaration")
     return replace(
         candidate,
@@ -2064,7 +2184,9 @@ class LocalFormalizationFidelityAuthority:
                 return False
             if (
                 _sha256(fragment) != binding.statement_hash
-                or not _fragment_names_declaration(fragment, binding.declaration)
+                or not _span_names_declaration(
+                    source_file.raw, binding.start_line, binding.end_line, binding.declaration
+                )
             ):
                 return False
         return True

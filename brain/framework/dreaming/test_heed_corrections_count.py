@@ -61,7 +61,8 @@ def old_path(tmp):
     blob = subprocess.run(["git", "-C", repo, "show", "91e123ea40:12_cognitive_architecture/dreaming/heed_weekly_report.py"],
                           capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     if "def section_corrections" not in blob:
-        raise SystemExit("could not read the old report from git history; pass its path as the first argument")
+        # 91e123ea40 exists only in the Windows history; a Mac brain-repo or a fresh install has no copy of it
+        return None
     p = os.path.join(tmp, "heed_weekly_report_old.py")
     open(p, "w", encoding="utf-8").write(blob)
     return p
@@ -85,10 +86,21 @@ def check(name, ok, detail=""):
 def main():
     tmp = tempfile.mkdtemp(prefix="heed_test_")
     new = load(os.path.join(DR, "heed_weekly_report.py"), "heed_live")
-    old = load(old_path(tmp), "heed_old")
+    op = old_path(tmp)
     live_mem = new.MEM
-    n, o = count(new, BOTH), count(old, BOTH)
+    n = count(new, BOTH)
     check("1 both forms inside the window count (1 bold + 2 dated)", n == 3, "got %s" % n)
+    # 6 (6 Dec 2026): the date patterns once named the year 2026, so every week from 1 Jan 2027 counted 0
+    y = count(new, BOTH.replace("2026-", "2027-"), NOW + 365 * 86400)
+    check("6 entries dated in a later year count too", y == 3, "got %s" % y)
+    if op is None:
+        z = count(new, NOISE)
+        check("3 an indented dated item, a date in prose and a '--' line do not count", z == 0, "got %s" % z)
+        print("SKIP 2, 4, 5 the old report (brain repository 91e123ea40) is not in this git history; pass its path")
+        print("%d of 3 controls pass" % (3 - len(FAILS)))
+        return 1 if FAILS else 0
+    old = load(op, "heed_old")
+    o = count(old, BOTH)
     check("2 the old report counted only the bold one", o == 1, "got %s" % o)
     z = count(new, NOISE)
     check("3 an indented dated item, a date in prose and a '--' line do not count", z == 0, "got %s" % z)
@@ -99,7 +111,7 @@ def main():
     lo = count(old, open(os.path.join(live_mem, "MISTAKES.md"), encoding="utf-8").read(), now)
     print("live ledger, last 7 days: %s now, %s before the change" % (ln, lo))
     check("5 on the live ledger the new count is at least the old one", ln is not None and lo is not None and ln >= lo)
-    print("%d of 5 controls pass" % (5 - len(FAILS)))
+    print("%d of 6 controls pass" % (6 - len(FAILS)))
     return 1 if FAILS else 0
 
 

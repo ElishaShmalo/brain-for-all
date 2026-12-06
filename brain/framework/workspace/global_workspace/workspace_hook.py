@@ -64,8 +64,9 @@ def main() -> int:
         if event == "UserPromptSubmit" and prompt.lstrip().startswith("/goal"):
             # the nudge matters most on the very first goal, before any DB exists
             nudge = ("New goal detected: register it so siblings see it and duplicates "
-                     "get flagged: python %s intent-add --agent <mesh-id> --origin owner "
-                     "--goal \"...\"" % (Path(__file__).parent / "workspace.py"))
+                     "get flagged: %s \"%s\" intent-add --agent <mesh-id> --origin owner "
+                     "--goal \"...\"" % ("python" if os.name == "nt" else "python3",
+                                         Path(__file__).parent / "workspace.py"))
             text = (text + "\n" + nudge) if text else nudge
         if text:
             _emit(event, text)

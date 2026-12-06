@@ -8,6 +8,10 @@ browser tools). Reads the payload from stdin and prints what fires. Warns, never
     python cite_hooks_run.py --list       every hook: id, channels, title
     python cite_hooks_run.py --selftest   fire and quiet controls plus the cool-down; no state written
 """
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import json
 import os
 import sys

@@ -161,14 +161,21 @@ def exclusive_local_model_slot(path: str | Path = MODEL_SLOT_PATH) -> Iterator[N
 
 
 def set_process_below_normal() -> None:
-    """Best-effort demotion of the current ProofSwarm process on Windows."""
+    """Best-effort demotion of the current ProofSwarm process: BelowNormal on Windows, nice 10 elsewhere. The Mac
+    governor only observes and publishes; it lowers no process's priority, so the process does it itself."""
 
     if os.name != "nt":
+        try:
+            current = os.nice(0)
+            if current < 10:
+                os.nice(10 - current)
+        except (AttributeError, OSError):
+            pass
         return
     try:
         handle = ctypes.windll.kernel32.GetCurrentProcess()  # type: ignore[attr-defined]
         ctypes.windll.kernel32.SetPriorityClass(handle, 0x00004000)  # type: ignore[attr-defined]
     except Exception:
-        # The governor independently enforces priority; inability to demote here
-        # must not create a second launcher or a visible helper process.
+        # The Windows governor independently enforces priority; inability to demote
+        # here must not create a second launcher or a visible helper process.
         return

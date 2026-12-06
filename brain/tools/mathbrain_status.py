@@ -9,19 +9,21 @@ import sys
 import time
 from pathlib import Path
 
-BUILD = Path(r"~\{{BRAIN_PARENT}}\{{BRAIN_NAME}}")
+BUILD = Path(__file__).resolve().parents[1]    # the repository this tool sits in
 sys.path.insert(0, str(BUILD / "src"))
 
 from math_brain.store import ResearchStore  # noqa: E402
 
-INBOX = Path(r"~\math-brain-inbox")
+# the inbox: MATH_BRAIN_INBOX, else brain-data/inbox in this repository, else math-brain-inbox beside it
+INBOX = Path(os.environ.get("MATH_BRAIN_INBOX") or next(
+    (p for p in (BUILD / "brain-data" / "inbox",) if p.is_dir()), BUILD.parent / "math-brain-inbox"))
 LEDGER = BUILD / "local" / "population" / "integration_ledger.jsonl"
 STORE = BUILD / "local" / "population" / "brain.sqlite3"
-SURFACED = Path.home() / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "runtime" / "dreaming" / "surfaced.tsv"
+SURFACED = BUILD / "local" / "runtime" / "dreaming" / "surfaced.tsv"
 
 
 def main() -> int:
-    with ResearchStore(STORE) as store:
+    with ResearchStore(STORE, read_only=True) as store:
         nodes = sum(1 for _ in store.iter_nodes())
         edges = sum(1 for _ in store.iter_edges())
     lines = LEDGER.read_text(encoding="utf-8").splitlines() if LEDGER.exists() else []

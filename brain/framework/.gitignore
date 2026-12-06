@@ -54,3 +54,7 @@ dreaming/canonical_route_gate_cache.json
 dreaming/proof_sense_silent_cache.json
 dreaming/exact_clauses_render_cache.json
 dreaming/foresight_mistakes_cache.json
+writing_brain/creative/memory/
+writing_brain/creative/draws.jsonl
+writing_brain/creative/phrase_df.json.gz
+writing_brain/papers/shelf/

@@ -499,28 +499,40 @@ def refresh_memories():
     # 2.9 s of a 3.2 s recall)
     db.execute("CREATE INDEX IF NOT EXISTS link_src ON link(src)")
     known = dict(db.execute("SELECT slug, mtime FROM memory"))
-    changed = []
+    changed, present = [], set()
     with os.scandir(MEM) as it:
         for de in it:
             if not de.name.endswith(".md") or de.name[:-3] in SKIP:
                 continue
             sl = de.name[:-3].lower()
+            present.add(sl)
             try:
                 mt = de.stat().st_mtime
             except OSError:
                 continue
             if sl not in known or mt > (known[sl] or 0) + 1:
                 changed.append(de.name)
-    if not changed:
+    gone = sorted(set(known) - present)    # deleted or renamed: a full build would have no row for them
+    if not changed and not gone:
         db.close()
         return (0, 0, 0)
     names = [r[0] for r in db.execute("SELECT name FROM node WHERE kind IN ('file','dial','host','svc','store','dir',"
                                       "'proj','repo')")]
     tmp = sqlite3.connect(":memory:")
     schema(tmp)
-    n = memory_pass(tmp, names, only=changed, all_slugs=set(known) | {f[:-3].lower() for f in changed})
+    n = memory_pass(tmp, names, only=changed, all_slugs=(set(known) - set(gone)) | {f[:-3].lower() for f in changed})
     slugs = [f[:-3].lower() for f in changed]
-    n_mem = max(1, db.execute("SELECT COUNT(*) FROM memory").fetchone()[0])
+    # The content rows are a full pass's. Their idf and hub cut need every memory's counts: a pass over the changed
+    # files alone cut every row under 50 files (df >= 1 > 0.02 x the changed count) and had weighted the rest already,
+    # which the loop here weighted again. The parse cache makes an unchanged file cost a stat.
+    full = sqlite3.connect(":memory:")
+    schema(full)
+    if changed:
+        memory_pass(full, names)
+    for sl in gone:
+        db.execute("DELETE FROM memory WHERE slug=?", (sl,))
+        db.execute("DELETE FROM link WHERE src=? OR dst=?", (sl, sl))
+        db.execute("DELETE FROM content WHERE slug=?", (sl,))
     for sl in slugs:
         db.execute("DELETE FROM memory WHERE slug=?", (sl,))
         db.execute("DELETE FROM link WHERE src=? AND etype IN ('named','superseded_by')", (sl,))
@@ -528,19 +540,16 @@ def refresh_memories():
         db.execute("DELETE FROM content WHERE slug=?", (sl,))
     db.executemany("INSERT OR REPLACE INTO memory VALUES (?,?,?,?,?,?)", tmp.execute("SELECT * FROM memory").fetchall())
     db.executemany("INSERT INTO link VALUES (?,?,?,?)", tmp.execute("SELECT * FROM link").fetchall())
-    crow = []
-    for nd, sl, c in tmp.execute("SELECT node, slug, w FROM content"):
-        df = db.execute("SELECT COUNT(*) FROM content WHERE node=?", (nd,)).fetchone()[0] + 1
-        if df > 0.02 * n_mem:
-            continue
-        crow.append((nd, sl, round(math.log(n_mem / df) * (1.0 + math.log(max(1.0, c))), 4)))
+    want = set(slugs)
+    crow = [r for r in full.execute("SELECT node, slug, w FROM content") if r[1] in want]
     db.executemany("INSERT INTO content VALUES (?,?,?)", crow)
     db.execute("INSERT OR REPLACE INTO meta VALUES ('memories_refreshed', ?)", (json.dumps(time.time()),))
     db.commit()
     db.close()
     tmp.close()
-    log("memories refreshed: %d changed files, %d links, %d content edges in %.0f s" % (
-        len(changed), n[1], len(crow), time.time() - t0))
+    full.close()
+    log("memories refreshed: %d changed files, %d gone, %d links, %d content edges in %.0f s" % (
+        len(changed), len(gone), n[1], len(crow), time.time() - t0))
     return (len(changed), n[1], len(crow))
 
 
@@ -561,7 +570,16 @@ def main():
     if a.mode == "build":
         print(json.dumps(build(a.store, verdict_store=a.verdict_store), indent=1))
     elif a.mode == "memories":
-        print(refresh_memories())
+        # the sidecar lock run_graph's passes hold: a build's publish (os.replace) never lands in the middle of this pass
+        import run_graph
+        side = run_graph._side_lock()
+        try:
+            if not side.held:
+                print("the sidecar lock is held (a build or a run_graph pass); nothing refreshed")
+                sys.exit(1)
+            print(refresh_memories())
+        finally:
+            side.__exit__(None, None, None)
     else:
         stats()
 

@@ -52,10 +52,17 @@ CODEX_WORD = re.compile(r"(?i)(?:^|[\s\"'`;&|(\\/])codex(?:\.exe|\.cmd)?(?=[\s\"
 CODEX_EFFORT_ABOVE = re.compile(r"(?i)model_reasoning_effort[\"']?\s*=\s*\\?[\"']?(?:xhigh|max|ultra)\b")
 CODEX_MODEL = re.compile(r"(?i)(?:(?<![\w-])-m|--model)(?:\s+|=|[\"']\s*,\s*)[\"']?(gpt-[\w.-]+)|(?m:^\s*model\s*=\s*[\"'](gpt-[\w.-]+))")
 GUARDED_EXT = (".ps1", ".psm1", ".py", ".cmd", ".bat", ".vbs", ".sh", ".json", ".toml")
+# A write that launches a program names it somewhere in its text, often as a variable (CLAUDE, CODEX_BIN, ~/.codex).
+# The model rules apply to a write only then, or to a Codex config file (.toml): ordinary OpenAI client code
+# (model="gpt-...") and code that only mentions a --model flag were refused. A model name such as gpt-5-codex or
+# claude-opus-5-5 does not name the program.
+CLAUDE_NAMED = re.compile(r"(?i)(?<![A-Za-z0-9-])claude(?:-max)?(?![A-Za-z0-9-])")
+CODEX_NAMED = re.compile(r"(?i)(?<![A-Za-z0-9-])codex(?![A-Za-z0-9-])")
 
 
-def problems(text, launches=True):
-    """Reasons this text would run (or write) a Claude agent above high. launches=False skips the launch-word test."""
+def problems(text, launches=True, context=None):
+    """Reasons this text would run (or write) a Claude agent above high. launches=False skips the launch-word test.
+    context: where a write's program name is looked for (an Edit's new text plus the file it edits)."""
     out = []
     if ENV_ABOVE.search(text):
         out.append("sets CLAUDE_CODE_EFFORT_LEVEL above high")
@@ -70,7 +77,7 @@ def problems(text, launches=True):
             out.append("launches claude with --setting-sources that skips user settings (and the cap)")
     if EXTRA_BODY.search(text):
         out.append("passes an effort through CLAUDE_CODE_EXTRA_BODY, which the cap does not clamp")
-    if CLAUDE_MODEL_ABOVE.search(text) and not owner_fable_terminal(text):
+    if CLAUDE_MODEL_ABOVE.search(text) and (launches or CLAUDE_NAMED.search(context or text)) and not owner_fable_terminal(text):
         out.append("launches claude on a model above Opus 5.5 (Fable)")
     return out
 
@@ -93,12 +100,14 @@ def owner_fable_terminal(text):
         return False
 
 
-def codex_problems(text, launches=True):
+def codex_problems(text, launches=True, config=False, context=None):
     """Reasons this text would run (or write) a Codex agent above gpt-6.1 at high (his order)."""
     out = []
     if CODEX_EFFORT_ABOVE.search(text):
         out.append("sets Codex model_reasoning_effort above high")
     if launches and not CODEX_WORD.search(text):
+        return out
+    if not launches and not config and not CODEX_NAMED.search(context or text):
         return out
     for m in CODEX_MODEL.finditer(text):
         name = m.group(1) or m.group(2)
@@ -173,19 +182,27 @@ def main():
     text, launches, path = tool_text(data)
     if not text:
         return
-    hit = problems(text, launches)
-    codex_hit = codex_problems(text, launches)
+    context = text
+    if path and data.get("tool_name") in ("Edit", "MultiEdit"):
+        # an Edit carries only its new lines: the program the edited launcher names may sit in the rest of the file
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                context = text + "\n" + fh.read(1000000)
+        except OSError:
+            pass
+    hit = problems(text, launches, context)
+    codex_hit = codex_problems(text, launches, config=(path or "").lower().endswith(".toml"), context=context)
     if codex_hit:
         sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
             "permissionDecisionReason": "EVERY CODEX AGENT RUNS gpt-6.1-sol AT HIGH, NOTHING ABOVE (his order "
             "23:3x: Codex work runs on 6.1 at high reasoning and nothing above). This %s %s. Use -m gpt-6.1-sol with "
-            "model_reasoning_effort high, medium or low." % ("write" if path else "command", "; ".join(codex_hit + hit))}}))
+            "model_reasoning_effort high, medium or low. A file named EFFORT_GUARD_OFF beside this hook turns the guard off." % ("write" if path else "command", "; ".join(codex_hit + hit))}}))
         return
     if not hit:
         return
     reason = ("EVERY CLAUDE AGENT RUNS AT HIGH EFFORT, NOT MAX (his order: every Claude agent, "
               "in a terminal or as a subagent, at high from now on). This %s %s. Use --effort high "
-              "(or no flag: settings.json caps every session at high through maxEffortLevel). Codex is not covered."
+              "(or no flag: settings.json caps every session at high through maxEffortLevel). Codex is not covered. A file named EFFORT_GUARD_OFF beside this hook turns the guard off."
               % ("write" if path else "command", "; ".join(hit)))
     try:
         os.makedirs(os.path.dirname(LOG), exist_ok=True)

@@ -38,6 +38,22 @@ Location: `<HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\fleet\`
     # prove the recovery invariants still hold (temp registry, opens no windows)
     powershell -File <HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\fleet\selftest.ps1
 
+On macOS the POSIX twin is `fleet_mac.py` in the same folder (same registry, locks, logs, guards and exit codes;
+run it with `python3`):
+
+    cd ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/fleet
+    python3 fleet_mac.py relaunch --faithful --dry-run           # preview; also --interactive, --discover, --only ID,..., --model M
+    python3 fleet_mac.py launch-one --id <session-id> --dry-run  # one session, guarded (exit codes 3, 4, 5 as below)
+    python3 fleet_mac.py killall --dry-run                       # then without --dry-run
+    python3 fleet_mac.py register --id <session-id> --runtime claude --title "short name" --task "..." --checkpoint "..." --mode interactive
+    python3 fleet_mac.py register --id <session-id> --disable    # or --enable
+    python3 fleet_mac.py status
+
+Crash auto-recovery there is the launchd job `local.brain.fleet.autorecover` (`fleet_mac.py autorecover` at login),
+gated by the same `AUTORECOVER_ON` flag file; `--interactive` pre-fills the TUI but presses no Enter (the Windows
+keystroke injection is not ported). health.py and nudge.py run on the Mac with `python3` (their process queries go
+through posix_cim.py there).
+
 ## The three relaunch modes
 
 The default was flipped to be quiet after the injection version stole focus and spat keystrokes when the
@@ -75,9 +91,9 @@ duplicating, in this order (exit codes are a frozen contract; nudge.py consumes 
   than the last boot never blocks, so a pre-crash lock cannot refuse the post-crash recovery.
 
 `-Prompt`/`-Mode`/`-Title` override the registry; absent, the resume prompt is built from task +
-checkpoint exactly like relaunch.ps1. The run_*.ps1 / restore_*.ps1 side scripts are now thin wrappers
-that pass their old title/prompt/mode through launch_one: same window as before when the session is
-dead, a refusal instead of a duplicate when it is not. relaunch.ps1 itself takes a 10-minute
+checkpoint exactly like relaunch.ps1. Any run_*.ps1 / restore_*.ps1 side script kept in the fleet folder
+must be a thin wrapper that passes its title/prompt/mode through launch_one (none ship; selftest.ps1 checks
+the ones it finds and says how many). relaunch.ps1 itself takes a 10-minute
 `locks\relaunch.pass.lock` per non-DryRun pass, so a second full recovery pass inside the window
 refuses too (`-DryRun` is exempt; delete the lock to override deliberately).
 

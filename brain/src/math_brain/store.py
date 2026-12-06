@@ -276,7 +276,12 @@ class ResearchStore:
             # Strict resolution and mode=ro prohibit accidental creation. Do not use
             # immutable=1: live WAL commits must remain visible to this reader.
             self.path = self.path.resolve(strict=True)
-            self.connection = sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)
+            uri = self.path.as_uri()
+            if not uri.startswith("file:///"):
+                # a Windows UNC path (file://server/share/...): SQLite refuses a URI authority other than
+                # localhost, but reads the same file as file:////server/share/...
+                uri = "file:////" + uri[len("file://") :]
+            self.connection = sqlite3.connect(uri + "?mode=ro", uri=True)
             self.connection.row_factory = sqlite3.Row
             try:
                 self.connection.execute("PRAGMA query_only = ON")
@@ -1361,12 +1366,20 @@ class ResearchStore:
         ids = tuple(dict.fromkeys(node_ids))
         if not ids:
             return []
-        placeholders = ",".join("?" for _ in ids)
-        query = (
-            f"SELECT * FROM edges WHERE source_id IN ({placeholders}) "
-            f"OR target_id IN ({placeholders})"
-        )
-        rows = self.connection.execute(query, ids + ids).fetchall()
+        # chunked like get_nodes, so a large id set stays under SQLite's bind limit; an edge whose two ends fall
+        # in different chunks comes back once
+        rows, seen_rows = [], set()
+        for offset in range(0, len(ids), 500):
+            chunk = ids[offset : offset + 500]
+            placeholders = ",".join("?" for _ in chunk)
+            query = (
+                f"SELECT * FROM edges WHERE source_id IN ({placeholders}) "
+                f"OR target_id IN ({placeholders})"
+            )
+            for row in self.connection.execute(query, chunk + chunk).fetchall():
+                if row["id"] not in seen_rows:
+                    seen_rows.add(row["id"])
+                    rows.append(row)
         retracted = frozenset() if include_retracted else self.retracted_edge_ids()
         warned: set[str] = set()
         result = []

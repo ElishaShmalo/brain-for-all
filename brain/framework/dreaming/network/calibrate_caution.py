@@ -41,7 +41,11 @@ def caution_threshold(mistake_scores, alpha=0.10):
     # conformal rank: the k-th smallest score is the threshold; k = floor(alpha*(n+1)),
     # clamped to [0, n-1]. Below that score sit at most ~alpha*(n+1) mistakes.
     k = int(math.floor(alpha * (n + 1))) - 1
-    k = max(0, min(n - 1, k))
+    if k < 0:
+        # alpha * (n + 1) < 1: too few mistakes for the bound at this alpha. The smallest score would miss a future
+        # mistake with probability 1/(n+1) > alpha (0.17 at n=5, alpha=0.10), so warn on everything.
+        return float("-inf")
+    k = min(n - 1, k)
     return s[k]
 
 
@@ -68,6 +72,9 @@ def _selftest():
     assert caution_threshold(cal, 0.05) <= caution_threshold(cal, 0.20)
     # no data -> maximum caution (warn on everything)
     assert caution_threshold([], 0.1) == float("-inf")
+    # too few mistakes for the bound (alpha * (n + 1) < 1) -> maximum caution as well
+    assert caution_threshold([0.5] * 5, 0.10) == float("-inf")
+    assert caution_threshold([0.5] * 9, 0.10) == 0.5
     print("calibrate_caution selftest OK: coverage bound holds, more caution -> lower cutoff")
     return 0
 

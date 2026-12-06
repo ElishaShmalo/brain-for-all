@@ -70,6 +70,8 @@ def run(m, tmp, lines, *argv):
     try:
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
             rc = m.main()
+    except SystemExit as e:   # argparse refusing an option: the case fails by name instead of ending the run
+        rc = e.code if isinstance(e.code, int) else 1
     finally:
         sys.argv = old_argv
     return rc, buf.getvalue()

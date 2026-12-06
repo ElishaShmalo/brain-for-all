@@ -45,6 +45,12 @@ class _Forgiving(dict):
     def __missing__(self, key):
         return "(not measured)"
 
+    def __getitem__(self, key):
+        v = super().__getitem__(key)
+        if isinstance(v, dict):   # a nested reading (the Mac's thermal state) as words, not a Python dict
+            return ", ".join("%s %s" % (k, x) for k, x in v.items() if x is not None) or "(not measured)"
+        return v
+
 
 def _ps_distribution(recent=12):
     """Shape of the PowerShell start samples the probe has already recorded, long-run AND right now.
@@ -368,7 +374,8 @@ ADVICE = {
     "hook_dispatch_broken": (
         "THE HOOK DISPATCHER IS WIRED BUT CANNOT WORK, so every hook of a wired event is silent and nothing else says so. "
         "Details in slow_state.json under 'dispatcher'. DO, immediately: "
-        "python -X utf8 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/hook_dispatch_wire.py --off "
+        + ("python" if os.name == "nt" else "python3") +   # the Mac has no bare `python` on PATH
+        " -X utf8 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/hook_dispatch_wire.py --off "
         "(restores the exact original hook blocks from hook_dispatch_list.json and removes the enable flag). Then fix, "
         "re-run hook_dispatch_control.py until it prints PASS three times, and only then --on again."),
     "comfy_listening": (

@@ -57,10 +57,12 @@ def main():
         if not os.path.exists(LIVE):
             print("no live calibration yet; run calibrate.py first")
             return
-        old_rec, old_nag = _score(LIVE)
         # refresh negatives (a big, representative sample - the 700 default under-counted nag by ~0.15) +
         # rebuild + calibrate a candidate (does not touch the live file)
         _run("sample_actions.py", "--files=100", "--max=2500")
+        # the live model is scored on the SAME fresh sample as the candidate: scored before the resample, the two nag
+        # rates came from different populations and the guard compared unlike numbers
+        old_rec, old_nag = _score(LIVE)
         _run("build_anchors.py")
         _run("calibrate.py", "--budget=" + BUDGET, "--out=" + CAND)
         if not os.path.exists(CAND):

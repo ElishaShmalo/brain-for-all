@@ -76,7 +76,12 @@ def deposit(session, nodes=None, danger_bump=0.0):
     try:
         p = _buf_path(session)
         now = time.time()
-        s = json.load(io.open(p, encoding="utf-8")) if os.path.exists(p) else {}
+        s = {}
+        if os.path.exists(p):
+            try:
+                s = json.load(io.open(p, encoding="utf-8"))
+            except ValueError:
+                s = {}      # a torn or empty file starts this session's buffer over instead of stopping it for good
         dt = max(0.0, now - s.get("ts", now))
         cur = {n: _decay(a, dt, HALFLIFE) for n, a in (s.get("nodes") or {}).items()}
         for n, w in (nodes or {}).items():
@@ -84,7 +89,13 @@ def deposit(session, nodes=None, danger_bump=0.0):
                 cur[n] = min(CAP, cur.get(n, 0.0) + max(0.0, float(w)))
         cur = {n: round(a, 4) for n, a in sorted(cur.items(), key=lambda kv: -kv[1])[:MAXNODES] if a > 0.01}
         danger = min(CAP, max(0.0, _decay(s.get("danger", 0.0), dt, DANGER_HALFLIFE) + max(0.0, float(danger_bump))))
-        json.dump({"nodes": cur, "danger": round(danger, 4), "ts": now}, io.open(p, "w", encoding="utf-8"))
+        # a session and its subagents deposit at once: write a temp file of our own and move it over, so a reader
+        # or a second writer never meets a truncated file (an in-place write left "Extra data" in 3 of 3 runs)
+        import tempfile
+        fd, tmp = tempfile.mkstemp(dir=HERE, prefix=".abuf_", suffix=".tmp")
+        with io.open(fd, "w", encoding="utf-8") as fh:
+            json.dump({"nodes": cur, "danger": round(danger, 4), "ts": now}, fh)
+        os.replace(tmp, p)
         _prune()
         return danger
     except Exception:

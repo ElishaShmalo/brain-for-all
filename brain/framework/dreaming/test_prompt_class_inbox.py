@@ -136,7 +136,8 @@ shutil.rmtree(root)
 root, arch, inbox = setup()
 put(inbox, "fresh.jsonl", [{"ts": "2026-11-26T16:00:05", "class_model": "run"}], age=0)
 env = dict(os.environ, PROMPT_ARCHIVE_DIR=arch, PROMPT_CLASS_INBOX=inbox)
-r = subprocess.run([sys.executable, "-s", MERGE], env=env, capture_output=True, text=True)   # default settle 30 s
+r = subprocess.run([sys.executable, "-s", MERGE], env=env, capture_output=True, text=True,   # default settle 30 s
+                   timeout=120)
 check(os.path.exists(os.path.join(inbox, "fresh.jsonl")) and "left for the next run" in r.stdout, "a fresh file waits")
 os.utime(os.path.join(inbox, "fresh.jsonl"), (time.time() - 60, time.time() - 60))
 raw0 = open(os.path.join(arch, "PROMPTS.jsonl"), encoding="utf-8").read()
@@ -171,7 +172,11 @@ put(inbox, "a_bad.jsonl", [
     {"ts": "2026-11-26T22:00:00", "session": "gggggggggggg", "class_model": "admin"},
 ], age=120)
 put(inbox, "b_later.jsonl", [{"ts": "2026-11-26T18:30:10", "session": "bbbbbbbbbbbb", "class_model": "mistake"}], age=60)
-os.symlink(os.path.join(inbox, "b_later.jsonl"), os.path.join(inbox, "c_link.jsonl"))
+try:
+    os.symlink(os.path.join(inbox, "b_later.jsonl"), os.path.join(inbox, "c_link.jsonl"))
+    linked = True
+except OSError:   # Windows without Developer Mode or admin rights may not make one: only that case is skipped
+    linked = False
 raw_b = open(os.path.join(arch, "PROMPTS.jsonl"), encoding="utf-8").read()
 rc, out = run(arch, inbox)
 L = ledger(arch)
@@ -190,7 +195,10 @@ arch_all = "".join(open(os.path.join(inbox, d, n), encoding="utf-8").read()
                    for d in ("merged", "rejected") if os.path.isdir(os.path.join(inbox, d))
                    for n in os.listdir(os.path.join(inbox, d)))
 check("SECRET" not in arch_all and "s1" not in arch_all, "no unchecked value reaches the archive or the .why")
-check(os.path.islink(os.path.join(inbox, "c_link.jsonl")) and "symlinks in the inbox" in out, "a symlink is reported, not read")
+if linked:
+    check(os.path.islink(os.path.join(inbox, "c_link.jsonl")) and "symlinks in the inbox" in out, "a symlink is reported, not read")
+else:
+    print("skip  a symlink is reported, not read (this account cannot make a symlink)")
 check(len(raw_b.split("\n")) == len(open(os.path.join(arch, "PROMPTS.jsonl"), encoding="utf-8").read().split("\n")),
       "no ledger line added or lost with a U+2028 row present")
 shutil.rmtree(root)

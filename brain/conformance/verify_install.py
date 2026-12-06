@@ -8,7 +8,8 @@
 Run it from a checkout of math-brain-public after tools/import_store.py has built local/population/brain.sqlite3.
 It needs Python 3.11 or newer and nothing else; it is the same on Linux, macOS and Windows. It reads the cases in
 conformance/cases/, runs the same tool call in this checkout, and compares what is printed with what the reference
-printed. Nothing is written to your home directory (usage logging is switched off for the run).
+printed. Usage logging is switched off for the run; the hook cases still append their harness silence lines and
+session state under the brain's local/runtime/dreaming folder, as the hook does in any session.
 
 What passes
   search, fragment  the reference's top card is in your top 3 and at least 3 of its top 5 are in your top 5

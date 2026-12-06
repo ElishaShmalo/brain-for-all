@@ -64,7 +64,7 @@ def sheet(text):
 
 if __name__ == "__main__":
     for path in sys.argv[1:]:
-        s = sheet(io.open(path, encoding="utf-8").read())
+        s = sheet(io.open(path, encoding="utf-8-sig").read())
         print(path.replace("\\", "/").split("/")[-1])
         for k, v in s.items():
             print("  %-32s %s" % (k, v))

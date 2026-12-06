@@ -47,29 +47,34 @@ def build_report(tickets: list[dict]) -> str:
         for e in t.get("evidence", []):
             md = e.get("metadata", {}) or {}
             parsed = md.get("parsed") or {}
+            if not isinstance(parsed, dict):    # a model reply that parsed to a JSON list
+                parsed = {}
             # Issues from any agent
             issues = parsed.get("issues") or []
             for iss in issues:
                 if not isinstance(iss, dict):
                     continue
-                desc = iss.get("description", "")
-                sev = (iss.get("severity") or "").lower()
+                desc = str(iss.get("description") or "")
+                sev = str(iss.get("severity") or "").lower()
                 if sev == "blocker":
                     all_blockers.append((t["ticket_id"], desc))
                 elif sev == "major":
                     all_majors.append((t["ticket_id"], desc))
             # Sympy
             for sr in md.get("sympy_results", []) or []:
+                if not isinstance(sr, dict):
+                    continue
                 if sr.get("ok"):
-                    all_sympy_passes.append((t["ticket_id"], sr.get("claim", "")))
+                    all_sympy_passes.append((t["ticket_id"], str(sr.get("claim") or "")))
                 else:
                     all_sympy_failures.append(
-                        (t["ticket_id"], sr.get("claim", ""), sr.get("actual", ""))
+                        (t["ticket_id"], str(sr.get("claim") or ""), str(sr.get("actual") or ""))
                     )
             # Lean
             if e.get("kind") == "lean_proof":
-                lv = md.get("lean_verify") or {}
-                if "ok" in lv:
+                # every producer writes the result under "verify" (paper_review, orchestrator, autonomous_solver)
+                lv = md.get("verify") or md.get("lean_verify") or {}
+                if isinstance(lv, dict) and "ok" in lv:
                     lean_results.append((t["ticket_id"], lv.get("ok", False),
                                           lv.get("sorry_count", -1)))
 
@@ -94,21 +99,26 @@ def build_report(tickets: list[dict]) -> str:
             if e.get("produced_by") == "referee":
                 md = e.get("metadata", {}) or {}
                 parsed = md.get("parsed") or {}
-                rationale = (parsed.get("rationale") or "")[:400]
+                if not isinstance(parsed, dict):
+                    parsed = {}
+                rationale = str(parsed.get("rationale") or "")[:400]
                 lines.append(f"  referee rationale: {rationale}")
                 issues = parsed.get("issues") or []
                 if issues:
                     lines.append(f"  referee issues:")
                     for iss in issues[:5]:
+                        if not isinstance(iss, dict):
+                            iss = {"description": str(iss)}
                         sev = iss.get("severity", "?")
-                        d = (iss.get("description") or "")[:200]
+                        d = str(iss.get("description") or "")[:200]
                         lines.append(f"    [{sev}] {d}")
                 break
         # Lean
         for e in t.get("evidence", []):
             if e.get("kind") == "lean_proof":
-                lv = (e.get("metadata") or {}).get("lean_verify") or {}
-                if "ok" in lv:
+                md = e.get("metadata") or {}
+                lv = md.get("verify") or md.get("lean_verify") or {}
+                if isinstance(lv, dict) and "ok" in lv:
                     lines.append(f"  lean: ok={lv.get('ok')} sorry={lv.get('sorry_count', '?')}")
                 break
 

@@ -13,10 +13,6 @@ options; this page says what each is for and where it sits in the work.
 | `wiki_formulas.py` | Rebuilds a Wikipedia lead with its formulas kept as TeX (the REST summary drops them), for the harvester. |
 | `activate_harvest.py` | The quality gate between a harvest and the integrator: drops stub statements, re-derives a card's name when a redirect changed the page, removes duplicates, and renames the cleaned `.part` to `.json`. |
 
-The `codex_prompt_*.txt` files are the prompts the authoring lanes (algebra, analysis, geometry, topology) and the
-two review rounds were given. They refer to the inbox and to the bundle spec, which is now
-[../docs/adding-cards.md](../docs/adding-cards.md).
-
 ## Checking what is in
 
 | script | what it does |
@@ -33,16 +29,3 @@ two review rounds were given. They refer to the inbox and to the bundle spec, wh
 |---|---|
 | `export_store.py` | Writes the store as sorted JSONL, one file per table, into `export/population/`, so a diff between two exports is a diff between two states of the store. A table over 40 MB continues in `<table>.part01.jsonl`, `<table>.part02.jsonl` and so on, cut at line boundaries; read in that order the files give the table, and `MANIFEST.json` lists them under `parts`. `--check` exits 1 when the export is stale. |
 | `import_store.py` | Rebuilds a store from that export, never over the live one. `--roundtrip` rebuilds to a temporary database and re-exports it; the digests must match. |
-
-## For the public repository
-
-| script | what it does |
-|---|---|
-| `cited_works.py` | Collects every work cited by the papers in this repository (`.bib` files and bibliography lists) and writes [../docs/cited-works.md](../docs/cited-works.md). Bibliographic data only. |
-
-## A research measurement
-
-`fpp_l2prime_kurtosis.py` reproduces one measurement from the first-passage percolation campaign: the conditional
-kurtosis of the block-resampling increment in planar first-passage percolation, with U[1,2] weights on Z^2 and exact
-Dijkstra. At the sizes measured it saturates near 6.2 rather than growing. It is kept here so the ladder can be
-extended to larger boxes; nothing at the measured sizes bounds anything asymptotic.

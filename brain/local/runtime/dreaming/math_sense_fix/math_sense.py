@@ -1,11 +1,13 @@
-"""Our pointer hook (worker hook, phase 2; a draft for measurement, not installed anywhere). Wiring only: his files untouched.
+"""Our pointer hook (worker hook, phase 2). It is the live UserPromptSubmit math hook here: hook_dispatch_list.json runs it
+with his math_sense.py as its argument. Wiring only: his files untouched.
 It wraps his prompt hook: it runs his math_sense.py on the same UserPromptSubmit event, passes his output through unchanged,
 and, when his hook printed nothing and the prompt reads as research by the detector, prints one line naming recall.
 
 The detector imports the gate of a hook file (MB_POINTER_GATE_FILE, default: the hook it wraps) and asks its _math_gate, with
 whatever MB_OPT_* switches are set in the environment for the pointer (MB_POINTER_OPTS="MB_OPT_PROJECT=1,MB_OPT_STAVSKAYA=1").
 Standard library only; any error exits quietly with his output (or nothing). `--selftest` checks the line and the detector.
-Usage (as a hook): python3 mb_pointer.py <his math_sense.py>, or with MB_POINTER_HOOK=<his math_sense.py>   (stdin: the event)"""
+Usage (as a hook): python3 math_sense_fix/math_sense.py <his math_sense.py>, or with MB_POINTER_HOOK=<his math_sense.py>
+(stdin: the event). The copy under brain-data/hooks/math_sense_fix is named mb_pointer.py."""
 import io, json, os, subprocess, sys
 
 
@@ -42,12 +44,39 @@ def detector(prompt, gate_file):
     return len(p) >= 12 and bool(m._math_gate(p))
 
 
+# His hook stops itself at 60 s on a prompt and at 85 s on a headless worker's (MATHBRAIN_HARD_DEADLINE_S,
+# MATHBRAIN_HEADLESS_HARD_DEADLINE_S), counted after its imports. A 60 s kill here cut every headless run past 60 s,
+# so the worker got the pointer line instead of the cards it waited for; a headless prompt now gets 120 s.
+TIMEOUT_S = 60
+HEADLESS_TIMEOUT_S = 120
+
+
+def offline(session_id, his):
+    """True when this session, or every session, is disconnected from the brain (/dont, brain_offline/ALL.flag). His
+    hook is then silent through brain_switch.gate(), and the pointer must be silent with it. Uses the brain_switch.py
+    beside his hook; any error leaves the brain on, as brain_switch does."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "mb_pointer_brain_switch", os.path.join(os.path.dirname(os.path.abspath(his)), "brain_switch.py"))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return bool(m.is_offline(session_id))
+    except Exception:
+        return False
+
+
 def main():
     his = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else os.environ["MB_POINTER_HOOK"]
     raw = sys.stdin.read()
     out = ""
     try:
-        r = subprocess.run([sys.executable, "-B", his], input=raw, capture_output=True, text=True, timeout=60)
+        head = str(json.loads(raw).get("prompt") or "").lstrip().startswith("[headless-worker]")
+    except Exception:
+        head = False
+    try:
+        r = subprocess.run([sys.executable, "-B", his], input=raw, capture_output=True, text=True,
+                           timeout=HEADLESS_TIMEOUT_S if head else TIMEOUT_S)
         out = r.stdout
     except Exception:
         out = ""
@@ -56,6 +85,8 @@ def main():
         return
     try:
         ev = json.loads(raw)
+        if offline(str(ev.get("session_id") or ""), his):
+            return
         if detector(str(ev.get("prompt") or ""), os.environ.get("MB_POINTER_GATE_FILE") or his):
             sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": LINE}}))
     except Exception:

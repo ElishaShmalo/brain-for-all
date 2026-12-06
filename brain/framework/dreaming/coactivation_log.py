@@ -27,6 +27,7 @@ SKIP = {"MEMORY", "INDEX_ARCHIVE", "PREDICTIONS", "STATE_OF_MIND", "OPEN_QUESTIO
 MAX_PER_CMD = 6
 RX_PATH = re.compile(r"memory[/\\]+([A-Za-z0-9_.-]+?)\.md\b")
 RX_NODE = re.compile(r"brain\.py\s+(?:node|neighbors)\s+([A-Za-z0-9_]+)")
+RX_NODE_READ = re.compile(r"brain\.py\s+node\s+([A-Za-z0-9_]+)")   # node prints the memory; neighbors does not
 
 
 def ok(slug):
@@ -63,12 +64,13 @@ def main():
         tool = data.get("tool_name")
         inp = data.get("tool_input", {}) or {}
         slugs = []
-        if tool == "Bash":
+        if tool in ("Bash", "PowerShell"):
             _durable_bash(data)
         if tool == "Read":
             fp = (inp.get("file_path", "") or "")
             fpl = fp.replace("/", os.sep).lower()
-            if MEMDIR not in fpl or not fpl.endswith(".md"):
+            # a memory is a file directly in the memory folder; memory/prompts/... and memory/dreams/... are not
+            if os.path.normpath(os.path.dirname(fpl)) != os.path.normpath(MEMDIR) or not fpl.endswith(".md"):
                 return
             s = os.path.basename(fp)[:-3]
             if ok(s):
@@ -102,16 +104,27 @@ def _durable(slug, sess, src, ref=None):
 
 
 def _durable_bash(data):
-    """A plain shell read of a memory file (cat, sed -n, head ... on its full path) also goes to the durable record;
-    the broader shell routes above (grep, brain.py node) feed only the co-read session log."""
+    """A plain shell read of a memory file (cat, sed -n, head ... on its full path) and `brain.py node <slug>` also go
+    to the durable record (src 'bash' and 'node'); grep and brain.py neighbors feed only the co-read session log."""
     try:
-        cmd = (data.get("tool_input", {}) or {}).get("command", "") or ""
-        if "/memory/" not in cmd:
-            return
-        rt = _read_trace()
-        for slug in rt.bash_reads(cmd):
-            if ok(slug):
-                rt.append(slug, data.get("session_id") or "nosess", "bash", data.get("tool_use_id") or "")
+        cmd = str((data.get("tool_input", {}) or {}).get("command", "") or "")
+        sess, ref = data.get("session_id") or "nosess", data.get("tool_use_id") or ""
+        rt = None
+        if "memory" in cmd:   # read_trace.bash_reads decides; a Windows path has \memory\, not /memory/
+            rt = _read_trace()
+            for slug in rt.bash_reads(cmd):
+                if ok(slug):
+                    rt.append(slug, sess, "bash", ref)
+        # read_trace documents src 'node' and nothing wrote it, so `brain.py node` reads never reached the trace
+        nodes = []
+        for m in RX_NODE_READ.finditer(cmd):
+            s = m.group(1)
+            if ok(s) and s not in nodes and os.path.isfile(os.path.join(MEMDIR, s + ".md")):
+                nodes.append(s)
+        if nodes and len(nodes) <= MAX_PER_CMD:
+            rt = rt or _read_trace()
+            for slug in nodes:
+                rt.append(slug, sess, "node", ref)
     except Exception:
         pass
 

@@ -25,10 +25,14 @@ import time
 HOME = os.path.expanduser("~")
 READS = os.environ.get("BRAIN_READS_LOG") or os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming", "memory_reads.tsv")
 _PROJECT = "{{BRAIN_SLUG}}"
-_ROOTS = "|".join(re.escape(r) for r in sorted({HOME, "~", "$HOME", "${HOME}"}, key=len, reverse=True))
-_MEM_RE = re.compile(r"(?:%s)/(?:\.claude/projects/%s|{{BRAIN_PARENT}}/{{BRAIN_NAME}})/memory/([A-Za-z0-9][A-Za-z0-9_.-]*)\.md\b"
-                     % (_ROOTS, re.escape(_PROJECT)))
-_READER = re.compile(r"^\s*(?:sudo\s+|command\s+)?(?:cat|head|tail|less|more|bat|sed\s+-n)\b")
+# Windows forms too (6 Dec): C:\Users\me\... and C:/Users/me/... paths, $env:USERPROFILE and %USERPROFILE%, either
+# separator, and the PowerShell readers (Get-Content, gc, type); before, only ~/... and $HOME/... were recorded.
+_ROOTS = "|".join(re.escape(r) for r in sorted({HOME, HOME.replace("\\", "/"), "~", "$HOME", "${HOME}",
+                                                 "$env:USERPROFILE", "%USERPROFILE%"}, key=len, reverse=True))
+_MEM_RE = re.compile(r"(?:%s)[/\\](?:\.claude[/\\]projects[/\\]%s|Brain[/\\]{{BRAIN_NAME}})[/\\]memory[/\\]"
+                     r"([A-Za-z0-9][A-Za-z0-9_.-]*)\.md\b"
+                     % (_ROOTS, re.escape(_PROJECT)), re.I if os.name == "nt" else 0)
+_READER = re.compile(r"^\s*(?:sudo\s+|command\s+)?(?:cat|head|tail|less|more|bat|sed\s+-n|Get-Content|gc|type)\b", re.I)
 _REDIRECT = re.compile(r"\d*>>?\s*\S+")
 _CLEAN = re.compile(r"[\t\r\n]")
 
@@ -38,7 +42,7 @@ def bash_reads(command):
     Only the first command of each statement counts, so `sed -n 1,9p FILE | grep x` is a read and
     `grep x FILE` or `printf .. >> FILE` is not."""
     cmd = str(command or "")
-    if "/memory/" not in cmd or ".md" not in cmd:
+    if not re.search(r"[/\\]memory[/\\]", cmd) or ".md" not in cmd:
         return []
     out = []
     for statement in re.split(r"&&|\|\||;|\n", cmd):

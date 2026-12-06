@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -36,6 +37,10 @@ class EnvelopeTests(unittest.TestCase):
             encrypted.write_bytes(ciphertext)
             with self.assertRaises(envelope.EnvelopeError):
                 envelope.decrypt_stream(encrypted, root / "tampered.bin", key, aad, metadata)
+            # with the manifest hash forged to match, only the GCM tag is left to catch the flip
+            forged = dict(metadata, ciphertext_sha256=hashlib.sha256(bytes(ciphertext)).hexdigest())
+            with self.assertRaisesRegex(envelope.EnvelopeError, "authentication tag"):
+                envelope.decrypt_stream(encrypted, root / "tampered.bin", key, aad, forged)
 
     def test_wrong_additional_data_is_rejected(self):
         with tempfile.TemporaryDirectory() as td:
@@ -46,6 +51,10 @@ class EnvelopeTests(unittest.TestCase):
             metadata = envelope.encrypt_stream(source, encrypted, b"k" * 32, b"right", nonce=b"i" * 12)
             with self.assertRaises(envelope.EnvelopeError):
                 envelope.decrypt_stream(encrypted, root / "restored", b"k" * 32, b"wrong", metadata)
+            # with the additional-data hash forged to match, only the GCM tag is left to catch it
+            forged = dict(metadata, aad_sha256=hashlib.sha256(b"wrong").hexdigest())
+            with self.assertRaisesRegex(envelope.EnvelopeError, "authentication tag"):
+                envelope.decrypt_stream(encrypted, root / "restored", b"k" * 32, b"wrong", forged)
 
 
 if __name__ == "__main__":

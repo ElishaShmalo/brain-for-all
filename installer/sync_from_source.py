@@ -18,6 +18,7 @@ Tokens, expanded again by install.py:
   {{BRAIN_PARENT}}, {{BRAIN_NAME}}     the two folder names of the brain folder (~/<parent>/<name>)
   {{brain_parent}}, {{brain_name}}     the same, lower case, where the source spells them lower case
   {{BRAIN_SLUG}}                       the Claude Code project slug of the home folder
+A package-only patch (PATCHES) may also put in {{PROJECTS_DIR}}, the folder under home that holds research projects.
 """
 import argparse
 import csv
@@ -26,6 +27,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -52,7 +54,12 @@ SHIP_FEATURES = {
     "brain graph": "a test fixture beside the graph tools",
 }
 TEXT_EXT = {".py", ".sh", ".ps1", ".vbs", ".cmd", ".bat", ".md", ".json", ".jsonl", ".txt", ".toml", ".cfg", ".ini",
-            ".yml", ".yaml", ".plist", ".tex", ".tsv", ".csv", ".html", ".js", ".css", ".xml", ".lean", ""}
+            ".yml", ".yaml", ".plist", ".tex", ".tsv", ".csv", ".html", ".js", ".css", ".xml", ".lean", ".sql", ".diff",
+            ""}
+# The python.org interpreter the source Mac runs, written into its shell jobs (PY=..., or the default of an override
+# variable the plists never set). In a shipped .sh or .plist it becomes {{PYTHON}}, the Python the install ran with:
+# on a Mac with another Python the jobs would otherwise fail every run (the live brain keeps its literal).
+PY_ORG = re.compile(r"/Library/Frameworks/Python\.framework/Versions/[0-9.]+/bin/python3(?![\w.])")
 
 # installed places of framework subfolders in the source brain (framework/bootstrap/install.py, SUBSYSTEMS)
 INSTALLED = {
@@ -97,10 +104,29 @@ def tokenize(text, rules, counts):
 # Changes the package makes to a source file, applied after the tokens. A patch that no longer finds its text stops
 # the sync: the source moved and the change has to be read again.
 PATCHES = {
+    # the restart-handoff reminder named one person's dated node, evidence folder and other projects (the no-names
+    # rule): the package keeps the pointer check and a generic reminder
+    "framework/dreaming/restart_handoff_hook.py": [
+        ("('Also read brain.py node codex_restart_handoff_2026_09_09, including every attached part. ' if pointer.get('brain_node_registered') else 'Shared-memory index registration is pending behind a live peer claim; the full canonical brain-repository copy and anchor draft are preserved at ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo/12_cognitive_architecture/audits/evidence/2026/09/09/codex-restart-handoff. Register and attach them when the index claim is available. ') +\n",
+         "('Also read the brain node the pointer names, including every attached part. ' if pointer.get('brain_node_registered') else '') +\n"),
+        ("      'It contains all six subagent reviews, installed changes, pending patches, exact paths and next steps. '\n"
+         "      'Brain self-care remains DEGRADED/UNVERIFIED; do not convert pending tests or partial movie audits into passes. '\n"
+         "      'The rebalancing bot was stopped by the owner: verify its hold and never restart it from a stale readiness instruction. '\n",
+         "      'It holds the paused work: changes made, pending patches, exact paths and next steps. '\n"
+         "      'Do not count a pending test or a partial audit as passed. '\n"),
+        ("      'Do not duplicate movie supervisors, simulations or workers. After reading fully,",
+         "      'Do not duplicate running supervisors, simulations or workers. After reading fully,"),
+    ],
     # hook approvals obey HOOK_ALLOW_ON on every system (the framework let every allow through on Windows);
     # docs/BUILD_LOG.md, 3 December
     "framework/dreaming/hook_dispatch.py": [
         ('allow_on = os.name == "nt" or os.path.exists(HOOK_ALLOW_ON)', 'allow_on = os.path.exists(HOOK_ALLOW_ON)'),
+        # and the drop of an "allow" on an irreversible call (rm -rf, Remove-Item -Recurse, a force push) holds on
+        # every system too: with HOOK_ALLOW_ON on, the framework kept it on the Mac only (the comment above it is
+        # matched as the name rules leave it)
+        ('    if os.name != "nt" and allow_on and _IRREVERSIBLE_RX.search(', '    if allow_on and _IRREVERSIBLE_RX.search('),
+        ('    # Windows keeps his behaviour (owner): the drop is a Mac departure, so there no "allow" is touched.\n',
+         '    # The package drops on every system (installer/sync_from_source.py PATCHES).\n'),
     ],
     # the fundamental hook is the user's own, written at install (PLAN.md, decided 2 December, item 2; INSTALL.md
     # step 5): <brain folder>/fundamental_hook.md replaces the example line, and an empty file means no line
@@ -141,6 +167,8 @@ PATCHES = {
          '    if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "VOICE_GUARD_OFF")):  # off switch\n'
          '        return\n'
          '    try:\n        raw = sys.stdin.read()'),
+        ('or "\\\\{{BRAIN_NAME}}\\\\memory\\\\" in low or "\\\\{{BRAIN_NAME}}\\\\local\\\\runtime\\\\" in low):',
+         'or "\\\\{{brain_name}}\\\\memory\\\\" in low or "\\\\{{brain_name}}\\\\local\\\\runtime\\\\" in low):'),
     ],
     "framework/dreaming/effort_guard.py": [
         ('def main():\n    if "--session-start" in sys.argv:',
@@ -148,6 +176,10 @@ PATCHES = {
          '    if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "EFFORT_GUARD_OFF")):  # off switch\n'
          '        return\n'
          '    if "--session-start" in sys.argv:'),
+        ('model_reasoning_effort high, medium or low." % (',
+         'model_reasoning_effort high, medium or low. A file named EFFORT_GUARD_OFF beside this hook turns the guard off." % ('),
+        ('maxEffortLevel). Codex is not covered."',
+         'maxEffortLevel). Codex is not covered. A file named EFFORT_GUARD_OFF beside this hook turns the guard off."'),
     ],
     "framework/dreaming/compute_sense.py": [
         ('        if _clause_is_local_gpu(clause, cwd):\n',
@@ -185,9 +217,46 @@ PATCHES = {
          '        prefilter = BUILD_ROOT / "local" / "runtime" / "dreaming" / "math_prefilter.py"\n'
          '    if not prefilter.exists():\n        prefilter = Path.home()'),
     ],
+    # the package leaves out the codex prompts, cited_works.py and fpp_l2prime_kurtosis.py (docs/inventory/units.tsv:
+    # LEAVE, "drop the left-out tools"), so the README stops describing them
+    "tools/README.md": [
+        (
+         'The `codex_prompt_*.txt` files are the prompts the authoring lanes (algebra, analysis, geometry, topology) and the\n'
+         'two review rounds were given. They refer to the inbox and to the bundle spec, which is now\n'
+         '[../docs/adding-cards.md](../docs/adding-cards.md). They are kept as they were given, with Windows paths\n'
+         '(`~\\math-brain-inbox\\...`); the inbox is now `brain-data/inbox` (or `MATH_BRAIN_INBOX`), so a prompt reused here\n'
+         'needs its paths rewritten first.\n'
+         '\n',
+         ""),
+        (
+         '## For the public repository\n'
+         '\n'
+         '| script | what it does |\n'
+         '|---|---|\n'
+         '| `cited_works.py` | Collects every work cited by the papers in this repository (`.bib` files and bibliography lists) and writes [../docs/cited-works.md](../docs/cited-works.md). Bibliographic data only. |\n'
+         '\n',
+         ""),
+        (
+         '\n'
+         '## A research measurement\n'
+         '\n'
+         '`fpp_l2prime_kurtosis.py` reproduces one measurement from the first-passage percolation campaign: the conditional\n'
+         'kurtosis of the block-resampling increment in planar first-passage percolation, with U[1,2] weights on Z^2 and exact\n'
+         'Dijkstra. At the sizes measured it saturates near 6.2 rather than growing. It is kept here so the ladder can be\n'
+         'extended to larger boxes; nothing at the measured sizes bounds anything asymptotic.\n',
+         ""),
+    ],
+    # a private plan path (docs/inventory/units.tsv: "drop the redo-plan paths"); the name rule had also rewritten the
+    # name inside its file name, so it named a file that never existed
+    "brain-data/README.md": [
+        (" (plan: `~/research/masters_projects/brain_improvement/plans/2026-11-17_redo_on_creator_plan.md`)", ""),
+    ],
     "brain-data/env.sh": [
         ('export PY313="/Library/Frameworks/Python.framework/Versions/3.13/bin/python3"',
          'export PY313="{{PYTHON}}"    # the Python the installer ran with'),
+        # the name rule rewrote a file name inside this comment, so it named a file that never existed; the
+        # notes it pointed to do not ship
+        (' (r3 table, fixes/creator/r3_math_store_write_path.md).', '.'),
     ],
     "brain-data/skills/digest/SKILL.md": [
         ('Below, `python3` means `/Library/Frameworks/Python.framework/Versions/3.13/bin/python3`,',
@@ -197,8 +266,132 @@ PATCHES = {
          'wherever bash is missing, `python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain.py ingest --only masters-brain` '
          'runs the same launcher, and `brain.py his <tool> ...` stands for `bin/his <tool> ...`.\n'),
     ],
+    # the package leaves out these docs and the starter (inventory LEAVE): its copy links them upstream
+    "docs/everything-is-a-node.md": [
+        ("[build-your-own-brain.md](build-your-own-brain.md)",
+         "[build-your-own-brain.md](https://github.com/{{UPSTREAM_OWNER}}/math-brain-public/blob/main/docs/build-your-own-brain.md)", 2),
+        ("[brain-in-an-afternoon.md](brain-in-an-afternoon.md)",
+         "[brain-in-an-afternoon.md](https://github.com/{{UPSTREAM_OWNER}}/math-brain-public/blob/main/docs/brain-in-an-afternoon.md)"),
+        ("(../examples/field_brain_starter/hooks/compaction_hook.py)",
+         "(https://github.com/{{UPSTREAM_OWNER}}/math-brain-public/blob/main/examples/field_brain_starter/hooks/compaction_hook.py)"),
+        ("[TESTS.md](../TESTS.md)", "[TESTS.md](https://github.com/{{UPSTREAM_OWNER}}/math-brain-public/blob/main/TESTS.md)"),
+    ],
+    # the package leaves the supervisor's tests out (EXCLUDE), so its README does not name them
+    "framework/fleet/supervisor/README.md": [
+        ("    python -m unittest discover -s tests -v\n", ""),
+    ],
+    # the REM's Bash rules and header name the installer's Python, and the REM is told who its owner is
+    "framework/dreaming/rem_dream.py": [
+        ('PY3 = "/Library/Frameworks/Python.framework/Versions/3.13/bin/python3"\n',
+         'PY3 = r"{{PYTHON}}"    # the Python the installer ran with (a Mac may have no python.org 3.13)\n'),
+        ('"- The owner is the maker; refer to them',
+         '"- The owner is your partner, the person this brain belongs to; refer to them'),
+    ],
+    # the placeholder-home scrub turns the fixture's home into "username", so the assertion names it
+    "tests/test_requests.py": [
+        ('    assert "someone" not in text and "example.org" not in text\n',
+         '    assert "username" not in text and "example.org" not in text\n'),
+    ],
+    # the film craft files quoted one person's own words and choices (the maker's ruling, 6 Dec: strip them from the
+    # package); the craft they teach stays
+    "framework/filmbrain/craft/narration.py": [
+        ('His standing complaint, 2026-09-04: the narration is "still not totally human\n'
+         'sounding ... even having something sounding a little robotic is not good", and his\n'
+         'hypothesis is that a deeper voice is easier to make human.\n',
+         'The standing complaint about synthetic narration is that it does not sound fully\n'
+         'human: even a little robotic is not good enough. One hypothesis is that a deeper\n'
+         'voice is easier to make human.\n'),
+        ('     "His hypothesis, 2026-09-04: \'the deeper the voice I think the easier it would be for us to make "\n'
+         '     "it sound human.\' There are real reasons it might be true.',
+         '     "The hypothesis: the deeper the voice, the easier it is to make it sound human. "\n'
+         '     "There are real reasons it might be true.'),
+    ],
+    "framework/filmbrain/craft/tools_free.py": [
+        ("Licence is recorded for every one, because he may sell what we make.\n",
+         "Licence is recorded for every one, because what is made with them may be sold.\n"),
+        ('"His standing narrator for everything spoken - novels, the Atlas, business documents. Chosen by "',
+         '"The standing narrator for everything spoken. Chosen by "'),
+        ('already defined. He declined a package "\n     "update, so any manim',
+         'already defined. A package "\n     "update was declined, so any manim'),
+    ],
+    # agent_tools/math_sense.py, read from the working copy (WORKING_COPY): the maker's anchor list is cut (CUTS),
+    # and the hook runs without one, as the framework's copy does
+    "agent_tools/math_sense.py": [
+        ('OURS_ANCHORS = re.compile("|".join(_ours_term_re(t) for t in sorted(OURS_ANCHOR_TERMS, key=len, reverse=True)),\n'
+         '                          re.IGNORECASE)\n',
+         'OURS_ANCHORS = (re.compile("|".join(_ours_term_re(t) for t in sorted(OURS_ANCHOR_TERMS, key=len, reverse=True)),\n'
+         '                           re.IGNORECASE) if OURS_ANCHOR_TERMS else None)\n'),
+        ("    if OURS_ANCHORS_ON and OURS_ANCHORS.search(prompt):\n",
+         "    if OURS_ANCHORS_ON and OURS_ANCHORS is not None and OURS_ANCHORS.search(prompt):\n"),
+    ],
+    # the contract route named the maker's own folders: research is ~/{{PROJECTS_DIR}} (the install's
+    # projects_folder answer, default "projects"), and the maker's workshop and package folders drop out (the maker's
+    # ruling, 6 Dec: work on a fresh PC). The brain-for-all section still fires when a prompt names it.
+    "framework/dreaming/canonical_route.py": [
+        ("  brain-for-all  the session works in the brain-for-all folder, or the prompt names it.\n",
+         "  brain-for-all  the prompt names it.\n"),
+        ('BRAIN_ROOTS = (os.path.join(_H, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}"),\n'
+         '               os.path.join(_H, "research", "masters_projects", "brain_improvement"))\n'
+         'BFA_ROOTS = (os.path.join(_H, "research", "masters_projects", "brain-for-all"),)\n'
+         'RESEARCH_ROOTS = (os.path.join(_H, "research"),)\n',
+         'BRAIN_ROOTS = (os.path.join(_H, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}"),)\n'
+         'BFA_ROOTS = ()\n'
+         '# research projects live under ~/{{PROJECTS_DIR}} (the install\'s projects_folder answer)\n'
+         'RESEARCH_ROOTS = (os.path.join(_H, "{{PROJECTS_DIR}}"),)\n'),
+        ('    """The sections the session\'s folder calls for. brain-for-all and the brain workshop sit under ~/research but are\n'
+         '    not research folders."""\n',
+         '    """The sections the session\'s folder calls for. The brain\'s own folder is not a research folder, even under\n'
+         '    the projects folder."""\n'),
+        ('    check(folder_sections(os.path.join(home, "research", "masters_projects", "brain-for-all")) == ["bfa"],\n'
+         '          "folder: brain-for-all calls for brain-for-all only (not research)")\n'
+         '    check(folder_sections(os.path.join(home, "research", "masters_projects", "brain_improvement")) == ["brain"],\n'
+         '          "folder: the brain workshop calls for brain work only (not research)")\n'
+         '    check(folder_sections(os.path.join(home, "research", "masters_projects", "3d-ising-solution")) == ["research"],\n'
+         '          "folder: a research project calls for research")\n'
+         '    check(folder_sections(os.path.join(home, "research_notes_elsewhere")) == [] and folder_sections("/tmp") == [],\n',
+         '    check(folder_sections(os.path.join(home, "{{PROJECTS_DIR}}", "example-project")) == ["research"],\n'
+         '          "folder: a research project calls for research")\n'
+         '    check(folder_sections(os.path.join(home, "{{PROJECTS_DIR}}_notes_elsewhere")) == [] and folder_sections("/tmp") == [],\n'),
+        ('    check("research" not in prompt_sections("see ~/research/masters_projects/x and /Users/a/research/y") and\n'
+         '          "bfa" not in prompt_sections("open ~/research/masters_projects/brain-for-all/README.md"),\n',
+         '    check("research" not in prompt_sections("see ~/{{PROJECTS_DIR}}/research/x and /Users/a/research/y") and\n'
+         '          "bfa" not in prompt_sections("open ~/{{PROJECTS_DIR}}/brain-for-all/README.md"),\n'),
+        ('        ising = os.path.join(home, "research", "masters_projects", "3d-ising-solution")\n',
+         '        ising = os.path.join(home, "{{PROJECTS_DIR}}", "example-project")\n'),
+    ],
 }
 
+
+# Spans the package replaces, by marker: (start, end, new). The text from `start` (found exactly once) through the
+# first `end` after it becomes `new`, so a list between the markers may grow or shrink; a marker that is not found
+# stops the sync, as a patch that no longer fits does.
+CUTS = {
+    # the maker's anchor list, drawn from his own cards (docs/inventory/units.tsv: the list stays out; the package
+    # ships the framework's empty list, which an install may fill from its own cards)
+    "agent_tools/math_sense.py": [
+        ("# MASTERS-BRAIN ANCHORS (", "\n)\n",
+         "# THE INSTALL'S OWN ANCHORS (not in the creator's code). One more strong-anchor list: words and pairs of words\n"
+         "# from this brain's own cards (titles, first aliases and statements) that are physics or research vocabulary, that\n"
+         "# his lists do not admit, and that fire on none of a set of non-math prompts. The package ships it empty; an install\n"
+         "# may fill OURS_ANCHOR_TERMS from its own store. A term matches as whole words, a space or a hyphen between its\n"
+         "# words, a plural ending allowed. MATHBRAIN_OURS_ANCHORS=0 turns the list off.\n"
+         "OURS_ANCHORS_ON = os.environ.get(\"MATHBRAIN_OURS_ANCHORS\", \"1\").strip().lower() not in (\"0\", \"off\", \"false\", \"\")\n"
+         "OURS_ANCHOR_TERMS = ()   # empty in the package: an install may fill it from its own cards\n"),
+    ],
+}
+
+# Source files read as they are on disk even when the source repository has changes to them not committed (the
+# sync otherwise takes the committed version): the live math hook is never committed on purpose, and the package
+# takes its working copy, cut and patched as above (the maker's ruling, 6 Dec: ship a cleaner copy).
+WORKING_COPY = {"agent_tools/math_sense.py"}
+
+# Keys of the source's session environment that stay out of installer/settings_env.json: the maker's math-hook
+# experiment switches and research populations (docs/INVENTORY.md: the MB_OPT_* switches ship off, the term lists
+# empty; the shipped store has none of these populations)
+ENV_LEFT_OUT = {"MB_OPT_RECALL_TOP", "MB_OPT_STAVSKAYA", "MB_OPT_STORE_ROUTE", "MB_POINTER_OPTS",
+                "MATHBRAIN_LEAD_POPULATIONS",
+                # the maker's own repositories and machines, which the push guard keeps private text out of
+                "PW1K_PRIVATE_REPOS", "PW1K_PRIVATE_HOSTS"}
 
 # Scheduled jobs that do not ship as they are: the cluster watcher becomes part of the cluster kit.
 JOBS_LEFT_OUT = {"local.brain.amarelwatch.plist"}
@@ -210,6 +403,9 @@ EXCLUDE = {
     "framework/workspace/global_workspace/tests/test_workspace.py": "fixture secrets",
     "framework/fleet/supervisor/tests/test_supervisor.py": "fixture secrets; the fleet supervisor ships not set up",
     "brain-data/tools/test_ghdata_hooks.py": "fixture secrets; ghdata ships as a kit, not set up",
+    "framework/dreaming/core_steer_selftest.py": "needs core_steer.py, a Windows-only daemon that does not ship",
+    "local/runtime/wake_brain.ps1": "rendered by framework/bootstrap/install.py from hooks/wake_brain.template.ps1; a shipped copy made the installer write the template to wake_brain.ps1.new, which nothing promotes",
+    "local/runtime/brain_startup.md": "rendered by framework/bootstrap/install.py from hooks/brain_startup.template.md with the install's Python; the shipped copy named one machine's interpreter path",
 }
 
 
@@ -240,6 +436,13 @@ def patch(rel, text):
     # A patch is (old, new), where old must be found once, or (old, new, n), where it must be found exactly n times
     # and every one is replaced.
     key = rel.replace(os.sep, "/").lower()
+    for start, end, new in next((v for k, v in CUTS.items() if k.lower() == key), []):
+        i = text.find(start)
+        j = text.find(end, i + len(start)) if i >= 0 else -1
+        if i < 0 or j < 0 or text.count(start) != 1:
+            raise SystemExit("CUT NO LONGER FITS: %s: %r found %d times, end %r %s"
+                             % (rel, start[:60], text.count(start), end, "found" if j >= 0 else "not found"))
+        text = text[:i] + new + text[j + len(end):]
     for p in next((v for k, v in PATCHES.items() if k.lower() == key), []):
         old, new, n = (p + (1,))[:3]
         if text.count(old) != n:
@@ -321,7 +524,8 @@ def name_rules(path):
                            r"(?:,? (?:of |on )?\d{1,2} %s[a-z]*(?: 20\d\d)?(?:,? \d{1,2}:\d[\dx](?:-\d{1,2}:\d[\dx])?)?)"
                            % MONTHS), lambda m: m.group(1), "date tied to a person"))
     # agent session ids in notes (a runtime name, a dash and eight hex digits) say which session did something: "an agent"
-    out.append((re.compile(r"\b(?:claude|codex|gemini)-[0-9a-f]{8}(?:[0-9a-f-]{4,})?\b"), lambda m: "an agent",
+    # fixture ids (one repeated digit, 1234abcd, 0000000x) stay, as the no-names checker allows them
+    out.append((re.compile(r"\b(?:claude|codex|gemini)-(?!(?:([0-9a-f])\1{7}|1234abcd|0{7}[0-9a-f])\b)[0-9a-f]{8}(?:[0-9a-f-]{4,})?\b"), lambda m: "an agent",
                 "agent session id"))
     # placeholder homes in docs and fixtures, spelled with the names the no-names checker allows
     out.append((re.compile(r"(?i)(\b[a-z]:[\\/]+Users[\\/]+|/home/)(someone|name)\b"),
@@ -346,16 +550,39 @@ def labels_in(text, rules):
     return hits
 
 
+def disk_case(path):
+    """The path as it is spelled on disk. A case-insensitive disk opens any spelling, and on a Mac os.path.realpath
+    keeps the spelling it was given, so each part is looked up in its folder's listing."""
+    head, parts = os.path.abspath(path), []
+    while True:
+        parent, name = os.path.split(head)
+        if not name:
+            break
+        try:
+            names = os.listdir(parent)
+        except OSError:
+            names = []
+        if name not in names:
+            same = [n for n in names if n.lower() == name.lower()]
+            if len(same) == 1:
+                name = same[0]
+        parts.append(name)
+        head = parent
+    return os.path.join(head, *reversed(parts))
+
+
 def source_of(row_path, source, home, canon):
     if not row_path.startswith("~/"):
         return None
     # the move table holds lower-case names, so the row is mapped as written and lower-cased (the disk is
-    # case-insensitive here; the case that exists on disk is what is returned)
+    # case-insensitive here); the case that exists on disk is what is returned, so the uncommitted check, git show
+    # and the file written into brain/ all use the source's own name
     for p in (row_path, canon(row_path), canon(row_path.lower())):
         a = os.path.join(home, p[2:])
         for cand in (a, a.replace("/brain/", "/Brain/", 1)):
             if os.path.isfile(cand):
-                return os.path.realpath(cand) if os.path.realpath(cand).lower() == cand.lower() else cand
+                real = os.path.realpath(cand)
+                return disk_case(real if real.lower() == cand.lower() else cand)
     return None
 
 
@@ -382,7 +609,7 @@ def main():
     ap.add_argument("--source", required=True)
     ap.add_argument("--apply", action="store_true")
     a = ap.parse_args()
-    source = os.path.abspath(os.path.expanduser(a.source))
+    source = disk_case(os.path.abspath(os.path.expanduser(a.source)))
     home = os.path.expanduser("~")
     sys.path.insert(0, os.path.join(source, "framework", "brain_graph", "bin"))
     import moved_paths
@@ -421,22 +648,47 @@ def main():
             rows.append(rec)
             continue
         if os.path.splitext(src)[1].lower() not in TEXT_EXT:
-            rec["status"] = "binary, copied as is"
+            # copied byte for byte when its row ships; a gzip file is read for private labels first
+            hits = []
+            if src.endswith(".gz"):
+                import gzip
+                try:
+                    hits = labels_in(gzip.open(src).read().decode("utf-8", "replace"), lab)
+                except (OSError, EOFError):
+                    pass
+            ships = b in SHIP or u["feature"] in SHIP_FEATURES
+            if hits:
+                rec["labels"] = "; ".join(hits)
+                labelled += 1
+            if ships and a.apply:
+                if hits:
+                    print("REFUSED: %s still carries %s" % (rel, rec["labels"]))
+                    return 1
+                dst = os.path.join(OUT, rel)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copyfile(src, dst)
+                rec["status"] = "binary, copied as is"
+            else:
+                rec["status"] = "binary, " + ("would be copied as is" if ships else "waits for its decision (%s)" % b)
             rows.append(rec)
             continue
         text = io.open(src, encoding="utf-8", errors="replace").read()
-        if src in dirty:
+        if src in dirty and rel.replace(os.sep, "/") not in WORKING_COPY:
             committed = committed_text(source, rel)
             if committed is not None:
                 text = committed
                 rec["status"] = "committed version (working copy has changes)"
-        tok = patch(rel, tokenize(text, rules, counts))
+        base = tokenize(text, rules, counts)
+        tok = patch(rel, base)
+        if src.endswith((".sh", ".plist")):
+            tok = PY_ORG.sub("{{PYTHON}}", tok)
         for fw, inst in INSTALLED.items():
             if rel.replace(os.sep, "/").startswith(fw + "/"):
                 ip = os.path.join(source, inst, rel.replace(os.sep, "/")[len(fw) + 1:])
                 if os.path.isfile(ip):
+                    # compared with the framework file before the package's patches: the copy that ran never has them
                     itok = tokenize(io.open(ip, encoding="utf-8", errors="replace").read(), rules, {})
-                    if itok != tok:
+                    if itok != base:
                         rec["ran"] = os.path.relpath(ip, source)
                         differ += 1
                 break
@@ -475,7 +727,7 @@ def main():
         env = json.load(io.open(os.path.join(home, ".claude", "settings.json"), encoding="utf-8")).get("env") or {}
     except (OSError, ValueError):
         env = {}
-    env = {k: tokenize(str(v), rules, counts) for k, v in sorted(env.items())}
+    env = {k: tokenize(str(v), rules, counts) for k, v in sorted(env.items()) if k not in ENV_LEFT_OUT}
     hits = labels_in(json.dumps(env), lab)
     if hits:
         print("REFUSED: the settings environment still carries %s" % "; ".join(hits))

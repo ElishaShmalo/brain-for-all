@@ -42,7 +42,8 @@ import time
 
 DREAMING = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
-BRAIN_DIR = os.environ.get("BRAIN_DIR") or os.path.join(os.path.expanduser("~"), ".brain")
+# the memory folder, whose prompts/PROMPTS.jsonl prompt_archive.py writes (~/.brain exists on no install)
+BRAIN_DIR = os.environ.get("BRAIN_DIR") or os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "memory")
 LEDGER = os.environ.get("BRAIN_PROMPT_LEDGER") or os.path.join(BRAIN_DIR, "prompts", "PROMPTS.jsonl")
 STATE_DIR = os.path.join(DREAMING, "owner_prompt_context_state")
 # The cache and the log live in the state directory, not beside the module: this file is imported by
@@ -246,7 +247,9 @@ def decide(payload, now=None, state_dir=None, cache=None, path=None):
 
 def selftest():
     import tempfile
+    global LOG
     d = tempfile.mkdtemp(prefix="owner_prompt_ctx_")
+    LOG = os.path.join(d, "owner_prompt_context.log")   # the test's fires stay out of the live log
     led = os.path.join(d, "PROMPTS.jsonl")
     cache = os.path.join(d, "cache.json")
     sd = os.path.join(d, "state")

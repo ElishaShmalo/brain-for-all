@@ -15,7 +15,10 @@ Words and picture cannot drift, because nothing is ever told how long anything
 takes - it is measured. A rewritten sentence moves its own visuals with it.
 
 Everything is cached by a stamp over the text and the visual spec, so an edit
-to one beat rebuilds one beat.
+to one beat rebuilds one beat. A narrator (or visual) that carries a `spec`
+attribute has it in the stamp, so a new voice or speed records again; a visual
+that names its input files in a `files` attribute is stamped by what those
+files hold, so an image replaced under the same name renders again.
 """
 import hashlib, json, os, shutil, subprocess, sys, tempfile
 import numpy as np
@@ -30,6 +33,18 @@ def stamp(*parts):
     for p in parts:
         h.update(json.dumps(p, sort_keys=True, ensure_ascii=False).encode())
     return h.hexdigest()[:16]
+
+
+def file_stamp(path):
+    """What a file holds (None when it is not there)."""
+    try:
+        h = hashlib.sha1()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        return h.hexdigest()[:16]
+    except OSError:
+        return None
 
 
 def run(cmd, **kw):
@@ -56,8 +71,11 @@ class Film:
 
     # ---- step 1 and 2: narrate, then MEASURE ----
     def narrate(self):
+        # the narrator is part of the recording: a new voice, speed or engine must
+        # not reuse the old wav (a narrator without a spec is told apart by name)
+        voice = getattr(self.narrator, "spec", None) or getattr(self.narrator, "__qualname__", "voice")
         for i, b in enumerate(self.beats):
-            key = stamp(b["text"], "voice")
+            key = stamp(b["text"], voice)
             wav = os.path.join(self.cache, "beat_%03d_%s.wav" % (i, key))
             if not os.path.exists(wav) or os.path.getsize(wav) < 8000:
                 self.narrator(b["text"], wav)
@@ -76,16 +94,25 @@ class Film:
 
     # ---- step 3: visuals cut to the measured seconds ----
     def render_visuals(self):
+        # Whole frames, cut at the frame nearest each beat's end in the audio, so
+        # the half frame a beat cannot hold is carried into the next one instead
+        # of piling up: picture and words never drift more than half a frame.
+        audio_s, frames_done = 0.0, 0
         for i, b in enumerate(self.beats):
+            audio_s += b["total_s"]
+            frames = max(int(round(audio_s * self.fps)) - frames_done, 1)
+            frames_done += frames
+            seconds = frames / float(self.fps)
+            files = [file_stamp(f) for f in getattr(b["visual"], "files", ())]
             key = stamp(b["text"], b["pause"], getattr(b["visual"], "spec", str(b["visual"])),
-                        round(b["total_s"], 3), self.w, self.h, self.fps)
+                        files, frames, self.w, self.h, self.fps)
             mp4 = os.path.join(self.cache, "vis_%03d_%s.mp4" % (i, key))
             if not os.path.exists(mp4) or os.path.getsize(mp4) < 5000:
-                b["visual"](mp4, b["total_s"], self)
+                b["visual"](mp4, seconds, self)
             if not os.path.exists(mp4):
                 raise RuntimeError("visual failed for beat %d" % i)
             b["mp4"] = mp4
-            print("  beat {:>2}  visual ok  {:.2f}s".format(i, b["total_s"]), flush=True)
+            print("  beat {:>2}  visual ok  {:.2f}s".format(i, seconds), flush=True)
         return self
 
     # ---- step 4: assemble ----

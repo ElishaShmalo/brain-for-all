@@ -89,7 +89,10 @@ def rmtree(path):
     def clear(func, name, _exc):
         os.chmod(name, stat.S_IWRITE)
         func(name)
-    shutil.rmtree(path, onexc=clear)
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=clear)
+    else:   # onexc is new in 3.12; the installer accepts 3.11
+        shutil.rmtree(path, onerror=clear)
 
 
 def git(cwd, *args, ok=True, env=None):

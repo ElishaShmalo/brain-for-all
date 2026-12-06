@@ -88,7 +88,7 @@ class NativeSweepTests(unittest.TestCase):
         self.event()
         self.assertEqual(self.sweep(), 1)
         row, = self.automatic()
-        self.assertEqual(row["agent"], "an agent")
+        self.assertEqual(row["agent"], "codex-11111111")
         self.assertEqual(row["tasks"], ["T-20000101-110"])
 
     def test_stale_worker_retains_native_task_only(self):
@@ -97,7 +97,7 @@ class NativeSweepTests(unittest.TestCase):
         self.assertEqual(self.sweep(), 1)
         row, = self.automatic()
         self.assertEqual(row["tasks"], ["T-20000101-110"])
-        self.assertEqual(row["agent"], "an agent")
+        self.assertEqual(row["agent"], "codex-11111111")
 
     def test_worker_named_directory_outside_native_pool_is_not_binding(self):
         self.pool(cwd=self.home / "unrelated" / "brain_workers" / "w1")

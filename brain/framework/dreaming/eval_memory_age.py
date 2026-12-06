@@ -714,6 +714,18 @@ def source_text(births):
     return ", ".join("%s=%d" % item for item in sorted(counts.items()))
 
 
+def _local_zone_name():
+    """The machine's zone name (TZ, else /etc/localtime's link); "" when there is none (Windows)."""
+    name = os.environ.get("TZ", "").lstrip(":")
+    if name:
+        return name
+    try:
+        link = os.path.realpath("/etc/localtime")
+    except OSError:
+        return ""
+    return link.split("zoneinfo/", 1)[1] if "zoneinfo/" in link else ""
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("memory_dir", nargs="?", default=str(DEFAULT_MEM))
@@ -723,14 +735,18 @@ def main(argv=None):
                         help="a folder the memories lived in before (repeatable); default: the old "
                              "~/.claude/projects/<BRAIN_SLUG>/memory when memory_dir is the default")
     parser.add_argument("--as-of", help="local YYYY-MM-DD; default is today's local date")
-    parser.add_argument("--timezone", default="Asia/Jerusalem")
+    parser.add_argument("--timezone", default=None,
+                        help="default: this machine's own zone, the one the slugs' days were written in")
     args = parser.parse_args(argv)
 
     if ZoneInfo is None:
         print("eval_memory_age: DATA-GATED - Python zoneinfo is unavailable.")
         return 2
+    if args.timezone is None:
+        args.timezone = _local_zone_name()
     try:
-        tz = ZoneInfo(args.timezone)
+        tz = ZoneInfo(args.timezone) if args.timezone else datetime.now().astimezone().tzinfo
+        args.timezone = args.timezone or "local (%s)" % tz
         as_of = date.fromisoformat(args.as_of) if args.as_of else datetime.now(tz).date()
     except (KeyError, ValueError) as exc:
         print("eval_memory_age: invalid date/timezone: %s" % exc)

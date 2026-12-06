@@ -102,7 +102,7 @@ def main():
         if not targets:
             print("CANNOT ANSWER: --file needs at least one path")
             return 2
-        found = []
+        found, undecided = [], 0
         for path in targets:
             try:
                 with open(path, "rb") as fh:
@@ -111,15 +111,20 @@ def main():
                 print("CANNOT ANSWER: %s (%s)" % (path, exc))
                 return 2
             before = len(found)
-            ss._scan_bytes(data, found, path)
+            err = ss._scan_bytes(data, found, path)
             for kind, where in found[before:]:
                 print("WILL BLOCK  %-24s %s" % (kind, where))
+            if err:   # the gate fails closed on this file, so it is not "safe to file"
+                print("CANNOT ANSWER: %s (%s); the persist gate fails closed on it" % (path, err))
+                undecided += 1
         if found:
             print()
             print("Do not file this as-is: it would block the nightly persist for every")
             print("agent. Reword the offending span - describe the shape, or split the")
             print("quote - rather than pasting the literal line into a scanned path.")
             return 1
+        if undecided:
+            return 2
         say("%d file(s) checked, no findings - safe to file." % len(targets))
         return 0
 
@@ -128,7 +133,7 @@ def main():
     # Catching it on this side is the difference between one reworded line and
     # a blocked persist for every agent.
     if argv and argv[0] == "--live":
-        found, count = [], 0
+        found, count, undecided = [], 0, 0
         for root, _, names in os.walk(LIVE_MEMORY):
             for name in names:
                 path = os.path.join(root, name)
@@ -139,9 +144,13 @@ def main():
                     continue
                 count += 1
                 before = len(found)
-                ss._scan_bytes(data, found, os.path.relpath(path, LIVE_MEMORY))
+                err = ss._scan_bytes(data, found, os.path.relpath(path, LIVE_MEMORY))
                 for kind, where in found[before:]:
                     print("WILL BLOCK ONCE MIRRORED  %-24s %s" % (kind, where))
+                if err:
+                    print("CANNOT ANSWER: %s (%s); the persist gate fails closed on it"
+                          % (os.path.relpath(path, LIVE_MEMORY), err))
+                    undecided += 1
         say("scanned %d files in the live memory dir" % count)
         if found:
             print()
@@ -150,6 +159,8 @@ def main():
             print("these files are mirrored into the repo. Fix BOTH copies: a mask")
             print("applied to only one of them is undone by the next sync.")
             return 1
+        if undecided:
+            return 2
         say("no findings - nothing here will block when mirrored.")
         return 0
 
@@ -167,7 +178,7 @@ def main():
         return 2
 
     files = [f for f in out.stdout.splitlines() if f.strip()]
-    findings, unreadable = [], 0
+    findings, unreadable, undecided = [], 0, 0
     for rel in files:
         try:
             with open(os.path.join(REPO, rel), "rb") as fh:
@@ -176,9 +187,12 @@ def main():
             unreadable += 1
             continue
         before = len(findings)
-        ss._scan_bytes(data, findings, rel)
+        err = ss._scan_bytes(data, findings, rel)
         for kind, where in findings[before:]:
             print("WILL BLOCK  %-24s %s" % (kind, where))
+        if err:
+            print("CANNOT ANSWER: %s (%s); the persist gate fails closed on it" % (rel, err))
+            undecided += 1
 
     say("scanned %d files under %s (%d unreadable)"
         % (len(files) - unreadable, " + ".join(OWNED), unreadable))
@@ -192,6 +206,10 @@ def main():
         print("do NOT soften the gate, and do not quote the literal line again, which")
         print("is what re-armed the trap the last time.")
         return 1
+    if unreadable or undecided:
+        # exit 2 = could not answer, never read as clean (the docstring's contract)
+        print("CANNOT ANSWER: %d unreadable and %d undecodable file(s)" % (unreadable, undecided))
+        return 2
 
     say("no findings - the gate will pass on content.")
     say("(A crashed scanner can still block: this checks findings, not the run.)")

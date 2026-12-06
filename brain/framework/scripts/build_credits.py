@@ -3,6 +3,10 @@ Credits index for the public math brain: who our papers and results build on.
 Sources, per paper folder under papers/public: .bib author fields, else \\bibitem author segments.
 Per result folder under results/open-problems: the README's Credits / What is known / Prior work section.
 Output: a people index (surname, number of our papers citing them, which) and a per-result credit list."""
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import collections, io, os, re, sys
 
 tree, out_md, out_tsv = sys.argv[1:4]

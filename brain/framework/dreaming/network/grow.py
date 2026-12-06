@@ -61,9 +61,7 @@ def main(argv=None):
     node_df = Counter()
     new_nodes = 0
     for w in wins:
-        ids = bg.nodes_in_window(w, kw_whitelist)
-        if len(ids) > 80:
-            ids = set(sorted(ids)[:80])
+        ids = bg.cap_window(bg.nodes_in_window(w, kw_whitelist))
         win_nodes.append(ids)
         node_df.update(ids)
     existing = {r[0] for r in st.db.execute("SELECT id FROM nodes")}
@@ -71,6 +69,13 @@ def main(argv=None):
         if nid not in existing:
             new_nodes += 1
         st.upsert_node(nid, nid.split(":", 1)[0], df_inc=df)
+    # retrievable content, as build_graph stores it: without it a prompt or memory node grown after the first build
+    # returned no text (FireEngine.complete_with_content)
+    for w in wins:
+        for e in w:
+            k, i = e.get("kind"), e.get("id")
+            if k in ("prompt", "mem") and i and e.get("text"):
+                st.set_content(f"{k}:{i}", e["text"])
 
     now = time.time()
     co = Counter()
@@ -134,6 +139,8 @@ def main(argv=None):
                 continue
             ctx = set()
             for j in range(max(0, i - 3), i):
+                if wins[j][0].get("session", "") != w[0].get("session", ""):
+                    continue  # a session boundary is a hard event boundary (episodes.py)
                 ctx |= (bg.nodes_in_window(wins[j]) & known)
             same = [ev for ev in w if ev.get("kind") != "prompt"]
             ctx |= bg.nodes_in_window(same) & known

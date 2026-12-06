@@ -9,7 +9,9 @@ from a memory of an install log.
 """
 import glob, json, os, subprocess, sys, time
 
-sys.path.insert(0, os.environ.get("FILMBRAIN_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# the code is imported from beside this file; FILMBRAIN_ROOT says where the store lives (fb_store.py),
+# which may be a folder that holds only the store
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fb_store import Store
 
 CNW = (0x08000000 if os.name == "nt" else 0)
@@ -52,7 +54,8 @@ TOOLS = [
     ("tool.davinci_resolve", "DaVinci Resolve", [PF + r"\Blackmagic Design\DaVinci Resolve\Resolve.exe"], None),
     ("tool.natron", "Natron", [PF + r"\INRIA\Natron*\bin\Natron.exe"], None),
 ]
-INVENTORY = os.path.expanduser(r"~/filmbrain/tools/INVENTORY.json")
+HERE = os.path.dirname(os.path.abspath(__file__))
+INVENTORY = os.path.join(HERE, "INVENTORY.json")      # beside this file (the old ~/filmbrain/tools is gone)
 
 if os.name != "nt":
     # macOS: app bundles in /Applications or ~/Applications, command-line tools on PATH (Homebrew).
@@ -83,8 +86,7 @@ if os.name != "nt":
         ("tool.natron", "Natron", _app("Natron*.app", "Natron"), None),
     ]
     # a Mac inventory is kept apart from the Windows one (INVENTORY.json beside this file is Windows')
-    INVENTORY = os.path.join(os.environ.get("FILMBRAIN_ROOT") or os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))), "tools", "INVENTORY.mac.json")
+    INVENTORY = os.path.join(HERE, "INVENTORY.mac.json")
 
 
 def find(pats):

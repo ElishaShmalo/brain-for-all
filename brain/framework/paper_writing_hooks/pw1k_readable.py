@@ -316,7 +316,8 @@ def rd_intro_few_cites(doc):
     p = doc.prose[it[0]:it[1]]
     if _words(p) < 150:
         return None
-    n = p.count("\x02") + p.count("\x05")
+    # works, not \cite commands: one \cite{a,b,c} names three (keys in the raw text; the prose has one marker per command)
+    n = len({k for k, o in _cite_keys(doc) if it[0] <= o < it[1]}) or p.count("\x02") + p.count("\x05")
     if n < 3:
         return (it[0], "the introduction cites %d work(s); tell the history of the problem with its citations" % n)
     return None
@@ -324,7 +325,7 @@ def rd_intro_few_cites(doc):
 
 def _cite_keys(doc):
     keys = []
-    for m in re.finditer(r"\\(?:no)?cite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{([^}]*)\}", doc.raw):
+    for m in re.finditer(r"\\(?:no)?[cC]ite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{([^}]*)\}", doc.raw):  # natbib's \Citet too
         keys += [(k.strip(), m.start()) for k in m.group(1).split(",") if k.strip()]
     return keys
 
@@ -369,14 +370,14 @@ def rd_bib_duplicate(doc):
 
 
 def rd_bib_arxiv_noid(doc):
-    bad = [(o, k) for o, k, t in _thebib(doc) if re.search(r"arxiv", t, re.I) and not re.search(r"\d{4}\.\d{4,5}|[a-z\-]+/\d{7}", t)]
+    bad = [(o, k) for o, k, t in _thebib(doc) if re.search(r"arxiv", t, re.I) and not re.search(r"\d{4}\.\d{4,5}|[a-z\-]+(?:\.[A-Z]{2})?/\d{7}", t)]
     return (bad[0][0], _lst([k for _, k in bad], 4)) if bad else None
 
 
 def rd_bib_toappear_noid(doc):
     bad = [(o, k) for o, k, t in _thebib(doc)
            if re.search(r"\bto appear\b|\bin preparation\b|\bpreprint\b|\bsubmitted\b|\bforthcoming\b", t, re.I)
-           and not re.search(r"\d{4}\.\d{4,5}|doi|https?:|\\url|\\href", t, re.I)]
+           and not re.search(r"\d{4}\.\d{4,5}|[a-z\-]+(?:\.[a-z]{2})?/\d{7}|doi|https?:|\\url|\\href", t, re.I)]
     return (bad[0][0], _lst([k for _, k in bad], 4)) if bad else None
 
 
@@ -421,7 +422,9 @@ def rd_sentence_long(doc):
         return None
     p = doc.prose
     disp = _disp(doc)
-    for m in re.finditer(r"[^.!?]{300,}?[.!?](?=\s)", p[doc.d0:doc.b0]):
+    # a match starts only where a run of non-ends starts (lookbehind): retrying inside a long run with no sentence end
+    # was quadratic (a periodless 40k-character symbol table took 7 s); the matches are the same
+    for m in re.finditer(r"(?<![^.!?])[^.!?]{300,}?[.!?](?=\s)", p[doc.d0:doc.b0]):
         a, b = doc.d0 + m.start(), doc.d0 + m.end()
         if any(a <= x < b for x, y in disp) or doc.env_kind_at(a) in _STMTS | {"definition"}:
             continue
@@ -706,7 +709,8 @@ def rd_no_prelims(doc):
 def rd_naturals_unstated(doc):
     if not _paper(doc):
         return None
-    m = re.search(r"\\mathbb\s*\{?\s*N\s*\}?(?!_)", doc.math)
+    # the brace is matched whole: an optional \}? backed off before `_` and \mathbb{N}_{0} counted as a bare N
+    m = re.search(r"\\mathbb\s*(?:\{\s*N\s*\}|N)(?!_)", doc.math)
     if not m:
         return None
     if re.search(r"(?:positive|non-?negative|nonnegative) integers|\\mathbb\s*\{?N\}?\s*(?:=|:=)\s*\\\{\s*[01]|\\mathbb\s*\{?N\}?_0|"
@@ -1114,7 +1118,7 @@ READ = [
     ("C01e", P, "rd_nota_no_header", "The table of symbols has no header row; give it columns Symbol, Meaning, Where defined", 3),
     # C02 everything defined
     ("C02", P, "rd_def_no_emph", "A Definition does not mark the word it defines; set the new word in \\emph so the eye finds it", 4),
-    ("C02a", "rx", ("R", r"\b(?:is|are) (?:then )?called (?:an? |the )?(?!\\emph|\\textit|\\textbf|\{\\em|\$|\\\()[a-z]"),
+    ("C02a", "rx", ("R", r"\b(?:is|are) (?:then )?called (?!(?:an? |the )?(?:\\emph|\\textit|\\textbf|\{\\em|\$|\\\())(?:an? |the )?[a-z]"),
      "A term is introduced with 'is called' but not marked; put the new word in \\emph (or a Definition)", 3),
     ("C02b", "rx", ("p", r"\b(?:the )?(?:usual|standard|obvious|customary|common|familiar) notation\b"),
      "'The usual notation' leaves the reader to guess; write the notation out once and list it in the table of symbols", 3),

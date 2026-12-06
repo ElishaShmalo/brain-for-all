@@ -7,7 +7,7 @@
 # launchctl bootout gui/$(id -u)/local.brain.auditsample.
 set -u
 R=${AUDIT_SAMPLE_ROOT:-$HOME/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/agents_work/audit-sample}
-PY=${AUDIT_PY:-/Library/Frameworks/Python.framework/Versions/3.13/bin/python3}
+PY=${AUDIT_PY:-{{PYTHON}}}
 T=${0:A:h}
 mkdir -p $R/logs
 LOG=$R/logs/audit_sample.log

@@ -24,7 +24,8 @@ try:
 except ImportError:  # pragma: no cover - live Python is 3.9+
     ZoneInfo = None
 
-_SLUG_DATE = re.compile(r"(202[4-7])[_-](0[1-9]|1[0-2])[_-]?(\d{2})?")
+# years from 2024 as before, with no upper end (a 2024-2027 range stopped matching on 1 Jan 2028)
+_SLUG_DATE = re.compile(r"(202[4-9]|20[3-9]\d)[_-](0[1-9]|1[0-2])[_-]?(\d{2})?")
 _CREATED = re.compile(r"^\s*created:\s*[\"']?(\d{4})-(\d{2})-(\d{2})", re.M)
 _TRUSTED_CREATED = re.compile(
     r"^\s*created:\s*[\"']?(\d{4})-(\d{2})-(\d{2})(?!\d)", re.M)

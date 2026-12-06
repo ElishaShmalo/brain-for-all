@@ -21,6 +21,17 @@ OTHER = "fixture_recall_other_2026_07_20"
 
 
 class BrainRecallLivenessTests(unittest.TestCase):
+    def setUp(self):
+        # Each recall here stays off the live logs and the code folder: the graph lane's recall_log.jsonl (graph_learn
+        # learns from it, and the row carries the running agent's session id), the segment-slot log, and the recall
+        # cache that otherwise lands in recall_fastcache beside brain.py.
+        cache = tempfile.TemporaryDirectory(prefix="recall_liveness_cache_")
+        self.addCleanup(cache.cleanup)
+        env = mock.patch.dict(os.environ, {"BRAIN_RECALL_LOG": "0", "BRAIN_RECALL_SEGMENT_SLOT": "0",
+                                           "BRAIN_RECALL_CACHE_DIR": cache.name})
+        env.start()
+        self.addCleanup(env.stop)
+
     def test_recall_reuses_one_corpus_snapshot_for_every_candidate(self):
         with tempfile.TemporaryDirectory() as tmp:
             memory = Path(tmp)

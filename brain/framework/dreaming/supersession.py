@@ -486,7 +486,13 @@ def _canonical_names(entries):
             s = e.name[:-3]
             out[s.lower() if s.isascii() else nc(s)] = s
         return out
-    return {os.path.normcase(e.name[:-3]): e.name[:-3] for e in entries}
+    return {_canon_key(e.name[:-3]): e.name[:-3] for e in entries}
+
+
+def _canon_key(name):
+    """The key _canonical_names files a slug under. A Mac disk ignores case as Windows does, but normcase is the
+    identity there, so a pointer spelled in another case (Target_Correction) was dropped: fold case on a Mac too."""
+    return os.path.normcase(name).lower() if sys.platform == "darwin" else os.path.normcase(name)
 
 
 def _stat_key(st):
@@ -507,16 +513,18 @@ _FM_OTHER_DIR = "supersession_fm_caches"
 def _fm_cache_path(memory_dir, n_entries):
     """The cache file for this folder, or None when the folder is small and not the live one."""
     d = os.path.normcase(os.path.abspath(memory_dir))
+    # BRAIN_SUPERSESSION_CACHE_DIR keeps a test's or a scratch run's cache out of the live one (conftest.py sets it)
+    base = os.environ.get("BRAIN_SUPERSESSION_CACHE_DIR") or HERE
     projects = os.path.normcase(os.path.abspath(os.path.expanduser(os.path.join("~", ".claude", "projects"))))
     parent, leaf = os.path.split(d)
     live = os.path.normcase(os.path.abspath(os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "memory")))
     if d == live or (leaf == "memory" and os.path.dirname(parent) == projects):
-        return os.path.join(HERE, _FM_CACHE_NAME)
+        return os.path.join(base, _FM_CACHE_NAME)
     if n_entries < _FM_OTHER_MIN:
         return None
     import hashlib
     h = hashlib.sha1(d.encode("utf-8", "surrogatepass")).hexdigest()[:12]
-    return os.path.join(HERE, _FM_OTHER_DIR, _FM_CACHE_NAME[:-5] + "." + h + ".json")
+    return os.path.join(base, _FM_OTHER_DIR, _FM_CACHE_NAME[:-5] + "." + h + ".json")
 
 
 # 13 Nov 2026 (an agent): a long-lived process (the recall server) recomputes this on every folder change, four
@@ -591,9 +599,9 @@ def _frontmatter_targets(memory_dir, entries=None, listed_ns=None):
         # a prose pointer routes only while its target exists, judged against this listing on every call; a target is
         # spelled as its file is, so the resolver's exact-name check finds it
         if strict:
-            target = canon.get(os.path.normcase(strict), strict)
+            target = canon.get(_canon_key(strict), strict)
         else:
-            target = canon.get(os.path.normcase(candidate), "") if candidate else ""
+            target = canon.get(_canon_key(candidate), "") if candidate else ""
         if target and SLUG_RX.fullmatch(target):
             out[name[:-3]] = target
     if cache_path is not None and (dirty or len(files) != len(cached)):
@@ -886,13 +894,19 @@ def audit_pointers(memory_dir):
             value = raw.strip().strip('"').strip("'")
             if not value or value.lower() in ("null", "none", "no"):
                 continue
-            slug = value[:-3] if value.endswith(".md") else value
+            # Judged as the routers read it: a "<slug>.md" value matches neither FM_SUPERSEDED_RX nor the lenient
+            # lead, so it routes nothing and is not counted as a route; a comma list of whole corrections is routed
+            # to its first slug by _lenient_candidate, so it is one (6 Dec 2026).
+            slug = value
+            listed = _lenient_candidate("---\nsuperseded_by: %s\n---\n" % value) if not SLUG_RX.fullmatch(slug) else ""
             if field in _NON_ROUTING:
                 lead = FM_SUPERSEDED_LEAD_RX.search("superseded_by: " + value)
                 partial.append((name[:-3], field, value,
                                 lead.group(1) if lead and lead.group(1) in names else ""))
             elif SLUG_RX.fullmatch(slug):
                 (routes if slug in names else dangling).append((name[:-3], field, slug))
+            elif listed and listed in names:
+                routes.append((name[:-3], field, listed))
             else:
                 lead = FM_SUPERSEDED_LEAD_RX.search("superseded_by: " + value)
                 recovered = lead.group(1) if lead and lead.group(1) in names else ""

@@ -50,6 +50,7 @@ class PrivateLabelGuardTests(unittest.TestCase):
             # tree the guard scans, so a literal fixture here is a real finding for it
             ("forward slash", "C:/" + "Users/" + "someone/x.md"),
             ("posix home", "/" + "home/" + "someone/x.md"),
+            ("macOS home", "/" + "Users/" + "jdoe/x.md"),
         ):
             with self.subTest(label):
                 self.assertTrue(self._home_hit(text),
@@ -61,10 +62,19 @@ class PrivateLabelGuardTests(unittest.TestCase):
             ("ellipsis", "C:" + BS * 2 + "Users" + BS * 2 + "..."),
             ("named fixture", "C:" + BS * 2 + "Users" + BS * 2 + "private-sentinel"),
             ("the literal word user", "C:/Users/user/x.md"),
+            ("macOS shared folder", "/" + "Users/" + "Shared/x.md"),
+            ("macOS one-letter placeholder", "/" + "Users/" + "x/a.md"),
         ):
             with self.subTest(label):
                 self.assertFalse(self._home_hit(text),
                                  "guard fires on a legitimate placeholder: %s" % label)
+
+    def test_macos_project_slug_is_caught(self):
+        slug = [p for p, what in self.guard.PRIVATE if what == "hardcoded project slug"]
+        hit = lambda text: any(re.search(p, text, re.I) for p in slug)
+        self.assertTrue(hit("projects/" + "-" + "Users-" + "jdoe-research"))
+        self.assertFalse(hit("projects/" + "-" + "Users-" + "me-research"))
+        self.assertFalse(hit("a folder named " + "-" + "Users-" + "..."))
 
     def test_every_text_file_is_read_whatever_its_name(self):
         # .vbs was once outside the suffix list; on 2026-09-29 so were .jsonl, .log, .lock and
@@ -120,7 +130,7 @@ class PrivateLabelGuardTests(unittest.TestCase):
         # built from two pieces so this file never holds a whole id and the tree scan stays clean
         for text in ("(28 Sep, claude-" + "5e7a9c31)", "codex-" + "0a1b2c3d's run", "AGENT_MESH_ID=claude-" + "5e7a9c31-s1c"):
             self.assertTrue(re.search(rule, text, re.I), text)
-        for text in ("an agent", "an agent", "'I am an agent.'", "an agent",
+        for text in ("claude-11111111", "codex-aaaaaaaa", "'I am claude-1234abcd.'", "claude-00000002",
                      "xclaude-825b1305", "claude-825b1305a"):
             self.assertFalse(re.search(rule, text, re.I), text)
 

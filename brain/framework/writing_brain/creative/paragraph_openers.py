@@ -7,6 +7,10 @@ word is the same ("He ... / He ... / He ..."). Rate = paragraphs inside such run
 share of paragraphs whose opener is the commonest opener of their unit. Novels are cut into pieces of the drafts' median
 chapter length. Novels are untrusted text, read as data only; draft files are opened read-only.
 """
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import collections, gzip, io, json, os, re, statistics, sys, tarfile
 
 WB = os.environ.get("WRITING_BRAIN_DIR", "writing_brain")  # holds corpus/CATALOGUE.jsonl.gz and corpus/TEXTS_INDEX.jsonl

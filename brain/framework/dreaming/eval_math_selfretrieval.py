@@ -21,6 +21,8 @@ Read-only: opens the store, writes one JSONL of per-item results and prints a su
 import sys, os, io, json, re, time, collections, statistics, argparse
 
 sys.path.insert(0, os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/src"))
+sys.path.insert(0, os.environ.get("MATHBRAIN_SRC")
+                or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mathbrain", "src"))
 from math_brain.retrieval import retrieve
 from math_brain.store import ResearchStore
 sys.path.insert(0, os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/bin"))
@@ -59,7 +61,7 @@ def main():
     ap.add_argument("--store", default=STORE)
     a = ap.parse_args()
 
-    st = ResearchStore(a.store)
+    st = ResearchStore(a.store, read_only=True)    # read-only: a wrong path fails instead of making an empty store
     nodes = list(st.iter_nodes())
     edges = list(st.iter_edges())
     title_group = collections.defaultdict(set)

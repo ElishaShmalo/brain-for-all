@@ -605,6 +605,10 @@ The live main tree is not silently overwritten. Promotion requires review,
 re-running the frozen gates, committing the isolated branch, and integrating under a
 fresh mesh claim.
 
+Of this map, only the semantic corrector (`BRAIN_SEM_CENTROID`) and the salience head (`BRAIN_RECENCY_V1`) are in
+this tree. `diffusion_replay.py`, its tests and three evaluators, and `BRAIN_DIFFUSION_REPLAY_V1` were not merged;
+the replay band that did land is `BRAIN_REPLAY_BAND` in `dreaming/dream.py`.
+
 ## 13. What is not yet solved
 
 1. A prospective temporal holdout long enough to validate the replay gain

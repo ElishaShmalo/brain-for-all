@@ -52,14 +52,16 @@ def _payload(prompt, session="utf8test01"):
 
 
 def _run(script_body, payload, env=None):
-    fd, path = tempfile.mkstemp(suffix=".py", dir=HERE)
-    os.close(fd)
+    # The child goes in a temp folder, not the code folder: the bodies put HERE on sys.path themselves, and a run killed
+    # midway left a stray tmp*.py among the hooks (on a read-only install every check failed instead).
+    d = tempfile.mkdtemp(prefix="stdin_utf8_")
+    path = os.path.join(d, "child.py")
     io.open(path, "w", encoding="utf-8", newline="\n").write(script_body)
     try:
         return subprocess.run([sys.executable, path], input=payload,
                               capture_output=True, env=env or _clean_env())
     finally:
-        os.unlink(path)
+        shutil.rmtree(d, ignore_errors=True)
 
 
 def test_environment_is_actually_hostile():

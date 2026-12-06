@@ -26,7 +26,9 @@ for name in os.listdir(SRC):
         shutil.copy(os.path.join(SRC, name), HERE)
 STORE = os.path.join(WORK, "st.sqlite3")
 ENV = dict(os.environ, MATHBRAIN_BUILD_SRC=BUILD, MATHBRAIN_STORE=STORE, PYTHONPATH=BUILD)
-for k in [k for k in ENV if k.startswith("MATH_RECALL_")]:
+# the keeper drops MATH_RECALL_* and MATH_STRENGTH_* from its server's environment (recall_keeper.py), and the client's
+# environment key counts both: an exported one would make the client refuse the server it is testing
+for k in [k for k in ENV if k.startswith(("MATH_RECALL_", "MATH_STRENGTH_"))]:
     del ENV[k]
 CLAIMS = [
     "Every finite group of prime order is cyclic.",
@@ -47,6 +49,12 @@ def cleanup():
     if os.path.exists(log):
         STARTED.extend(int(p) for p in re.findall(r"started server pid (\d+)", open(log, encoding="utf-8").read()))
     for pid in STARTED:
+        try:   # a pid already reaped may belong to another program by now: kill only one still running from WORK
+            cmd = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
+        except OSError:
+            cmd = ""
+        if WORK not in cmd or not re.search(r"recall_(keeper|server)\.py", cmd):
+            continue
         try:
             os.kill(pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):

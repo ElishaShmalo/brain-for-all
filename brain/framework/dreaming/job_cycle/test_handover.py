@@ -599,6 +599,9 @@ def test_cli_write_creates_pointer():
     env["JOB_CYCLE_STATE"] = st
     env["CLAUDE_PID"] = str(LANE_A_CLAUDE)
     env["JOB_PROC_TABLE"] = json.dumps({str(k): list(v) for k, v in tree().items()})
+    # job_readme takes the session from its own environment, never from current.json (see the next test); without
+    # this the test failed outside a Claude session and, inside one, filed under the live session's id
+    env["CLAUDE_CODE_SESSION_ID"] = "cli-sess"
     r = subprocess.run([sys.executable, READMECLI, "write", "--title", "T", "--body-file", body],
                        capture_output=True, text=True, env=env, timeout=120)
     try:

@@ -19,7 +19,7 @@ python conformance/verify_install.py --all   # every case
 Use Python 3.11 or newer (`python3` on macOS and Linux if that is the name of your 3.11). It runs the same on
 Windows, macOS and Linux and uses the standard library only. It switches the tools' usage logs off; the one thing
 it writes in your home directory is the hook's own note for each silent test prompt, in
-`~/.claude/dreaming/mathbrain_silence_harness.tsv` (the folder is created if it is missing). The quick check runs
+`~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/mathbrain_silence_harness.tsv` (the folder is created if it is missing). The quick check runs
 eight cases of each kind; its eight hook cases are four that should serve and four that should stay silent.
 
 The first search on a new install builds the prepared fast-recall state. On a busy Windows laptop that took ten
@@ -90,7 +90,7 @@ is not calling the tool you think it is.
   nothing on any fresh install. Pull, and the hook cases pass.
 - **Hook cases fail as silent where the reference served.** The hook cannot find the store or `src/`. It looks for
   `local/population/brain.sqlite3` beside `agent_tools/`; set `MATHBRAIN_STORE` if yours is elsewhere. The silence
-  reason is written to `~/.claude/dreaming/mathbrain_silence_harness.tsv` for test session ids.
+  reason is written to `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/mathbrain_silence_harness.tsv` for test session ids.
 - **nav fails.** `navigation/` is missing from a sparse checkout.
 - **Python too old.** macOS ships 3.9 as `/usr/bin/python3`; install 3.11 or newer.
 

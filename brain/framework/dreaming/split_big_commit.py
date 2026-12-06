@@ -15,7 +15,7 @@ origin/main, no merges or signed commits in range, every re-made commit's tree e
 refs/backup/main_pre_split_<UTC stamp>; the main ref moves by compare-and-swap. Hold the mesh claim
 git:<repo>/refs/heads/main while running it.
 """
-import argparse, datetime, os, subprocess, sys, tempfile
+import argparse, atexit, datetime, os, shutil, subprocess, sys, tempfile
 
 ap = argparse.ArgumentParser()
 ap.add_argument("target")
@@ -82,9 +82,12 @@ while i < len(parts) - 1:
     _, nmode, _, noid, st = head[1:].split(" ")
     rows.append((nmode, noid, st, parts[i + 1].decode("utf-8", "surrogateescape")))
     i += 2
-oids = sorted({r[1] for r in rows if r[2] != "D"})
+# a gitlink (mode 160000, a submodule commit) is not in the object store: cat-file says "<oid> missing" and the
+# sizes went out of line (int("missing")). It carries no blob, so it weighs nothing here.
+oids = sorted({r[1] for r in rows if r[2] != "D" and r[0] != "160000"})
 sizes = dict(zip(oids, (int(x) for x in git("cat-file", "--batch-check=%(objectsize)",
                                              inp=("\n".join(oids) + "\n").encode()).decode().split())))
+sizes.update({r[1]: 0 for r in rows if r[2] != "D" and r[0] == "160000"})
 total = sum(sizes.values())
 print("target %s: %d changed paths, %.1f MB of new blobs" % (TARGET[:12], len(rows), total / 1e6))
 if total <= BUDGET:
@@ -112,6 +115,7 @@ if DRY:
     sys.exit(0)
 
 tmpdir = tempfile.mkdtemp(prefix="splitcommit_")
+atexit.register(shutil.rmtree, tmpdir, True)   # the temp index holds a full index of the repo; never leave it
 env_i = dict(os.environ, GIT_INDEX_FILE=os.path.join(tmpdir, "index"))
 git("read-tree", parent, env=env_i)
 tree, msg, env_c = meta(TARGET)

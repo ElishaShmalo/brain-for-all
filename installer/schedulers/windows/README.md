@@ -11,21 +11,26 @@ package's own tasks, for jobs his exports do not cover.
 
 ## How they are installed
 
-With `install_jobs` in the answers on a Windows system, `installer/install.py` writes every XML file here and
+On a Windows system `installer/install.py` writes the XML file of each job the answers ask for
+(`installer/jobs.json` lists the jobs; the interview suggests the dream, the governor and the recall keeper on and
+the rest off, and `"install_jobs": true` in an answers file without `"jobs"` asks for all of them) and
 `run_hidden.vbs`, tokens expanded, into `<brain folder>\local\scheduler\`, and `run_graph.vbs` into
-`<brain folder>\local\runtime\brain_graph\bin\`, beside `run_graph.py`, where the creator keeps it. The XML files are
+`<brain folder>\local\runtime\brain_graph\bin\`, beside `run_graph.py`, where the creator keeps it. The XML file of
+every job left off goes into `<brain folder>\local\scheduler\off\`, where nothing registers it. The XML files are
 written as UTF-16 with backslash paths and every value XML-escaped. With `load_jobs` as well, and only when the
-install goes into the real home, each XML file is registered:
+install goes into the real home, each XML file in `local\scheduler` is registered:
 
     schtasks /create /tn "\<task name>" /xml "<brain folder>\local\scheduler\<file>.xml"
 
 The task name is the file's name for the creator's tasks (`\BrainDream` from `BrainDream.xml`), the creator's name
-for three of the package's own (`\ComputeGovernor`, `\ComputeGovernorAliveCheck`, `\BrainEmbeddingRefresh`, which the
-framework's governor installer and recall refresh name), and `\Brain\<file>` for the other two
-(`install.py`, `task_name`). A task already registered under the name is left as it is. To turn a job off, disable
+for four of the package's own (`\ComputeGovernor`, `\ComputeGovernorAliveCheck`, `\BrainEmbeddingRefresh`, which the
+framework's governor installer and recall refresh name, and `\SlowProbe10m`, which the probe's messages name), and
+`\Brain\<file>` for the other one, `\Brain\brain-recallkeeper` (`install.py`, `task_name`). A task already
+registered under the name is left as it is. To turn a job off, disable
 its task (`schtasks /change /tn "\BrainDream" /disable`) or create its flag file (the table below); a job is never
 removed from the package to turn it off. To remove a task, `schtasks /delete /tn "<task name>" /f`. Uninstalling the
-brain removes the files it wrote but does not unregister the tasks.
+brain removes the tasks this install registered, each only while it still runs from this brain folder, then the files
+it wrote.
 
 ## Mapping the creator's exports
 
@@ -94,8 +99,8 @@ it runs is the one named in the answers file.
 `FleetContinuitySupervisor` is written by `brain.py kit setup fleet` (`kits/fleet`), not by the install. The
 creator's export runs `%USERPROFILE%\.claude\fleet\codex_continuity\launch_supervisor.vbs`, which is the framework's
 `fleet/supervisor/launch_supervisor.vbs` installed where his `fleet/supervisor/install_task.ps1` puts it. In this
-layout the supervisor is installed to `local\runtime\fleet\supervisor`, and that launcher names
-`local\runtime\fleet\codex_continuity`, takes `pythonw.exe` from the PATH and passes no `--manifest`, so the kit's
+layout the supervisor is installed to `local\runtime\fleet\supervisor`, and that launcher takes `pythonw.exe` from
+the PATH and passes no `--manifest`, so the kit's
 task keeps his name, triggers and limits and runs the supervisor through `run_hidden.vbs`.
 
 ## Kit tasks
@@ -118,6 +123,9 @@ dream sync's controls from the installed copy.
 - `local.brain.auditsample`, `local.brain.errorgraphupload`, `local.brain.localbackup`: tools of the Mac brain
   (shell scripts and `brain-data/tools`), with no Windows form in the framework. `features.json` marks them Mac
   only.
+- The hook reaper (`dreaming/hook_reaper.py`, launched by `hook_reaper.vbs`; the framework docs say every 15
+  minutes): the creator's exports have no task for it, so nothing registers it and orphaned hook processes are not
+  reaped on Windows. The files ship; a task waits on the maker's word.
 
 ## Not checked yet
 

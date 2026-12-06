@@ -60,12 +60,15 @@ FULL_EXTRA = [
 # silently. Install with: pip install -e methods/proofswarm
 REQUIRES = {
     "proofswarm": ("pydantic",),
+    # the backup's envelope encryption imports cryptography at module level
+    "resilience": ("cryptography",),
 }
 # Named so a green is honest about its own edges.
 NOT_COVERED = [
     "a whole-tree pytest run - two test_network.py basenames collide, see the README",
     "the math brain suite unless --full is given",
-    "anything requiring a real desktop (scripts/verify_no_console_flash.py)",
+    "anything requiring a real desktop (brain_graph/bin/check_no_console.ps1, dreaming/flash_poll_test.ps1)",
+    "the root tests/ folder and tools/run_script_tests.py",
 ]
 
 
@@ -98,12 +101,19 @@ def main(argv=None) -> int:
     print("preflight: %d checks%s\n" % (len(checks), " (--full)" if args.full else ""))
     failed, skipped = [], []
     for label, cmd, cwd in checks:
-        absent = [m for m in REQUIRES.get(label, ()) if importlib.util.find_spec(m) is None]
+        # every "-m pytest" check needs pytest: without it, one line names it instead of a FAIL per check
+        needs = REQUIRES.get(label, ()) + (("pytest",) if "pytest" in cmd else ())
+        absent = [m for m in needs if importlib.util.find_spec(m) is None]
         if absent:
             print("  skip %-22s         %s not installed" % (label, ", ".join(absent)))
             skipped.append("%s - %s not installed" % (label, ", ".join(absent)))
         elif not run(label, cmd, cwd):
             failed.append(label)
+
+    # a missing pytest is one failure, named once: the checks it runs did not run, so nothing here is safe to push
+    no_pytest = sum(1 for item in skipped if "pytest" in item.split(" - ", 1)[-1])
+    if no_pytest:
+        failed.append("pytest not installed (%d checks did not run)" % no_pytest)
 
     print("\nnot covered by this run:")
     for item in NOT_COVERED + skipped:

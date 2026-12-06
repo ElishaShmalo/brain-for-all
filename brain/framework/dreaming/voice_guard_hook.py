@@ -146,7 +146,7 @@ def _is_deck_builder(path, text):
     if not low.endswith(".py"):
         return False
     if ("\\.claude\\" in low or "\\.codex\\" in low or "brain-repo" in low
-            or "\\{{BRAIN_NAME}}\\memory\\" in low or "\\{{BRAIN_NAME}}\\local\\runtime\\" in low):
+            or "\\{{brain_name}}\\memory\\" in low or "\\{{brain_name}}\\local\\runtime\\" in low):
         return False
     if "pptx" in (text or "") or DECK_NAME.search(os.path.basename(low)):
         return True
@@ -276,6 +276,17 @@ def _new_text(data):
     return ""
 
 
+def _file_has_token(path):
+    """A file that already carries the bypass token stays bypassed on edits (the docstring's 'anywhere in the file')."""
+    try:
+        if os.path.exists(path):
+            with open(path, "r", encoding="utf-8", errors="ignore") as fh:
+                return "voice-ok" in fh.read(200000)
+    except Exception:
+        pass
+    return False
+
+
 def main():
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "VOICE_GUARD_OFF")):  # off switch
         return
@@ -291,7 +302,7 @@ def main():
             return
         if _is_deck_builder(path, text):
             hits = find_builder_tells(text)
-            if not hits:
+            if not hits or _file_has_token(path):   # the file-level token covers deck builders too
                 return
             shown = "; ".join("%s '%s' (line %d)" % (k, m, n) for k, m, n in hits[:8])
             reason = (
@@ -312,13 +323,8 @@ def main():
         if not _is_prose(path):
             return
         # a file that already carries the bypass token stays bypassed on edits
-        try:
-            if os.path.exists(path):
-                with open(path, "r", encoding="utf-8", errors="ignore") as fh:
-                    if "voice-ok" in fh.read(200000):
-                        return
-        except Exception:
-            pass
+        if _file_has_token(path):
+            return
         hits = find_tells(text, path)
         if not hits:
             return

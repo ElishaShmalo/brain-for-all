@@ -30,11 +30,14 @@ REG = nudge.REG
 ARCHIVE = os.path.join(REG, "_archive")
 OUT = os.path.join(FLEET, "AGENTS_A.json")
 PROJ_ROOT = os.path.join(os.path.expanduser("~"), ".claude", "projects")
+CODEX = os.path.join(os.path.expanduser("~"), ".codex", "sessions")
 UUID8 = re.compile(r"^[0-9a-f]{8}$")
 
 
 def transcript_age(sid):
     c = glob.glob(os.path.join(PROJ_ROOT, "*", sid + ".jsonl"))
+    # a codex session writes its rollout under ~/.codex/sessions (rollout-<ts>-<id>.jsonl), not .claude
+    c += glob.glob(os.path.join(CODEX, "**", "*" + sid + "*.jsonl"), recursive=True)
     return (time.time() - max(os.path.getmtime(x) for x in c)) if c else None
 
 

@@ -157,7 +157,7 @@ try {
     $durationHelper = Join-Path $base 'dream_duration.ps1'
     if (Test-Path -LiteralPath $durationHelper) {
         . $durationHelper
-        $durationRequest = Read-DreamDurationRequest -Base $base -Stamp $stamp
+        try { $durationRequest = Read-DreamDurationRequest -Base $base -Stamp $stamp } catch { Log ('owner duration request not read: ' + $_.Exception.Message); $durationRequest = $null }
     } elseif (Test-Path -LiteralPath (Join-Path $base 'DREAM_REQUEST_NEXT.json')) {
         throw 'Duration request exists but its helper is missing'
     }
@@ -233,7 +233,8 @@ try {
     # Fail-OPEN: an unreadable/absent/stale state file must not silently stop dreaming forever.
     $skipRem = $false
     try {
-        $csf = Join-Path $env:USERPROFILE '.claude\compute\compute_state.json'
+        # the governor publishes under the brain's local\runtime\compute ($base is local\runtime\dreaming)
+        $csf = Join-Path (Split-Path -Parent $base) 'compute\compute_state.json'
         if (Test-Path -LiteralPath $csf) {
             $cs = Get-Content $csf -Raw -Encoding UTF8 | ConvertFrom-Json
             $csAgeMin = ((Get-Date) - [datetime]$cs.ts).TotalMinutes
@@ -428,7 +429,7 @@ try {
                 $remTurns = 0
                 try {
                     $mark = $remMark
-                    $proj = Join-Path $env:USERPROFILE '.claude\projects\{{BRAIN_SLUG}}'
+                    $proj = Join-Path $env:USERPROFILE ('.claude\projects\' + ($env:USERPROFILE -replace '[^A-Za-z0-9-]', '-'))
                     foreach ($tf in @(Get-ChildItem $proj -Filter '*.jsonl' -File -ErrorAction SilentlyContinue |
                                       Where-Object { $_.CreationTime -ge $t0.AddSeconds(-5) })) {
                         $head = Get-Content -LiteralPath $tf.FullName -TotalCount 40 -Encoding UTF8 -ErrorAction SilentlyContinue
@@ -579,7 +580,7 @@ try {
         RunPy 'compact_index apply' @((Join-Path $base 'compact_index.py'), 'apply')
     } catch { Log "index compaction failed (nonfatal): $($_.Exception.Message)" }
     try {
-        $repo = Join-Path $env:USERPROFILE 'brain-repo'
+        $repo = Join-Path (Split-Path -Parent (Split-Path -Parent $base)) 'brain-repo'
         $repoMem = Join-Path $repo '01_ai_consciousness\claude\memory'
         if (Test-Path $repo) {
             # The prompt ledger is EXCLUDED from the mirror and published as immutable monthly
@@ -642,7 +643,7 @@ try {
             # a hard failure exits 1 and is logged as STEP FAILED, never fatal. Seconds, no network.
             # The path is built with Join-Path so $env:USERPROFILE expands; a brain without the optional
             # brain_improvement dashboard skips both dashboard steps with one log line instead of failing nightly.
-            $biDir = Join-Path $env:USERPROFILE 'brain-repo\12_cognitive_architecture\brain_improvement'
+            $biDir = Join-Path $repo '12_cognitive_architecture\brain_improvement'
             $biPresent = Test-Path (Join-Path $biDir 'dashboard_selftest.py')
             if ($biPresent) {
                 RunPy 'brain_improvement dashboard selftest' @((Join-Path $biDir 'dashboard_selftest.py'))
@@ -654,7 +655,7 @@ try {
             # regenerating it) skips the step and says so. Nonfatal throughout; ~2 minutes, no network.
             if ($biPresent -and -not (TailOver 'brain_improvement dashboard refresh')) {
                 try {
-                    $meshPy = Join-Path $env:USERPROFILE 'brain-repo\12_cognitive_architecture\agent_mesh\agent_mesh.py'
+                    $meshPy = Join-Path $repo '12_cognitive_architecture\agent_mesh\agent_mesh.py'
                     $biRes = @("$biDir\DASHBOARD.json", "$biDir\DASHBOARD.json.codex-part", "$biDir\DASHBOARD.md", "$biDir\DASHBOARD.md.codex-part")
                     & python $meshPy hello --agent brain-dream --runtime brain --task 'nightly dream: dashboard refresh' 2>&1 | Out-Null
                     $claimArgs = @('claim', '--agent', 'brain-dream', '--mode', 'write', '--purpose', 'dream tail: regenerate the brain-improvement dashboard')
@@ -900,7 +901,9 @@ RunPy 'regression gate (enforcement live, artifact sane, recall still fires)' @(
             $ownedPaths = @('01_ai_consciousness/brain', '01_ai_consciousness/claude/memory')
             $preStagedNames = @(& git diff --cached --name-only 2>$null)
             $preStagedCode = $LASTEXITCODE
-            if ($extendedDream -and $durationRequest.defer_publish -eq $true) {
+            if (-not (Test-Path -LiteralPath (Join-Path $repo '.git'))) {
+                Log 'persist commit skipped: the backup repo is not a git checkout; memory/mirror work remains local'
+            } elseif ($extendedDream -and $durationRequest.defer_publish -eq $true) {
                 Log 'persist commit deferred: this owner-requested run is local-only pending signed-contract reconciliation; preserved work requires an explicit later publication'
             } elseif ($preStagedCode -ne 0) {
                 Log "persist commit deferred: could not inspect the staged index (git diff exit=$preStagedCode)"

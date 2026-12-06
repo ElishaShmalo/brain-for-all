@@ -51,8 +51,11 @@ REPO = "{{GH_OWNER}}/{{BRAIN_NAME}}-local-data"
 OWNER = "{{GH_OWNER}}"
 DATASET = "local"
 KEY_SERVICE = "{{BRAIN_NAME}}-local-backup"
-OPENSSL = "/opt/homebrew/bin/openssl"
-GH = "/opt/homebrew/bin/gh"
+# Homebrew's copy (Apple silicon, then Intel), else the one on PATH: an Intel Mac has no /opt/homebrew
+OPENSSL = next((p for p in ("/opt/homebrew/bin/openssl", "/usr/local/bin/openssl") if os.path.exists(p)),
+               shutil.which("openssl") or "/opt/homebrew/bin/openssl")
+GH = next((p for p in ("/opt/homebrew/bin/gh", "/usr/local/bin/gh") if os.path.exists(p)),
+          shutil.which("gh") or "/opt/homebrew/bin/gh")
 ENC_ARGS = ["enc", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-md", "sha256"]
 PART = 900 * 1024 * 1024
 MIN_DAYS = 6.5

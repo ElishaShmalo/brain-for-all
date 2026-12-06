@@ -27,6 +27,8 @@ test_codex_sweep_identity.py        test_correction_ingestion_status.py
 test_compact_nodes_agent.py         test_coactivation_partition.py    (about four minutes; the others take seconds)
 ```
 
+test_push_with_resync_lease.py tests the Windows dream's dream_git_sync.ps1; on a Mac it prints SKIP and exits 0.
+
 Three `eval_*` scripts are controls too, despite their names, and pass on an empty brain:
 `eval_retrieval_trace_integrity.py` (the recall trace is built deterministically and fails
 closed), `eval_memory_access.py` (reads, searches and surfaced notes are told apart in Claude and
@@ -35,15 +37,17 @@ transaction).
 
 ## What each of the others needs
 
+Commands here are written `python3`; on Windows type `python` instead.
+
 | Needs | Scripts | How to get it |
 |---|---|---|
 | Nothing; reports that there is no data yet and exits 0 or 2 | `eval_eligibility_credit`, `eval_event_boundaries`, `eval_fok_abstention`, `eval_premise_check`, `eval_premise_follow`, `eval_recall_signals`, `eval_semantic_recall`, `eval_shadow_fires`, `eval_surface_conversion`, `eval_type_utility`, `eval_stale_fact`, `eval_hook_fire_reasons`, `eval_deliberate_recall`, `eval_pre_report_overfire`, `eval_reasoning_guards` | Use the brain for a few weeks and rerun. The last three already print something useful on a new brain. |
 | Enough history to calibrate; they say how much is missing and exit 1 | `eval_temporal_context` (20 sessions), `eval_bhat_flag` (seeded queries), `eval_mistake_surfacing` (run `build_mistake_weights.py` first) | As above. |
-| The word index, `bm25_index.json.gz` | `eval_bm25first`, `eval_bm25_postings`, `eval_deliberate_spellfix`, `eval_fuzzy_recall` | `python bm25.py refresh` builds it, even with a handful of memories; `brain.py remember` refreshes it afterwards. `eval_bm25first` then runs on six memories. |
-| The recall trace, `retrievals.tsv` | `eval_denoise`, `eval_fusion_weights`, `eval_hype`, `eval_keyword_edges`, `eval_linkpred`, `eval_orphan_edges`, `eval_proactive_coeffs`, `eval_prompt_recall`, `eval_prompt_recall_fullstack`, `eval_recall_real_prompts`, `eval_recency_kernel`, `eval_series_edges`, `eval_walk_norm`, `eval_workflow_recall` | `python build_retrieval_trace.py` once there are session transcripts to read. These score recall against what agents actually asked, so they mean little before a few hundred prompts. |
+| The word index, `bm25_index.json.gz` | `eval_bm25first`, `eval_bm25_postings`, `eval_deliberate_spellfix`, `eval_fuzzy_recall` | `python3 bm25.py refresh` builds it, even with a handful of memories; `brain.py remember` refreshes it afterwards. `eval_bm25first` then runs on six memories. |
+| The recall trace, `retrievals.tsv` | `eval_denoise`, `eval_fusion_weights`, `eval_hype`, `eval_keyword_edges`, `eval_linkpred`, `eval_orphan_edges`, `eval_proactive_coeffs`, `eval_prompt_recall`, `eval_prompt_recall_fullstack`, `eval_recall_real_prompts`, `eval_recency_kernel`, `eval_series_edges`, `eval_walk_norm`, `eval_workflow_recall` | `python3 build_retrieval_trace.py` once there are session transcripts to read. These score recall against what agents actually asked, so they mean little before a few hundred prompts. |
 | numpy | `eval_embedding_refresh`, `eval_fusion_live`, `eval_learned_ranker`, `eval_lift_ablation`, `eval_neff_predicts_recall`, `eval_pmi_edges`, `eval_S_predicts_recall`, `eval_S_v2_partial`, `eval_score_rerank`, `eval_semantic_candidates`, `eval_tilt_ablation`, `eval_walk_reach` | `pip install numpy` (the `semantic` extra in `pyproject.toml`). Most of them also need the recall trace. |
 | An embedding index | `eval_llm_judge_replay`, and `eval_semantic_recall` for a real answer | Build a sidecar and publish it with `publish_memory_embeddings.py`. |
-| The math store and its package | `eval_math_answerable`, `eval_math_selfretrieval`, `eval_math_fresh`, `eval_math_probes` | Set `MATH_BRAIN_SRC` to the package's `src` folder and `MATH_BRAIN_STORE` to a store (the export in this repository builds one). The labelled tiers `eval_math_probes` scores by default are not shipped, so with no arguments it stops on a missing file; run it with `--sets unanswerable` (false fires on questions whose theorem the store lacks) and `--sample 40` for a first look, since each probe takes seconds. |
+| The math store and its package | `eval_math_answerable`, `eval_math_selfretrieval`, `eval_math_fresh`, `eval_math_probes` | None of the four reads an environment variable for the store: pass `--store <brain.sqlite3>` (the default is `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/population/brain.sqlite3`; the export in this repository builds one). `eval_math_fresh` and `eval_math_probes` import the math hook, which finds the package through `MATHBRAIN_SRC` or the installed `mathbrain/src`. `eval_math_answerable` and `eval_math_selfretrieval` put `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/src` on the path, which an install does not create, so run them with `PYTHONPATH` set to the package's `src` folder. The labelled tiers `eval_math_probes` scores by default are not shipped, so with no arguments it stops on a missing file; run it with `--sets unanswerable` (false fires on questions whose theorem the store lacks) and `--sample 40` for a first look, since each probe takes seconds. |
 | Arguments | `eval_math_hookpath`, `eval_math_hookpath_frozen`, `eval_math_hookpath_ident`, `eval_value_in_block` (`--out`); `eval_ownvoice`, `eval_ownvoice_frozen` (`--store`, `--out`) | Read `--help`. They also need the math store. |
 | Time-zone data | `eval_memory_age` | On Windows, `pip install tzdata`. |
 | Decision gates that refuse on an empty brain | `eval_domain2`, `eval_recency_ship` | They print FAIL or DO NOT SHIP when there is not enough to measure. That is the gate working. |

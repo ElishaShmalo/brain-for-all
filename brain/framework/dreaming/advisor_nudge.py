@@ -10,6 +10,10 @@ Plain stdout by default (a hook dispatcher wraps it); --json for a hook wired st
 Opt-in: silent unless the session has an advisor tool and you turn it on, by creating the file
 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/advisor_nudge/ENABLED or setting ADVISOR_NUDGE=1. A stock install has no advisor tool, so it ships off.
 """
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import json, os, sys, time
 
 CHECK_EVERY = 12  # tool calls between transcript checks

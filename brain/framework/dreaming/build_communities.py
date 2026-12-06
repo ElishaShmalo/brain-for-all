@@ -73,6 +73,9 @@ def main():
     except ImportError:
         print("build_communities: networkx missing; TOPICS.md keeps the keyword buckets")
         return
+    if not os.path.exists(EDGES):        # a new brain before its first spread-edge build
+        print("build_communities: no %s yet; nothing to group" % EDGES)
+        return
     G = nx.Graph()
     with io.open(EDGES, encoding="utf-8", errors="replace") as f:
         next(f, None)
@@ -104,7 +107,8 @@ def main():
         for n, i, label in rows:
             f.write("%s\t%d\t%s\n" % (n, i, label))
     os.replace(tmp, OUT)
-    q = nx.community.modularity(G, comms, weight="weight")
+    # modularity divides by the total edge weight: a graph with no edges (a new brain) scores 0
+    q = nx.community.modularity(G, comms, weight="weight") if G.number_of_edges() else 0.0
     health(G, len(comms), q)
     if not quiet:
         print("build_communities: %d nodes in %d communities (%d named, modularity %.3f) -> %s" % (

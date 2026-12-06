@@ -61,8 +61,19 @@ MODEL_NAME = "BAAI/bge-small-en-v1.5"
 # bge asks for this prefix on the query side only; claims were embedded bare.
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
-TOP_K = int(os.environ.get("MATH_BRAIN_SEMANTIC_TOPK", "50"))
-WEIGHT = float(os.environ.get("MATH_BRAIN_SEMANTIC_WEIGHT", "1.0"))
+
+
+def _env_number(name: str, default: str, kind: type) -> int | float:
+    """A numeric setting from the environment; a malformed value falls back to the default instead of making
+    `import math_brain.semantic` raise."""
+    try:
+        return kind(os.environ.get(name, default))
+    except ValueError:
+        return kind(default)
+
+
+TOP_K = _env_number("MATH_BRAIN_SEMANTIC_TOPK", "50", int)
+WEIGHT = _env_number("MATH_BRAIN_SEMANTIC_WEIGHT", "1.0", float)
 
 _lock = threading.Lock()
 _vecs: np.ndarray | None = None

@@ -3,7 +3,8 @@
 
 A deployed pipeline fails SILENTLY (a log stops writing, the calibration goes stale, a hook stops firing)
 without looking broken - the green-not-trusted scar. This traces a mistake through every stage and confirms
-each works with REAL current data, so a silent break is visible. Read-only, stdlib, fail-safe. Run it, or
+each works with REAL current data, so a silent break is visible. Read-only except check 5, which writes one test
+buffer in this folder and removes it again; stdlib, fail-safe. Run it, or
 let the dream run it. Exit 0 always; health is in the printed OK/STALE/BROKEN per stage.
 """
 import os, io, json, re, sys, time
@@ -95,10 +96,13 @@ def main():
     except Exception as e:
         check("conscious<->subconscious buffer", False, str(e)[:40]); fails.append("buffer")
 
-    # 6. hooks registered in settings.json
+    # 6. hooks registered in settings.json, or in the dispatcher's list once settings.json holds only the dispatcher
     try:
         d = json.load(io.open(SETTINGS, encoding="utf-8"))
         blob = json.dumps(d.get("hooks", {}))
+        dl = os.path.join(DREAM, "hook_dispatch_list.json")
+        if os.path.exists(dl):
+            blob += json.dumps(json.load(io.open(dl, encoding="utf-8")))
         for hk in ("instinct_prime.py", "pre_report_check.py", "spread_recall.py"):
             check("hook registered: " + hk, hk in blob) or fails.append(hk)
     except Exception as e:

@@ -29,7 +29,10 @@ sys.path.insert(0, str(BUILD_ROOT / "src"))
 from math_brain.store import ResearchStore  # noqa: E402
 
 STORE = BUILD_ROOT / "local" / "population" / "brain.sqlite3"
-OUT = Path(os.environ.get("MATH_BRAIN_QA_DIR") or BUILD_ROOT.parent / "math-brain-inbox" / "qa")
+# the inbox: MATH_BRAIN_INBOX, else brain-data/inbox in this repository, else math-brain-inbox beside it
+_INBOX = Path(os.environ.get("MATH_BRAIN_INBOX") or next(
+    (p for p in (BUILD_ROOT / "brain-data" / "inbox",) if p.is_dir()), BUILD_ROOT.parent / "math-brain-inbox"))
+OUT = Path(os.environ.get("MATH_BRAIN_QA_DIR") or _INBOX / "qa")
 
 
 def reviewed_elsewhere(round_no: int) -> set[str]:

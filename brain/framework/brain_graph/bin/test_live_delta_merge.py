@@ -86,8 +86,18 @@ neg = off.get("dir:/d1") is not None and abs(off["dir:/d1"] - round(s_m, 2)) <= 
 print("fast layer off: /d1 %s (the store's own %.3f), /dnew %s, merged %s -> %s" % (
     off.get("dir:/d1"), s_m, off.get("dir:/dnew"), info, "PASS" if neg else "FAIL"))
 ok &= neg
-# a fast layer built on another store is ignored by "auto"
-ptr_ok = LD.open_delta({"store_until": until + 1e6})[0] is None
-print("a fast layer built on another store is not opened: %s" % ("PASS" if ptr_ok else "FAIL"))
+# a fast layer built on another store is ignored by "auto": the pointer is this test's own (never the live one), so
+# the same pointer is opened over its own sidecar and refused over another store
+LD.LIVE, LD.POINTER = tmp, os.path.join(tmp, "delta.json")
+with open(LD.POINTER, "w", encoding="utf-8") as fh:
+    json.dump({"file": "delta.sqlite", "base_store_until": until, "base_store_built": meta.get("store_built"),
+               "base_sidecar_built": meta.get("built")}, fh)
+own = LD.open_delta(meta)[0]
+ptr_ok = own is not None and LD.open_delta({"store_until": until + 1e6})[0] is None and bool(LD.open_delta.refused)
+if own is not None:
+    own.close()
+print("a fast layer built on another store is not opened (its own store's is): %s (%s)" % (
+    "PASS" if ptr_ok else "FAIL", LD.open_delta.refused))
 ok &= ptr_ok
 print("ALL PASS" if ok else "SOME FAIL")
+sys.exit(0 if ok else 1)

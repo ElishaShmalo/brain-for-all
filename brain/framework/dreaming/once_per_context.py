@@ -26,13 +26,16 @@ COMPACTION_INDEX = os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/r
 
 
 def last_compaction_at(sess):
-    """Epoch of this session's newest compaction in the brain's compaction index (0 = none, None = unreadable)."""
+    """Epoch of this session's newest compaction in the brain's compaction index (0 = none or no index yet,
+    None = unreadable)."""
     try:
         with open(COMPACTION_INDEX, "rb") as f:
             f.seek(0, 2)
             n = f.tell()
             f.seek(max(0, n - 262144))
             tail = f.read().decode("utf-8", "replace")
+    except FileNotFoundError:
+        return 0.0   # no index yet (a fresh install): no compaction, not an unreadable one
     except Exception:
         return None
     best = 0.0

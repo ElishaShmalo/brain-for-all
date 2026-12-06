@@ -12,6 +12,15 @@ shown, so a flash of ANY duration is observed - one millisecond or a hundred - a
 shown the watcher costs nothing at all. That converts "no flash seen at 57 ms sampling" into "the OS
 reported every window shown in this interval, and none was a console".
 """
+import sys
+
+if sys.platform != "win32":
+    # SetWinEventHook is Windows': elsewhere there is nothing to ask, so say so instead of an AttributeError on windll
+    if __name__ == "__main__":
+        print("window_witness: Windows only (it asks Windows for each window shown); no certificate on %s" % sys.platform)
+        sys.exit(2)
+    raise ImportError("window_witness is Windows only")
+
 import ctypes
 from ctypes import wintypes
 import json

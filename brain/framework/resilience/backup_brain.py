@@ -68,6 +68,17 @@ class BackupError(RuntimeError):
     pass
 
 
+def secret_scanner(repo: Path) -> Path:
+    """The staged secret gate: the brain repository's copy, else the runtime's, else the framework's."""
+
+    candidates = (
+        repo / "12_cognitive_architecture" / "dreaming" / "scan_secrets.py",
+        COMPUTE_STATE_PATH.parent.parent / "dreaming" / "scan_secrets.py",
+        Path(__file__).resolve().parent.parent / "dreaming" / "scan_secrets.py",
+    )
+    return next((path for path in candidates if path.is_file()), candidates[0])
+
+
 def utc_now() -> dt.datetime:
     return dt.datetime.now(dt.timezone.utc)
 
@@ -387,8 +398,11 @@ def write_recovery_artifacts(repo: Path, stage: Path, captured: dict[str, object
 
     stage.mkdir(parents=True, exist_ok=True)
     head = str(captured["head_sha"])
-    run(["git", "diff", "--binary", head, "--", "."], cwd=repo, stdout_file=stage / "working-tree.patch")
-    run(["git", "diff", "--cached", "--binary", head, "--", "."], cwd=repo, stdout_file=stage / "index.patch")
+    # A patch git apply can read whatever the user's diff config says (diff.noprefix, color.diff=always,
+    # diff.external, textconv drivers): the backup validates a patch only against a second capture made the same way.
+    plain = ["--no-ext-diff", "--no-color", "--no-textconv", "--submodule=short", "--src-prefix=a/", "--dst-prefix=b/"]
+    run(["git", "diff", *plain, "--binary", head, "--", "."], cwd=repo, stdout_file=stage / "working-tree.patch")
+    run(["git", "diff", *plain, "--cached", "--binary", head, "--", "."], cwd=repo, stdout_file=stage / "index.patch")
     (stage / "status.porcelain-v2.z").write_bytes(captured["status_bytes"] if isinstance(captured["status_bytes"], bytes) else b"")
     refs = captured.get("source_refs")
     if not isinstance(refs, dict):
@@ -1240,10 +1254,12 @@ def perform_backup(args: argparse.Namespace) -> dict[str, object]:
     state = args.state.resolve()
     mesh = repo / "12_cognitive_architecture" / "agent_mesh" / "agent_mesh.py"
     remote_repo = "<github-user>/ai-brain-resilience-backup"
-    with MeshLease(
+    # The process lock comes before the mesh lease. Every run shares RUNNER_ID, so a second run that took the lease
+    # first and then lost the lock said bye under that id and released the running backup's claims.
+    with ProcessLock(state / "run.lock"), MeshLease(
         mesh, repo, args.bucket, remote_repo, enabled=not args.no_mesh, state=state,
         secondary_bucket=args.secondary_bucket,
-    ), ProcessLock(state / "run.lock"):
+    ):
         clean_repo = state / "github-snapshot"
         if args.reuse_clean:
             report_path = clean_repo / "SANITIZATION_REPORT.json"
@@ -1266,7 +1282,7 @@ def perform_backup(args: argparse.Namespace) -> dict[str, object]:
             try:
                 github_sha, clean_report = sanitized_snapshot.update_repository(
                     repo, clean_repo, state / "github-snapshot-files.json",
-                    repo / "12_cognitive_architecture" / "dreaming" / "scan_secrets.py",
+                    secret_scanner(repo),
                     before_push=lambda: assert_external(f"external:github/{remote_repo}"),
                 )
             except sanitized_snapshot.SnapshotError as exc:
@@ -1289,6 +1305,7 @@ def perform_backup(args: argparse.Namespace) -> dict[str, object]:
                 captured, recovery_fingerprint, stage = before, candidate_fingerprint, candidate
                 break
             log(f"source paths or content changed during recovery capture attempt {attempt}; retrying")
+            shutil.rmtree(candidate, ignore_errors=True)    # a failed attempt's capture is never used
         if captured is None or recovery_fingerprint is None or stage is None:
             raise BackupError("could not capture a stable source state after three attempts")
 
@@ -1446,6 +1463,8 @@ def perform_backup(args: argparse.Namespace) -> dict[str, object]:
         manifest["latest_pointers"] = latest_pointers
         atomic_json(state / "last_success.json", manifest)
         log(f"backup verified: source={str(captured['head_sha'])[:12]} clean={github_sha[:12]}")
+        # every artifact in the stage is uploaded, encrypted and verified, and last_success.json keeps the manifest
+        shutil.rmtree(stage, ignore_errors=True)
         return manifest
 
 
@@ -1509,16 +1528,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             require_compute_window()
             repo = args.repo.resolve()
             mesh = repo / "12_cognitive_architecture" / "agent_mesh" / "agent_mesh.py"
-            with MeshLease(
+            with ProcessLock(args.state.resolve() / "run.lock"), MeshLease(
                 mesh, repo, args.bucket, "<github-user>/ai-brain-resilience-backup",
                 enabled=not args.no_mesh, state=args.state.resolve(),
                 secondary_bucket=args.secondary_bucket,
-            ), ProcessLock(args.state.resolve() / "run.lock"):
+            ):   # the lock first, as in perform_backup
                 try:
                     result, report = sanitized_snapshot.update_repository(
                         repo, args.state.resolve() / "github-snapshot",
                         args.state.resolve() / "github-snapshot-files.json",
-                        repo / "12_cognitive_architecture" / "dreaming" / "scan_secrets.py",
+                        secret_scanner(repo),
                         before_push=lambda: assert_external(
                             "external:github/<github-user>/ai-brain-resilience-backup",
                         ),

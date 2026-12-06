@@ -178,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in ("history", "source", "links", "path"):
         from . import typed_paths
         db = str(args.database)
-        con = sqlite3.connect("file:%s?mode=ro" % db.replace("\\", "/"), uri=True, timeout=10)
+        con = sqlite3.connect(typed_paths._read_only_uri(db), uri=True, timeout=10)
         try:
             st = typed_paths.Store(con, refusal=typed_paths.reader_refusal(db))
             if args.command == "path":

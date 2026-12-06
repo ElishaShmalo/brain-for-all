@@ -126,7 +126,9 @@ _WRITE_SIG = re.compile(
     r"\bgit\s+(add|commit|push|reset|checkout|rm|merge|rebase|tag|branch\s+-|clean)|\brm\s+-|\bmv\b|\bcp\b|"
     r"\bmkdir\b|\btouch\b|\bpip\s+install|\bnpm\s+(i|install|run)|dos2unix|\bchmod\b|\bchown\b|\bcurl\b|"
     r"\bwget\b|\bdd\b|\bsed\s+-i|robocopy|/MIR|--force|-Recurse|brain\.py\s+remember|agent_mesh\.py\s+"
-    r"(claim|hello|handoff|bye|pulse)|\.remember\(",
+    r"(claim|hello|handoff|bye|pulse)|\.remember\(|"
+    # find deletes or runs a command on what it finds (`find . -delete`, `-exec rm {} \;`), xargs runs one on its input
+    r"\s-delete\b|\s-(exec|execdir|ok|okdir)\b|\bxargs\b",
     re.I)
 # Note the `-` added to the redirect lookbehind: it excludes the arrow `->` (common in analysis prints /
 # comments) from looking like a shell redirect `> file`, while a real `echo x > file` (space before `>`)

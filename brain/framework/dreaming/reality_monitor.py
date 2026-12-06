@@ -36,6 +36,19 @@ CLAIM_RE = re.compile(
 HEDGE_RE = re.compile(r"\b(should|might|may|probably|likely|i think|i believe|appears?|seems?|expect|"
                       r"in theory|presumably|assuming|if .* works|hopefully|not (yet )?(sure|verified|tested)|"
                       r"haven'?t (verified|tested|checked|run)|untested|can'?t verify)\b", re.I)
+# a negation right before the claim (one filler word at most, as in "not yet deployed") makes it the opposite of a
+# success claim: "nothing is deployed yet", "Not deployed - you decide" (6 Dec: both were blocked as success claims).
+# No wider: "no errors and all tests pass" is a success claim.
+NEGATED_RE = re.compile(r"(?:\b(?:not|never|nothing|no|nor|none|without)\b|n['’]t)"
+                        r"(?:\s+(?:yet|been|currently|actually|really|even|is|was|be|being))?\s*$", re.I)
+
+
+def _first_claim(text):
+    """The first claim in text that no negation just before it turns around; None when there is none."""
+    for m in CLAIM_RE.finditer(text):
+        if not NEGATED_RE.search(text[max(0, m.start() - 80):m.start()]):
+            return m
+    return None
 # any of these in the recent tail => a genuine OBSERVATION happened => treat the claim as grounded.
 # Only real look-at-reality tools count. NOT a bare tool_result: every tool (Edit/Write included) emits
 # one, so grounding on it let an EDIT stand in for a verification - a turn that only edited and then said
@@ -140,7 +153,7 @@ def main():
                 last_asst = txt  # keep the last assistant text block - the message ending the turn
         if not last_asst:
             return
-        m = CLAIM_RE.search(last_asst)
+        m = _first_claim(last_asst)
         if not m:
             return
         hedged = bool(HEDGE_RE.search(last_asst))

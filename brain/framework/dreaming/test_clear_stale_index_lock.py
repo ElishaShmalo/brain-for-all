@@ -116,7 +116,10 @@ def main():
         repo = make_repo(root, "stale")
         with open(lock_of(repo), "wb") as fh:
             fh.write(b"partial index bytes")
-        r = probe(lib, repo, back=30)
+        # dated a year back with the limit past that, so no process on the machine can be older than the lock: with
+        # back=30 any git alive for 30 minutes anywhere (a long fetch, fsmonitor) made this arm fail
+        year = 365 * 24 * 60
+        r = probe(lib, repo, mx=year + 60, back=year)
         kept = asides(repo)
         body = open(os.path.join(repo, ".git", kept[0]), "rb").read() if kept else b""
         st = git(repo, "add", "a.txt")

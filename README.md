@@ -32,8 +32,10 @@ The aim, in three words:
 - The card export is a release file of this repository (`cards-v1`, `bfa-cards-v1.tar.gz`), not a commit, so card
   text stays out of the history; a new export is a new tag. `brain.py cards install bfa-cards-v1.tar.gz` builds the
   store from it, and CI installs it on both systems.
-- The installer installs no Python module. psutil, which the Lean and fleet supervisor kits need, is named by
-  `brain.py doctor` and by those kits' setup when it is missing.
+- The installer installs no Python module. Two are optional: psutil, which the Lean and fleet supervisor kits need,
+  is named by `brain.py doctor` and by those kits' setup when it is missing; PyMuPDF (`pip install pymupdf`), which
+  the paper-writing hooks use to read a paper's compiled PDF, is named by `brain.py doctor`, and the hooks say when
+  they could not read a PDF without it.
 - Paths come from one answers file; the installer expands them into every file it writes, with the separators of the system it runs on.
 
 - The reflex audits (precision, heed and the mistake graph) read which reflexes are live from the reflex list itself. They ship with an empty pattern file and name no one; a new user's own reflexes fill them in.

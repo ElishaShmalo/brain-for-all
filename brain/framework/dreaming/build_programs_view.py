@@ -73,9 +73,9 @@ def main():
         progs.append((len(members), stem, lo, hi, anchor))
     progs.sort(reverse=True)
     lines = ["# The brain's work programs (coherent multi-memory bodies)", "",
-             f"{len(progs)} programs, largest first - a run of memos sharing a stem. Some are sustained "
-             "research (arnold_diffusion, the rmt/cast runs); many are operational agent cycles from big "
-             "fleet days (the W80 builder swarm, the inspector/audit loops). Complements TOPICS (by "
+             # the examples named here were another brain's programs, printed on every install
+             f"{len(progs)} programs, largest first - a run of memos sharing a stem: sustained research, "
+             "or a cycle of operational agent work. Complements TOPICS (by "
              "subject) and TIMELINE (by date); each is now internally navigable (build_series_edges). "
              "Regenerated nightly by build_programs_view.py.", ""]
     for n, stem, lo, hi, anchor in progs:

@@ -17,11 +17,13 @@ python -s owner_last300_hook.py --show "<text>"    print the matches for a text
 python -s owner_last300_hook.py --selftest
 """
 import difflib
+import io
 import json
 import math
 import os
 import re
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -90,7 +92,25 @@ def parse_prompts():
     return rows
 
 
+def _dump(obj, path, **kw):
+    """Write through a temp file of this process's own beside the target: two hook processes rebuilding at once
+    never share a temp name."""
+    fd, tmp = tempfile.mkstemp(prefix=os.path.basename(path) + ".", suffix=".tmp", dir=os.path.dirname(path))
+    try:
+        with io.open(fd, "w", encoding="utf-8") as f:
+            json.dump(obj, f, **kw)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def build(fresh_vocab=False):
+    if not os.path.isfile(SRC):   # no prompt file (a fresh install): nothing to index, so read no vocabulary either
+        raise FileNotFoundError(SRC)
     vocab = None
     if not fresh_vocab:
         try:
@@ -114,12 +134,10 @@ def build(fresh_vocab=False):
         for t in r["t"]:
             df[t] = df.get(t, 0) + 1
     idf = {t: round(math.log((len(rows) + 1) / c), 3) for t, c in df.items()}
-    json.dump(spell, open(SPELL + ".tmp", "w", encoding="utf-8"))
-    os.replace(SPELL + ".tmp", SPELL)
+    _dump(spell, SPELL)
     out = {"built": time.time(), "src_mtime": os.path.getmtime(SRC), "rows": rows, "idf": idf,
            "vocab": sorted(w for w in vocab if len(w) >= 4)}
-    json.dump(out, open(INDEX + ".tmp", "w", encoding="utf-8"), ensure_ascii=False)
-    os.replace(INDEX + ".tmp", INDEX)
+    _dump(out, INDEX, ensure_ascii=False)
     return out
 
 

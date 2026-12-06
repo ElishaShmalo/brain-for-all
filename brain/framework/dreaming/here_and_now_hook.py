@@ -13,6 +13,10 @@ PreToolUse, advisory, never blocks, silent on any error. Two triggers:
 Each (session, trigger, key) fires once. Plain stdout by default (a hook dispatcher wraps it); --json prints the
 Codex hookSpecificOutput form. --selftest runs controls both ways.
 """
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import datetime as dt
 import json, os, re, sys
 
@@ -40,7 +44,9 @@ LINE_H2 = ("[here-and-now H2] You are reading {old}, but {newest} beside it is n
 
 
 def parse_date(d, mon, y, today=None):
-    m = MONTHS.get(mon.lower()) or MON3.get(mon.lower()[:3])
+    w = mon.lower()
+    # a month's full name, its three-letter form, or Sept; "marbles", "octets" and "junctions" are not dates
+    m = MONTHS.get(w) or (MON3.get(w) if len(w) == 3 else None) or (9 if w == "sept" else None)
     if not m:
         return None
     today = today or dt.date.today()

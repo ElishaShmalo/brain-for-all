@@ -117,14 +117,15 @@ SAFE_SEVERITIES = {"low", "medium", "high", "critical", "unknown"}
 
 
 def _prompt_timezone():
-    """PROMPTS.jsonl hook timestamps are local and naive; transcripts/outcomes are UTC epochs."""
-    name = os.environ.get("ELIGIBILITY_PROMPT_TZ", "Asia/Jerusalem")
-    if ZoneInfo is not None:
+    """PROMPTS.jsonl hook timestamps are local and naive; transcripts/outcomes are UTC epochs.
+    None means this machine's own zone (the one the prompt hook stamped in), read per stamp."""
+    name = os.environ.get("ELIGIBILITY_PROMPT_TZ", "")
+    if name and ZoneInfo is not None:
         try:
             return ZoneInfo(name)
         except Exception:
             pass
-    return datetime.now().astimezone().tzinfo or timezone.utc
+    return None
 
 
 def _parse_prompt_ts(value):
@@ -132,9 +133,9 @@ def _parse_prompt_ts(value):
         return None
     try:
         dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
-        if dt.tzinfo is None:
+        if dt.tzinfo is None and _prompt_timezone() is not None:
             dt = dt.replace(tzinfo=_prompt_timezone())
-        return dt.timestamp()
+        return dt.timestamp()    # still naive: read in the machine's local zone, DST included
     except Exception:
         return None
 

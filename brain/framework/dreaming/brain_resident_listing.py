@@ -98,6 +98,7 @@ class ResidentListing(object):
         self.lock = threading.Lock()
         self.d, self.sorted_cache, self.dirty = {}, None, True
         self.events = self.relists = self.patched = 0
+        self.during = None    # names the watcher patched while a relist was reading the folder (name -> entry or None)
         self.h = CreateFileW(self.folder, 0x1, 0x7, None, 3, 0x02000000, None)   # LIST_DIRECTORY, share rwd, BACKUP_SEMANTICS
         if self.h == INVALID:
             raise OSError(ctypes.get_last_error(), "CreateFileW")
@@ -107,12 +108,23 @@ class ResidentListing(object):
         self.t.start()
 
     def _relist(self):
+        with self.lock:
+            self.during = {}
         lst = B._fast_listing(self.folder)
         if lst is None:
             lst = list(os.scandir(self.folder))
         with self.lock:
-            self.d = {e.name: e for e in lst}
-            self.sorted_cache = lst   # already in the folder's order
+            d = {e.name: e for e in lst}
+            # a name the watcher patched while the folder was being read may be missing from (or stale in) the
+            # listing; its patch is newer than the listing, so it is kept
+            for n, e in self.during.items():
+                if e is None:
+                    d.pop(n, None)
+                else:
+                    d[n] = e
+            self.d = d
+            self.sorted_cache = None if self.during else lst   # already in the folder's order unless patched
+            self.during = None
             self.dirty = False
             self.relists += 1
 
@@ -151,6 +163,8 @@ class ResidentListing(object):
                         self.d.pop(n, None)
                     else:
                         self.d[n] = e
+                    if self.during is not None:
+                        self.during[n] = e
                 self.sorted_cache = None
                 self.patched += len(fresh)
 

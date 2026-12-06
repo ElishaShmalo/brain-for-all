@@ -152,6 +152,8 @@ def _should_warm(env):
 
 
 def log(msg):
+    if os.environ.get("BRS_SERVER_LOG", "1") == "0":   # a test's server keeps out of the live server.log
+        return
     try:
         with open(LOG, "a", encoding="utf-8") as f:
             f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
@@ -933,6 +935,7 @@ def main():
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump({"port": port, "token": token, "pid": os.getpid(), "started": time.time(),
                    "load_s": round(time.time() - t0, 2)}, f)
+    os.chmod(tmp, 0o600)   # the endpoint holds the server's token
     os.replace(tmp, ENDPOINT)
     log("serving pid %d port %d after %.1f s load" % (os.getpid(), port, time.time() - t0))
     th = threading.Thread(target=srv.serve_forever, daemon=True)

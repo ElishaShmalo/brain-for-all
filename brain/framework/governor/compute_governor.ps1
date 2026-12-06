@@ -455,8 +455,19 @@ if (-not $Once) {
         if (Test-Path $PidFile) {
             $old = [int](Get-Content $PidFile -ErrorAction SilentlyContinue | Select-Object -First 1)
             if ($old -and $old -ne $PID) {
-                $p = Get-Process -Id $old -ErrorAction SilentlyContinue
-                if ($p -and $p.ProcessName -match 'powershell') { Write-Log "already running as pid $old; exiting"; return }
+                # a PowerShell under the old pid is not proof: pids recycle and this machine runs hundreds of
+                # PowerShells, so the old pid must still be running this script
+                # (when the command line cannot be read, the old process-name test decides, as before)
+                $p = $null; $known = $true
+                try { $p = Get-CimInstance Win32_Process -Filter "ProcessId=$old" -ErrorAction Stop } catch { $known = $false }
+                if ($known -and $p -and [string]::IsNullOrEmpty($p.CommandLine)) { $known = $false }
+                if ($known) {
+                    $running = [bool]($p -and $p.Name -match 'powershell' -and $p.CommandLine -match '-File\s+"?([^"]*[\\/])?compute_governor\.ps1')
+                } else {
+                    $gp = Get-Process -Id $old -ErrorAction SilentlyContinue
+                    $running = [bool]($gp -and $gp.ProcessName -match 'powershell')
+                }
+                if ($running) { Write-Log "already running as pid $old; exiting"; return }
             }
         }
         New-Item -ItemType Directory -Force $StateDir | Out-Null
@@ -486,6 +497,7 @@ try {
 $prevTicks     = @{}   # pid -> TotalProcessorTime ticks
 $managed       = @{}   # pid -> current level we set ('BelowNormal'|'Idle')
 $denied        = @{}   # pid -> access denied once, stop retrying
+$cmdLines      = @{}   # 'pid|start ticks' -> command line (Win32_Process), for the NeverTouchCmd exemption
 $sustainHigh   = 0
 $sustainFreeze = 0
 $cycleN        = 0
@@ -652,8 +664,17 @@ while ($true) {
                 if ($NeverTouchNames -contains $p.ProcessName) { continue }
                 $cpu = 0.0; if ($procCpu.ContainsKey($p.Id)) { $cpu = $procCpu[$p.Id] }
                 try {
-                    $cmd = ''
-                    try { $cmd = ($p.StartInfo.Arguments + ' ' + $p.Path) } catch {}
+                    # Get-Process's StartInfo does not say how a running process was started (empty on 5.1, it
+                    # throws on 7), so the exemption read only the exe path; the command line is Win32_Process's.
+                    $ck = "$($p.Id)"
+                    try { $ck = "$($p.Id)|$($p.StartTime.Ticks)" } catch {}
+                    if ($cmdLines.ContainsKey($ck)) { $cmd = $cmdLines[$ck] } else {
+                        $cmd = ''
+                        try { $cmd = [string](Get-CimInstance Win32_Process -Filter "ProcessId=$($p.Id)" -ErrorAction Stop).CommandLine } catch {}
+                        try { $cmd = "$cmd $($p.Path)" } catch {}
+                        if ($cmdLines.Count -gt 500) { $cmdLines = @{} }
+                        $cmdLines[$ck] = $cmd
+                    }
                     if ($cmd -match $NeverTouchCmd) { continue }
                     $prio = "$($p.PriorityClass)"
                     if ($contention -and $cpu -ge $HeavyProcPct -and $prio -ne 'Idle') {
@@ -807,7 +828,10 @@ while ($true) {
             $body = "compute distress on $($env:COMPUTERNAME): $($reasons -join ', '). cpu=$cpuPct% physical_available=$availMB MB commit=$commitUsedPct% commit_available=$commitAvailMB MB. Contract: pause heavy work, check $(Join-Path $StateDir 'compute_state.json'), fix first."
             $bcast = Join-Path (Split-Path -Parent $MeshPy) '..\compute_governor\mesh_broadcast.py'
             try {
-                Start-Process -WindowStyle Hidden -FilePath python -ArgumentList @('-s', $bcast, '--topic','compute-distress','--body', $body) -ErrorAction SilentlyContinue
+                # Start-Process joins an argument array with spaces and quotes nothing, so the spaced body (and a
+                # spaced profile path) would split; one string with each value quoted keeps them whole.
+                $bArgs = '-s "{0}" --topic compute-distress --body "{1}"' -f $bcast, ($body -replace '"', '\"')
+                Start-Process -WindowStyle Hidden -FilePath python -ArgumentList $bArgs -ErrorAction SilentlyContinue
             } catch {}
             Write-Log ("distress: {0} (cpu={1} mem={2} commit={3}% commit_avail={4} hung={5})" -f
                 ($reasons -join ','), $cpuPct, $availMB, $commitUsedPct,

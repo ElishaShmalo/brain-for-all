@@ -25,11 +25,14 @@ import tempfile
 
 def _check(path, exe="powershell"):
     """Return (parse_errors, non_ascii_count) for a PowerShell file."""
+    # A PowerShell single-quoted literal (a ' doubled): Python's %r gave a double-quoted string for a path with an
+    # apostrophe, where PowerShell expands $name, so a broken script under such a path printed "0|0".
+    quoted = "'" + str(path).replace("'", "''") + "'"
     ps = (
         "$tokens=$null;$errors=$null;"
-        "[System.Management.Automation.Language.Parser]::ParseFile(%r,[ref]$tokens,[ref]$errors)|Out-Null;"
-        "$bad=@([System.IO.File]::ReadAllText(%r).ToCharArray()|Where-Object{[int]$_ -gt 127}).Count;"
-        "Write-Output (\"$($errors.Count)|$bad\")" % (path, path)
+        "[System.Management.Automation.Language.Parser]::ParseFile(%s,[ref]$tokens,[ref]$errors)|Out-Null;"
+        "$bad=@([System.IO.File]::ReadAllText(%s).ToCharArray()|Where-Object{[int]$_ -gt 127}).Count;"
+        "Write-Output (\"$($errors.Count)|$bad\")" % (quoted, quoted)
     )
     r = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Command", ps],
                        capture_output=True, text=True, timeout=30)

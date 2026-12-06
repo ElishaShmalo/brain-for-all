@@ -28,3 +28,11 @@ X.scan_file(p, 0, lambda *a: ev.append(a), st, end=e2)
 ok5 = st["bad_json"] == 0
 print("partial last line left:", ok1, "| completed next time:", ok2, "| nothing new:", ok3, "| long partial line waits:", ok4, "| no bad json within end:", ok5)
 print("PASS" if all((ok1, ok2, ok3, ok4, ok5)) else "FAIL")
+
+
+def test_complete_end():                     # pytest collects the module's own controls through this
+    assert all((ok1, ok2, ok3, ok4, ok5))
+
+
+if __name__ == "__main__":
+    sys.exit(0 if all((ok1, ok2, ok3, ok4, ok5)) else 1)   # run_script_tests reads the exit code

@@ -425,9 +425,12 @@ def main():
                         environment=state['environment'],pid=os.getpid(),wire=wire)
         temporary = HERE/'endpoint.tmp'
         temporary.write_text(json.dumps(metadata),encoding='utf-8')
+        temporary.chmod(0o600)   # the endpoint holds the server's token
         os.replace(temporary,endpoint)
-        import psutil
-        parent = psutil.Process(args.parent_pid) if args.parent_pid else None
+        parent = None
+        if args.parent_pid:   # psutil only when a parent is watched: the package installs no Python module
+            import psutil
+            parent = psutil.Process(args.parent_pid)
         while not stop.exists() and not server.must_stop:
             if parent is not None and (not parent.is_running()):
                 break

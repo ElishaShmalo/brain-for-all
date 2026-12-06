@@ -21,6 +21,11 @@ the holder, choose a disjoint scope, or wait). On success the command runs with 
 own stdio; with --release the claim is released afterward (the command's exit code
 still propagates). Stdlib only.
 """
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
+import json
 import os
 import subprocess
 import sys
@@ -56,12 +61,23 @@ def main(argv):
     claim = [sys.executable, MESH, "claim", "--agent", val["--agent"],
              "--resource", val["--resource"], "--mode", val["--mode"],
              "--purpose", val["--purpose"]]
-    rc = subprocess.call(claim)
+    proc = subprocess.run(claim, stdout=subprocess.PIPE, text=True)
+    sys.stdout.write(proc.stdout or "")
+    sys.stdout.flush()
+    rc = proc.returncode
     if rc != 0:
         print("claim_gate: claim FAILED with exit %d - the gated command was NOT run. "
               "(3 = live conflict: message the holder, pick a disjoint scope, or wait.)" % rc,
               file=sys.stderr)
         return rc
+    # --release leaves alone a claim the agent held before this call (the mesh renewed it in place)
+    try:
+        out = proc.stdout or ""
+        acquired = json.JSONDecoder().raw_decode(out[out.index("{"):])[0].get("acquired") or []
+    except (ValueError, AttributeError):
+        acquired = []
+    if acquired and all(isinstance(a, dict) and a.get("renewed") for a in acquired):
+        release = False
 
     try:
         cmd_rc = subprocess.call(cmd)

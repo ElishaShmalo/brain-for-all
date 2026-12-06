@@ -11,7 +11,8 @@ each exactly as instinct_prime does (json.dumps(tool_input)), tags read-only, de
 import os, io, json, glob, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PROJ = os.path.expanduser("~/.claude/projects/{{BRAIN_SLUG}}")
+PROJECTS = os.path.expanduser("~/.claude/projects")
+PROJ = os.path.join(PROJECTS, "{{BRAIN_SLUG}}")   # the brain's home folder; --home-only samples just this one
 OUT = os.path.join(HERE, "typical_actions.jsonl")
 EXCLUDE_SESSION = "89f84043"   # this build session - not a typical workload
 N_FILES = 30           # overridable: --files=100 --max=2500 --out=typical_actions_big.jsonl
@@ -35,15 +36,25 @@ def main():
         print(__doc__ or os.path.basename(__file__))
         return
     n_files, max_actions, out = N_FILES, MAX_ACTIONS, OUT
+    home_only = False
     for a in sys.argv[1:]:
         if a.startswith("--files="):
             n_files = int(a.split("=", 1)[1])
         elif a.startswith("--max="):
             max_actions = int(a.split("=", 1)[1])
+        elif a == "--home-only":
+            home_only = True
         elif a.startswith("--out="):
             out = os.path.join(HERE, a.split("=", 1)[1]) if "/" not in a and "\\" not in a else a.split("=", 1)[1]
-    fs = sorted(glob.glob(PROJ + "/*.jsonl"), key=lambda f: os.path.getmtime(f), reverse=True)
+    # 6 Dec (the owner's yes, Q165 of the sweep): the newest transcripts of every project, not only the home folder's,
+    # so the false-fire budget is set on the work agents actually do (most of it runs in project folders).
+    src = PROJ if home_only else os.path.join(PROJECTS, "*")
+    fs = sorted(glob.glob(src + "/*.jsonl"), key=lambda f: os.path.getmtime(f), reverse=True)
     fs = [f for f in fs if EXCLUDE_SESSION not in os.path.basename(f)][:n_files]
+    if not fs:
+        # an empty sample would read as a gut that never fires: say so and keep the last good file
+        sys.stderr.write("sample_actions: no transcripts in %s; %s left as it was\n" % (src, os.path.basename(out)))
+        return 1
     seen = set()
     rows = []
     for f in fs:
@@ -79,6 +90,9 @@ def main():
             break
     # spread the sample across files (already dedup'd); cap
     rows = rows[:max_actions]
+    if not rows:
+        sys.stderr.write("sample_actions: %d transcripts held no tool calls; %s left as it was\n" % (len(fs), os.path.basename(out)))
+        return 1
     with io.open(out, "w", encoding="utf-8") as w:
         for r in rows:
             w.write(json.dumps(r, ensure_ascii=False) + "\n")
@@ -88,4 +102,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -86,7 +86,8 @@ def main():
             except ValueError:
                 continue
     ids = ids_from_bundles() if a.ids_from == "bundles" else ids_from_manifest(set(d for d in a.domains.split(",") if d))
-    todo = [i for i in ids if i not in done]
+    # a fetch error is not an answer (6 Dec 2026: one network blip closed the paper for good): fetch it again
+    todo = [i for i in ids if i not in done or done[i].get("license") == "fetch-error"]
     if a.limit:
         todo = todo[: a.limit]
     print("ids %d, already %d, to fetch %d" % (len(ids), len(ids) - len(todo), len(todo)), flush=True)

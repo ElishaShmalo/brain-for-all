@@ -131,8 +131,11 @@ def record_human_read(store: ResearchStore, claim_id: str, reviewer: str, verdic
 def resolve_claim(store: ResearchStore, ref: str) -> str:
     if store.get_claim(ref) is not None:
         return ref
-    # allow a title
-    matches = [n for n in store.iter_nodes() if (n.title or "").strip().casefold() == ref.strip().casefold()]
+    # allow a title: the current revision only, since a card revised under the same title keeps its old node
+    from math_brain.models import EdgeKind
+    retired = {e.target_id for e in store.iter_edges() if e.kind is EdgeKind.SUPERSEDES}
+    matches = [n for n in store.iter_nodes()
+               if n.id not in retired and (n.title or "").strip().casefold() == ref.strip().casefold()]
     if len(matches) == 1:
         return matches[0].id
     raise SystemExit(f"claim not found or ambiguous: {ref} ({len(matches)} title matches)")

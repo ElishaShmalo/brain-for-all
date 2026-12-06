@@ -39,8 +39,12 @@ try {
         Start-Sleep -Seconds 300
     }
 
+    # Windows PowerShell 5.1 turns each stderr line of a native program into an error record, and under Stop the
+    # first one (a warning as much as a traceback) would throw and cut the log; the exit code decides instead
+    $ErrorActionPreference = 'Continue'
     & $python (Join-Path $root 'backup_brain.py') run *>> $log
     $code = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
     if ($code -ne 0) { throw "backup_brain.py exited $code" }
     exit 0
 } catch {

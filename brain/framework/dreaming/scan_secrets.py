@@ -445,11 +445,14 @@ def _sanitized_git_environment() -> dict[str, str]:
 
 def _repository_stat_identity(info: os.stat_result) -> tuple[int, ...]:
     attributes = getattr(info, "st_file_attributes", 0)
+    # A directory's link count moves with its entries on the Mac (and with its subfolders on Linux), so another
+    # program adding a file at the top of the work tree read as a changed repository; a directory keeps device,
+    # inode and mode, which a swap would change.
     identity = (
         info.st_dev,
         info.st_ino,
         info.st_mode,
-        info.st_nlink,
+        0 if stat.S_ISDIR(info.st_mode) else info.st_nlink,
         attributes,
     )
     if stat.S_ISREG(info.st_mode):
@@ -1097,6 +1100,27 @@ def _run_git(
     return raw, None
 
 
+_NO_LAZY: list[str] | None = None
+
+
+def _no_lazy(repository: RepositoryIdentity | None) -> list[str] | None:
+    """["--no-lazy-fetch"] on git 2.45 or newer; [] on an older git outside a partial clone (nothing to fetch there);
+    None in a partial clone on an older git, where a probe would download history."""
+    global _NO_LAZY
+    if _NO_LAZY is None:
+        _raw, error = _run_git(["--no-lazy-fetch", "version"], repository=repository)
+        _NO_LAZY = [] if error else ["--no-lazy-fetch"]
+    if _NO_LAZY:
+        return _NO_LAZY
+    raw, _error = _run_git(
+        ["config", "--get-regexp", r"^(extensions\.partialclone|remote\..*\.promisor)$"], repository=repository
+    )
+    return None if raw and raw.strip() else []
+
+
+_NO_LAZY_REFUSAL = "this git has no --no-lazy-fetch (git 2.45 or newer has it) and the clone is partial; upgrade git"
+
+
 def _repository_oid_width(
     repository: RepositoryIdentity | None = None,
 ) -> tuple[int | None, str | None]:
@@ -1195,8 +1219,11 @@ def _resolve_ref_range(
     for side in sides:
         if not side or not _REF_SIDE.fullmatch(side):
             return None, "--range side is not a revision name"
+        no_lazy = _no_lazy(repository)
+        if no_lazy is None:
+            return None, _NO_LAZY_REFUSAL
         raw, error = _run_git(
-            ["--no-lazy-fetch", "rev-parse", "--verify", "--quiet", "--end-of-options", side + "^{commit}"],
+            [*no_lazy, "rev-parse", "--verify", "--quiet", "--end-of-options", side + "^{commit}"],
             repository=repository,
         )
         if error or raw is None:
@@ -1285,9 +1312,12 @@ def _range_oids(
     # lacks asks the server for that one id, and the server sends every commit and tree of history again (about
     # 100 MB a time in the brain clone); the new pack then changes the repository under this scan. Asking with
     # --no-lazy-fetch refuses instead. The walk below stays as it was, so blobs a range needs are still fetched.
+    no_lazy = _no_lazy(repository)
+    if no_lazy is None:
+        return None, _NO_LAZY_REFUSAL
     for side in spec.split(".."):
         _present, side_error = _run_git(
-            ["--no-lazy-fetch", "cat-file", "-e", side + "^{commit}"],
+            [*no_lazy, "cat-file", "-e", side + "^{commit}"],
             repository=repository,
         )
         if side_error:
@@ -1536,6 +1566,12 @@ def main(argv: list[str] | None = None) -> int:
     if args in (["--help"], ["-h"]):
         _usage(sys.stdout)
         return 0
+    if sys.version_info < (3, 11):
+        # the "long API key" pattern uses possessive quantifiers (Python 3.11+): on 3.9/3.10 re raised "multiple
+        # repeat" and the process exited 1, the code for "possible secrets were found". Say what happened instead.
+        print("SECRET SCAN ERROR: needs Python 3.11 or newer (this is %d.%d); nothing was scanned"
+              % sys.version_info[:2], file=sys.stderr)
+        return 2
     if not args:
         _usage(sys.stderr)
         print("SECRET SCAN ERROR: no scan target supplied", file=sys.stderr)

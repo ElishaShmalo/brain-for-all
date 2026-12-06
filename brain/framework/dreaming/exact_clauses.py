@@ -35,7 +35,10 @@ _IGNORED_TAG_BLOCK = re.compile(
 )
 _FENCE = re.compile(r"(?s)```.*?```")
 _INLINE_CODE = re.compile(r"`[^`\n]{0,1000}`")
-_QUOTED = re.compile(r'"[^"\n]{0,1000}"|“[^”\n]{0,1000}”|\'[^\'\n]{0,1000}\'|‘[^’\n]{0,1000}’')
+# A single-quoted span opens only where no letter or digit stands before the quote and closes only where none follows
+# it: the apostrophes of "don't ... it's" are not a quote, and a quote may hold one ('don't push').
+_QUOTED = re.compile(r'"[^"\n]{0,1000}"|“[^”\n]{0,1000}”|(?<![A-Za-z0-9])\'[^\n]{0,1000}?\'(?![A-Za-z0-9])'
+                     r'|‘[^’\n]{0,1000}’')
 _BLOCKQUOTE = re.compile(r"(?m)^\s*>[^\n]*(?:\n|$)")
 _ROLE_OR_LOG = re.compile(r"(?im)^\s*(?:assistant|system|tool|task-notification|local-command)\s*:.*$")
 _JSON_LINE = re.compile(r"(?m)^\s*[\[{].*[\]}]\s*,?\s*$")

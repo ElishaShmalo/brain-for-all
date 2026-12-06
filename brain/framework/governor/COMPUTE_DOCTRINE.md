@@ -37,6 +37,16 @@ that describe the doctrine and the governor point here.*
   anything matching the production never-touch list are exempt from demotion — the terminal is
   both the owner's interface and the fleet's body.
 
+### On macOS and Linux
+
+The bullets above describe the Windows governor. On a Mac (or Linux) the governor is
+`compute_governor_posix.py` (on the Mac the launchd job `local.brain.governor`, every 20 s). It publishes
+the same state file with the same `status`, `mode` and `reasons`, but it only observes: it renices,
+demotes and kills nothing, so nothing lowers a job's priority for you. Lower it yourself at launch
+(`nice -n 10` or more, the BelowNormal of these systems), and size the work from `mode`. It has no
+hung-window probe, so the `ui_freeze` signal of the freeze protocol below never fires there; its distress
+reasons are memory, swap and disk pressure.
+
 ## The Azure box (<box-host>)
 
 - Sequestered AI work on the box is governed by a rules file kept on the box itself (work only under
@@ -95,8 +105,9 @@ The state files carry a `mode` field — read it BEFORE sizing any simulation or
 - **`owner_present_polite`**: the default described above — background compute yields.
 - **`throttle`** (either machine): CPU or GPU is saturated, the owner just came back, or a
   slowdown alert fired. Take parallelism down a notch NOW — fewer workers, smaller batch —
-  without waiting for distress. The governor simultaneously tightens from its side
-  (demotion threshold drops from 90 back to 70, Idle-escalation arms when he is active).
+  without waiting for distress. On Windows the governor simultaneously tightens from its side
+  (demotion threshold drops from 90 back to 70, Idle-escalation arms when he is active); the macOS and
+  Linux governor only reports, so there the notch-down is all yours.
 
 The transition the owner cares most about: he sits down → the governor's sliced sleep
 notices his input within ~5 seconds when it was in away mode → mode flips to polite, hot
@@ -137,7 +148,7 @@ the aggressive-watcher lesson — an aggressive watcher IS the outage. Hence:
 
 ## Freeze protocol (mouse dead, terminals hung)
 
-Signals: hung top-level windows (`IsHungAppWindow`) while the owner is active, or the
+Signals: hung top-level windows (`IsHungAppWindow`, Windows only) while the owner is active, or the
 governor's own loop overshooting its sleep by >2.5x (starvation). Both mark
 `status=distress` with reason `ui_freeze`/`starvation`. Every agent that sees it: stop heavy
 work immediately, prefer diagnosing over continuing (top offenders are in the state file),

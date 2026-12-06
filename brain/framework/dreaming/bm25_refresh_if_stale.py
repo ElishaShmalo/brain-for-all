@@ -18,7 +18,7 @@ So: rebuild only if the index is older than MAX_AGE_HOURS, or if it is missing e
 beyond STRANDED_LIMIT. Otherwise print the decision and exit without touching a byte. When the dream
 is healthy this never fires; during a dream gap it holds the floor.
 
-Eligibility mirrors the producer (bm25.read_docs skips SKIP_FILES and any slug starting "dream_"),
+Eligibility mirrors the producer (bm25._indexable: SKIP_FILES and the dated dream journals are left out),
 because counting raw *.md reports ~31 permanent phantom gaps and would make this rebuild forever.
 
 Read-only unless it decides to rebuild. Exit 0 either way - a skip is a success.
@@ -80,7 +80,7 @@ def stranded():
     """(indexed, eligible, stranded) or None when it cannot be determined."""
     try:
         sys.path.insert(0, HERE)
-        from bm25 import SKIP_FILES
+        from bm25 import _indexable
         # Read the bytes and let go of the index before parsing them. Parsing as it streams from the open file
         # held the index 9-13 s on this laptop under load (13 Oct 2026), and on Windows no publish can replace it
         # while anyone holds it.
@@ -92,11 +92,23 @@ def stranded():
                 with io.TextIOWrapper(gz, encoding="utf-8") as f:
                     dl = json.load(f).get("dl") or {}
             del blob
-        eligible = [s for s in (os.path.basename(p)[:-3] for p in glob.glob(os.path.join(MEMDIR, "*.md")))
-                    if s not in SKIP_FILES and not s.startswith("dream_")]
+        # bm25's own rule (it now indexes dream_ lessons that are not dated journals)
+        eligible = [s for s in (_indexable(os.path.basename(p)) for p in glob.glob(os.path.join(MEMDIR, "*.md"))) if s]
         if not eligible:
             return None
         return len(dl), len(eligible), sum(1 for s in eligible if s not in dl)
+    except Exception:
+        return None
+
+
+def newer_than_index():
+    """How many indexable memory files changed after the index was written, or None when that cannot be read."""
+    try:
+        sys.path.insert(0, HERE)
+        from bm25 import _indexable
+        t = os.path.getmtime(INDEX)
+        return sum(1 for p in glob.glob(os.path.join(MEMDIR, "*.md"))
+                   if _indexable(os.path.basename(p)) and os.path.getmtime(p) > t)
     except Exception:
         return None
 
@@ -141,9 +153,13 @@ def main():
         say("refresh first, exit %s: %s" % (p.returncode, out[-300:] or "(no output)"))
         age_h = (time.time() - os.path.getmtime(INDEX)) / 3600.0
         cov = stranded()
-        if cov is not None and age_h <= MAX_AGE_HOURS and cov[2] <= STRANDED_LIMIT:
-            say("refresh closed it: index age %.2fh, %d stranded (%d/%d eligible) - no build"
-                % (age_h, cov[2], cov[0], cov[1]))
+        # a refresh that found the index current leaves its file time alone, so after a quiet spell the age alone
+        # would send every run on to a full build of a current index: a clean refresh with no memory newer than the
+        # index closes it too
+        newer = newer_than_index() if p.returncode == 0 else None
+        if cov is not None and cov[2] <= STRANDED_LIMIT and (age_h <= MAX_AGE_HOURS or newer == 0):
+            say("refresh closed it: index age %.2fh, %d stranded (%d/%d eligible), %s memories newer than the index"
+                " - no build" % (age_h, cov[2], cov[0], cov[1], newer))
             return 0
     p = subprocess.run([sys.executable, BUILDER, "build"], capture_output=True, timeout=1800)
     out = (p.stdout or b"").decode("utf-8", errors="replace").strip()

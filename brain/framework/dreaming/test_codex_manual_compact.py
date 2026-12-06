@@ -1,5 +1,6 @@
 import datetime as dt
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -19,15 +20,20 @@ class ManualCompactTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix="manual-compact-fixture-")
         self.addCleanup(self.temp.cleanup)
         self.home = Path(self.temp.name)
+        # The store is redirected by patching attributes below, which compact_nodes' overlay guard does not see:
+        # without this every save started the real fresh-vector overlay on the brain under HOME.
+        env = patch.dict(os.environ, {"COMPACT_NO_VECTORS": "1"})
+        env.start()
+        self.addCleanup(env.stop)
         self.root = self.home / "compactions"
         self.mem = self.home / "memory"
         self.mem.mkdir()
         (self.mem / (nodes.HUB + ".md")).write_text("Synthetic hub\n", encoding="utf-8")
         self.checklist = self.home / "checklist.json"
         self.checklist.write_text(json.dumps({"entries": {
-            "open": {"id": "T-20000101-110", "agent": "an agent", "status": "working"},
-            "closed": {"id": "T-20000101-099", "agent": "an agent", "status": "done"},
-            "other": {"id": "T-20000101-108", "agent": "an agent", "status": "working"},
+            "open": {"id": "T-20000101-110", "agent": "codex-11111111", "status": "working"},
+            "closed": {"id": "T-20000101-099", "agent": "codex-11111111", "status": "done"},
+            "other": {"id": "T-20000101-108", "agent": "claude-11111111", "status": "working"},
         }}), encoding="utf-8")
         for key, value in {"ROOT": self.root, "MEM": self.mem, "INDEX": self.root / "INDEX.jsonl",
                            "CHECKLIST": self.checklist, "HOME": self.home}.items():
@@ -128,7 +134,7 @@ class ManualCompactTests(unittest.TestCase):
 
     def test_wrong_agent_rejected(self):
         with self.assertRaisesRegex(ValueError, "mesh identity"):
-            manual.prepare(self.summary, SID, self.rollout, "an agent", NOW)
+            manual.prepare(self.summary, SID, self.rollout, "codex-aaaaaaaa", NOW)
 
     def test_bad_uuid_rejected(self):
         with self.assertRaises(ValueError):
@@ -138,7 +144,7 @@ class ManualCompactTests(unittest.TestCase):
         arbitrary = self.home / "ordinary.jsonl"
         arbitrary.write_bytes(self.rollout.read_bytes())
         with self.assertRaisesRegex(ValueError, "native profile"):
-            manual.prepare(self.summary, SID, arbitrary, "an agent", NOW)
+            manual.prepare(self.summary, SID, arbitrary, "codex-11111111", NOW)
 
     def test_partial_header_rejected(self):
         self.rollout.write_bytes(self.rollout.read_bytes().rstrip(b"\n"))
@@ -188,7 +194,7 @@ class ManualCompactTests(unittest.TestCase):
         first = self.plan()
         manual.put_once(first["row"]["node"], first["raw"])
         manual.put_once(first["row"]["anchor"], first["anchor_bytes"])
-        later = manual.prepare(self.summary, SID, self.rollout, "an agent", NOW + dt.timedelta(days=1))
+        later = manual.prepare(self.summary, SID, self.rollout, "codex-11111111", NOW + dt.timedelta(days=1))
         result = manual.save(later, mesh=self.mesh)
         self.assertEqual(result["node"], first["row"]["node"])
         self.assertEqual(result["anchor_sha256"], first["row"]["anchor_sha256"])
@@ -196,7 +202,7 @@ class ManualCompactTests(unittest.TestCase):
     def test_crash_after_raw_only_recovers_next_day_without_duplicate(self):
         first = self.plan()
         manual.put_once(first["row"]["node"], first["raw"])
-        later = manual.prepare(self.summary, SID, self.rollout, "an agent", NOW + dt.timedelta(days=1))
+        later = manual.prepare(self.summary, SID, self.rollout, "codex-11111111", NOW + dt.timedelta(days=1))
         result = manual.save(later, mesh=self.mesh)
         self.assertEqual(result["node"], first["row"]["node"])
         self.assertEqual(len(list((self.root / "manual").rglob("*.md"))), 1)
@@ -208,7 +214,7 @@ class ManualCompactTests(unittest.TestCase):
         bad = original.replace(b"This is the agent's provisional recovery checkpoint.", b"Injected unlabelled private prose.")
         manual.put_once(first["row"]["anchor"], bad)
         with self.assertRaisesRegex(ValueError, "metadata-only format"):
-            manual.prepare(self.summary, SID, self.rollout, "an agent", NOW + dt.timedelta(days=1))
+            manual.prepare(self.summary, SID, self.rollout, "codex-11111111", NOW + dt.timedelta(days=1))
         self.assertEqual(Path(first["row"]["anchor"]).read_bytes(), bad)
         self.assertFalse((self.root / "MANUAL_INDEX.jsonl").exists())
 

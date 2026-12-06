@@ -24,6 +24,18 @@ digest renders first and the shared stream second):
 }
 ```
 
+This is the Windows form. Claude Code runs only the `command` string on macOS and Linux (no `python` there, and
+`%USERPROFILE%` is not expanded), so there write one command string with the interpreter and an absolute path:
+
+```json
+{
+  "type": "command",
+  "command": "python3 -s ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo/12_cognitive_architecture/global_workspace/workspace_hook.py",
+  "timeout": 6,
+  "statusMessage": "Reading the shared present"
+}
+```
+
 Notes: the hook takes no `--runtime` flag (it reads only `hook_event_name` /
 `prompt` from stdin); it is read-only, ASCII-safe, silent when the DB is
 missing or locked (150ms budget), and exits 0 on any failure - verified by
@@ -40,6 +52,8 @@ is:
 ```powershell
 python <HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\brain-repo\12_cognitive_architecture\global_workspace\workspace.py stream
 ```
+
+(on a Mac: `python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo/12_cognitive_architecture/global_workspace/workspace.py stream`)
 
 ## After wiring - the acceptance check
 

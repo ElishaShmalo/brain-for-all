@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """mechanisms.py - the map of the machinery: every script in the brain, its one-line purpose, and WHEN it
 actually runs (a live hook, a dream/persist step, or an on-demand tool). Self-maintaining - it reads the
-scripts, settings.json, the dream prompts, and run_dream.ps1 each time, so it can't drift the way a
-hand-written index would.
+scripts, settings.json, the dispatcher's hook_dispatch_list.json, the dream prompts, and run_dream.ps1 /
+run_dream.py each time, so it can't drift the way a hand-written index would.
 
 The brain grew to dozens of scripts across many sessions and six concurrent minds, with no map. A tool
 nobody can find is half-built; a hook you can't see the wiring of is hard to trust. This answers, in one
@@ -16,6 +16,8 @@ import os, io, ast, json, re, sys
 HOME = os.path.expanduser("~")
 DR = os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming")
 SETTINGS = os.path.join(HOME, ".claude", "settings.json")
+# most hooks are not in settings.json: hook_dispatch.py runs them from this list (same layout as settings' "hooks")
+DISPATCH = os.path.join(DR, "hook_dispatch_list.json")
 
 
 def _summary(path):
@@ -33,23 +35,34 @@ def _summary(path):
 
 
 def _hook_map():
-    """script basename -> set of hook events it's wired into, from settings.json."""
+    """script basename -> set of hook events it's wired into, from settings.json and the dispatch list."""
     m = {}
-    try:
-        d = json.load(io.open(SETTINGS, encoding="utf-8"))
-    except Exception:
-        return m
-    for ev, groups in d.get("hooks", {}).items():
+    for path, hooks_of in ((SETTINGS, lambda d: d.get("hooks", {})), (DISPATCH, lambda d: d)):
+        try:
+            d = hooks_of(json.load(io.open(path, encoding="utf-8")))
+        except Exception:
+            continue
+        _add_hooks(m, d if isinstance(d, dict) else {})
+    return m
+
+
+def _add_hooks(m, events):
+    for ev, groups in events.items():
+        if not isinstance(groups, list):
+            continue
         for g in groups:
             for h in g.get("hooks", []):
+                # the dispatcher skips an entry whose enabled_if file is absent: wired, but switched off
+                flag = h.get("enabled_if")
+                tag = ev + (" (off)" if isinstance(flag, str) and flag.strip()
+                            and not os.path.exists(os.path.expanduser(flag.strip())) else "")
                 for a in (h.get("args", []) or []):
                     if isinstance(a, str) and a.endswith(".py"):
-                        m.setdefault(os.path.basename(a), set()).add(ev)
+                        m.setdefault(os.path.basename(a.replace("\\", "/")), set()).add(tag)
                 # some hooks put the script in the command string, not args
                 cmd = h.get("command", "") if isinstance(h.get("command", ""), str) else ""
                 for name in re.findall(r"([\w]+\.py)", cmd):
-                    m.setdefault(name, set()).add(ev)
-    return m
+                    m.setdefault(name, set()).add(tag)
 
 
 def _dream_map():
@@ -77,8 +90,11 @@ def _runner_map():
     map of its own machinery was wrong precisely where orchestration lived.
     """
     m = {}
-    runners = ("run_dream.ps1",)
-    for runner in runners:
+    # run_dream.ps1 is the Windows runner and run_dream.py its macOS/POSIX port; read both.
+    runners = (("run_dream.ps1", r"Join-Path\s+\$base\s+['\"]([\w.]+\.py)['\"]"),
+               # the port lists each step as ("label", ["name.py", args...])
+               ("run_dream.py", r"\[\s*['\"]([\w.]+\.py)['\"]"))
+    for runner, pattern in runners:
         path = os.path.join(DR, runner)
         try:
             text = io.open(path, encoding="utf-8", errors="replace").read()
@@ -86,9 +102,9 @@ def _runner_map():
             continue
         # The runner uses (Join-Path $base 'name.py'); constrain to basenames so comments and
         # repo-external build tools do not turn into phantom local mechanisms.
-        for name in set(re.findall(r"Join-Path\s+\$base\s+['\"]([\w.]+\.py)['\"]", text, re.I)):
+        for name in set(re.findall(pattern, text, re.I)):
             if os.path.exists(os.path.join(DR, name)):
-                m.setdefault(name, set()).add(runner.replace(".ps1", ""))
+                m.setdefault(name, set()).add(runner)
     return m
 
 

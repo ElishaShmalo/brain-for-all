@@ -51,8 +51,9 @@ def main():
     else:
         check(rc == 0 and "added=0" in line, "U3 numpy on the system site or absent: -s adds nothing (%s)" % line)
     rc, out = run([], PROBE)
-    check(rc == 0 and "added=0" in out[0] and "dup=0" not in out[0] or (rc == 0 and "added=0" in out[0]),
-          "U2 without -s the path is unchanged (%s)" % out[0])
+    dup = out[0].rsplit("dup=", 1)[-1]
+    check(rc == 0 and "added=0" in out[0] and dup.isdigit() and int(dup) <= 1,
+          "U2 without -s the path is unchanged and holds the user site at most once (%s)" % out[0])
     print("ALL PASS" if all(results) else "SOME FAILED")
     return 0 if all(results) else 1
 

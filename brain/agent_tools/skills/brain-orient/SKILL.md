@@ -16,18 +16,20 @@ mistakes. This takes a minute.
 2. Recall the task, with two or three wordings in one call. Word them the way a note would say it
    (the object, the method, the name), not the way the question is phrased:
 
+   Commands here are written `python3`; on Windows type `python` instead.
+
    ```
-   python brain.py recall "<wording 1>" --or "<wording 2>" --or "<wording 3>"
+   python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/brain.py recall "<wording 1>" --or "<wording 2>" --or "<wording 3>"
    ```
 
 3. Recall the mistakes in the same area:
 
    ```
-   python brain.py recall "<area> mistakes"
+   python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/brain.py recall "<area> mistakes"
    ```
 
-4. Open the two or three notes that look most relevant (`python brain.py node <slug>`) and their
-   neighbours (`python brain.py neighbors <slug>`).
+4. Open the two or three notes that look most relevant (`python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/brain.py node <slug>`) and their
+   neighbours (`python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/brain.py neighbors <slug>`).
 
 5. Weigh each note. A note says "this resembles a place we have been", not "this is right here".
    Check its status line (verified, provisional, superseded) and whether what it describes still

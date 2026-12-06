@@ -129,7 +129,7 @@ def main(argv=None) -> int:
         sys.path.insert(0, HERE)
     import brain
     qs = read_lines(a.queries)[:a.n] if a.queries else description_queries(brain.MEM, a.n)
-    pairs = [tuple(ln.split("\t", 1)) for ln in read_lines(a.pairs)] if a.pairs else []
+    pairs = [tuple(ln.split("\t", 1)) for ln in read_lines(a.pairs) if "\t" in ln] if a.pairs else []  # query<TAB>slug
     rec = measure(brain_recall(brain), qs, pairs)
     rec["seconds"] = round(time.time() - t0, 1)
     rec["ok"] = rec["attractor_top1_share"] <= a.max_share and rec["neg_top_score"] < a.neg_floor

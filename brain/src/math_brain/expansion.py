@@ -227,7 +227,9 @@ def _build_lock(path, wait_s=None, stale_s=None):
                     os.remove(lock)
                     continue
             except OSError:
-                continue
+                # gone meanwhile, or a stale lock this process cannot remove: the deadline below still applies (a
+                # bare continue here spun at full CPU past wait_s when the remove kept failing)
+                pass
             if time.monotonic() > deadline:
                 raise TimeoutError("another expansion build holds " + lock)
             time.sleep(0.2)
@@ -304,9 +306,14 @@ def build(store_path, current_nodes, memory_dir=None, prompts=None) -> dict:
         out = _build(store_path, list(current_nodes), path, memory, ledger)
     # sidecar names the file only when this build wrote it: a build from an older store state leaves a newer sidecar in
     # place (B100-04), and that file is not this build's
+    reason = None if out else "no current card has a memory source with words to add"
+    if not out and LAST_BUILD.get("df_cap") is not None and LAST_BUILD["df_cap"] < 2:
+        # a word must be in at least 2 cards and at most MAX_DF_SHARE of them, so below 2 / MAX_DF_SHARE current cards
+        # no word qualifies, whatever the memories say
+        reason = ("too few current cards (%d): no word can be in at least 2 and at most %g%% of them"
+                  % (LAST_BUILD.get("n_cards", 0), MAX_DF_SHARE * 100))
     LAST_BUILD.update(status="success" if out else "success_empty", cards=len(out),
-                      sidecar=path if LAST_BUILD.get("published") else None,
-                      reason=None if out else "no current card has a memory source with words to add")
+                      sidecar=path if LAST_BUILD.get("published") else None, reason=reason)
     return out
 
 
@@ -338,6 +345,7 @@ def _build(store_path, current_nodes, path, memory=None, ledger=None) -> dict:
         vocab = {t for t in vocab if his.get(t, 0) <= his_cap}
     stop = set(_terms(PROCESS)) | set(_terms(GENERIC))
     cap = MAX_DF_SHARE * n_cards
+    LAST_BUILD.update(df_cap=cap, n_cards=n_cards)
     out = {}
     for cid, slug in house.items():
         try:

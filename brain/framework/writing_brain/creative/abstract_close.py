@@ -28,6 +28,10 @@ summing-up line is the published habit, not a fault to cut on sight.
     python -P -X utf8 abstract_close.py --build       rebuild data/noun_kinds_v2.json.gz from the OEWN XML
     python -P -X utf8 abstract_close.py --selftest
 """
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import gzip
 import io
 import json

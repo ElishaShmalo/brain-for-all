@@ -14,7 +14,14 @@ HOOK = {'id': 'CS009',
  'events': 'tool',
  'gate': ['rm ', 'remove-item', 'del ', 'rmdir', 'rmtree'],
  'cmd': '\\brm\\s+-[a-z]*r|remove-item\\b[^\\n]*-recurse|\\bdel\\s+/s|\\brmdir\\s+/s|shutil\\.rmtree',
- 'not': ['scratchpad|[\\\\/]tmp[\\\\/]|[\\\\/]temp[\\\\/]|__pycache__|node_modules|\\.pytest_cache|cs_selftest'],
+ # a temp folder in the delete's own part of the command, or in the cd just before it (a /tmp/ elsewhere in a chained
+ # command is no veto)
+ 'not': [r'(?:^|[;&|\n])[^;&|\n]*(?:(?:scratchpad|[\\/]tmp[\\/]|[\\/]temp[\\/]|__pycache__|node_modules|\.pytest_cache'
+         r'|cs_selftest)[^;&|\n]*(?:\brm\s+-[a-z]*r|remove-item\b|\bdel\s+/s|\brmdir\s+/s|shutil\.rmtree)'
+         r'|(?:\brm\s+-[a-z]*r|remove-item\b|\bdel\s+/s|\brmdir\s+/s|shutil\.rmtree)[^;&|\n]*(?:scratchpad|[\\/]tmp[\\/]'
+         r'|[\\/]temp[\\/]|__pycache__|node_modules|\.pytest_cache|cs_selftest))'
+         r'|\bcd\s+[^;&|\n]*(?:scratchpad|[\\/]tmp[\\/]|[\\/]temp[\\/])[^;&|\n]*(?:&&|;)\s*[^;&|\n]*'
+         r'(?:\brm\s+-[a-z]*r|remove-item\b|\bdel\s+/s|\brmdir\s+/s|shutil\.rmtree)'],
  'need_tool': 3,
  'pri': 3,
  'fire': ['c:rm -rf /home/user/projects/archive/old_runs', 'c:Remove-Item -Recurse -Force D:\\data\\old_results'],

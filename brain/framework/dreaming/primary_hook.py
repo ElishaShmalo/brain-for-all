@@ -240,7 +240,14 @@ def emit(runtime, lines=None):
         sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
                                                             "additionalContext": text}}) + "\n")
     else:
-        sys.stdout.write(text + "\n")
+        buf = getattr(sys.stdout, "buffer", None)
+        if buf is not None and not text.isascii():
+            # a user's own hook text may be non-ASCII: the dispatcher reads a hook's output as UTF-8, and a Windows
+            # subprocess writing in its console code page garbled it or raised (the line was then lost for an hour)
+            sys.stdout.flush()
+            buf.write((text + "\n").encode("utf-8"))
+        else:
+            sys.stdout.write(text + "\n")
     sys.stdout.flush()
 
 
@@ -254,7 +261,10 @@ def main(argv):
         raw = ""
         try:
             if not sys.stdin.isatty():
-                raw = sys.stdin.read()
+                # the payload is UTF-8 JSON: read its bytes where there are any, so a Windows subprocess does not
+                # decode a non-ASCII prompt in the console code page, fail, and fall back to the pid key
+                buf = getattr(sys.stdin, "buffer", None)
+                raw = buf.read().decode("utf-8", "replace") if buf is not None else sys.stdin.read()
         except Exception:
             raw = ""
         try:

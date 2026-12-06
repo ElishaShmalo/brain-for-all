@@ -21,6 +21,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+PY = "python" if os.name == "nt" else "python3"    # the command a printed line names (Windows has no python3)
 STATE = os.environ.get("GHDATA_STATE") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))),
                                                        "local", "agents_work", "ghdata-agent")
 CHECKS = os.path.join(STATE, "checks.jsonl")
@@ -49,7 +50,7 @@ def check(manifest_path):
     st, info = G.gh_api(f"repos/{repo}")
     if st != "ok":
         return None, [f"could not ask GitHub about {repo} ({st}); run the check again later: "
-                      f"`python3 {os.path.abspath(__file__)} {manifest_path}`"]
+                      f"`{PY} {os.path.abspath(__file__)} {manifest_path}`"]
     if not info.get("private"):
         bad.append(f"{repo} is public")
     st, rel = G.gh_api(f"repos/{repo}/releases/tags/{tag}")
@@ -147,6 +148,13 @@ def post(d):
         sys.stdout.write(G.context("PostToolUse", ["after the upload: " + " ".join(out)]))
 
 
+def young(p, hours=24):
+    try:
+        return (dt.datetime.now().astimezone() - dt.datetime.fromisoformat(p["ts"])).total_seconds() < hours * 3600
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def stop(d):
     sess = str(d.get("session_id") or "")
     path_p = G.pending_path("check", sess)
@@ -161,6 +169,11 @@ def stop(d):
         code = G.exit_code(raw)
         if code is None and path and G.ghdata_running():
             keep.append(p)                       # still uploading; the task's own notice will wake the session
+            continue
+        if code is None and not path and G.ghdata_running() and young(p):
+            # the output file is not found (the tasks glob is a guess on Windows) while a publish runs: kept, so the
+            # agent is not told to publish again over an upload still in progress; a day later it is reported
+            keep.append(p)
             continue
         mfs = published(text, p.get("cwd") or os.getcwd(), p.get("calls") or [])
         if mfs:

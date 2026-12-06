@@ -13,6 +13,8 @@ receipt is outcome unknown.
 Sections fail soft - a broken input becomes a line saying so, never a dead report.
 
 Scheduled weekly (BrainHeedReport, Sunday 17:05, VBS SW_HIDE). Manual: python heed_weekly_report.py
+On the Mac (6 Dec 2026) the dream runs it as the step "heed weekly report" with --if-due: it writes a report only when
+the last one it wrote (heed_weekly_report.last beside this file) is 6.5 days old or more, and otherwise prints why not.
 """
 import glob
 import io
@@ -28,6 +30,10 @@ GF = os.path.join(D, "graph_fire")
 MEM = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "memory")
 OUT_DIR = os.path.join(os.path.expanduser("~"), "Downloads")
 WINDOW_S = 7 * 86400
+# --if-due: the dream runs this several times a week; a report is written once a week. Half a day of slack, so a dream
+# that comes a few hours early in the week does not push the report back a whole extra dream.
+STAMP = os.path.join(D, "heed_weekly_report.last")
+DUE_S = WINDOW_S - 12 * 3600
 
 
 def _rows(path):
@@ -69,7 +75,7 @@ def section_deny_gates(now):
     for _session, reflex in deny_keys:
         per[reflex] = per.get(reflex, 0) + 1
     top = ", ".join("%s x%d" % (k, v) for k, v in sorted(per.items(), key=lambda t: -t[1])[:5]) or "none"
-    hd = [r for r in heed if r[5] == "deny"] if heed and len(heed[0]) > 5 else []
+    hd = [r for r in heed if len(r) > 5 and r[5] == "deny"]   # every row checked: one torn row killed the report
     escalation = (
         str(len(hd)) if heed_error is None
         else "DATA INCOMPLETE (heed_log.tsv unreadable: %s)" % heed_error
@@ -146,8 +152,8 @@ def section_corrections(now):
         # Two entry forms: the bold one ("- **2026-08-12 ...**") and, since mid-August, a dated line at
         # column 0 ("- 2026-09-27 05:2x local time (...): ..."). Counting only the bold form read 0 in
         # weeks when every correction was written the second way (27 Sep: 0 against 62).
-        dates = [m.group(1) for m in re.finditer(r"\*\*(2026-\d\d-\d\d)", t)]
-        dates += re.findall(r"(?m)^-[ \t]*(2026-\d\d-\d\d)", t)
+        dates = [m.group(1) for m in re.finditer(r"\*\*(20\d\d-\d\d-\d\d)", t)]
+        dates += re.findall(r"(?m)^-[ \t]*(20\d\d-\d\d-\d\d)", t)
         recent = sum(1 for d in dates if time.strptime(d, "%Y-%m-%d") >= cutoff)
         lines = [
             "Durable MISTAKES.md entries dated in the last 7d: %d (ledger count only;" % recent,
@@ -192,6 +198,15 @@ def main():
         print(__doc__ or os.path.basename(__file__))
         return
     now = time.time()
+    if "--if-due" in sys.argv[1:]:
+        try:
+            last = float(io.open(STAMP, encoding="utf-8").read().split()[0])
+        except Exception:
+            last = 0.0
+        if now - last < DUE_S:
+            print("heed weekly report not due: the last was written %s (%.1f days ago)"
+                  % (time.strftime("%Y-%m-%d %H:%M", time.localtime(last)), (now - last) / 86400))
+            return 0
     day = time.strftime("%Y-%m-%d", time.localtime(now))
     parts = ["# Brain warning-interaction report, week ending %s" % day, ""]
     parts += section_deny_gates(now) + [""]
@@ -201,9 +216,23 @@ def main():
     parts += section_retrieval() + [""]
     parts += conclusion_lines()
     out = os.path.join(OUT_DIR, "brain_heed_report_%s.md" % day)
-    with io.open(out, "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(parts) + "\n")
+    try:
+        with io.open(out, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(parts) + "\n")
+    except OSError as e:
+        # macOS can refuse a background job ~/Downloads (privacy protection, no prompt under launchd): the report then
+        # goes to logs/ beside this file, so the dream does not fail on it every night
+        print("could not write %s (%s); writing it to logs/ instead" % (out, e))
+        os.makedirs(os.path.join(D, "logs"), exist_ok=True)
+        out = os.path.join(D, "logs", "brain_heed_report_%s.md" % day)
+        with io.open(out, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(parts) + "\n")
     print(out)
+    try:
+        with io.open(STAMP, "w", encoding="utf-8") as f:
+            f.write("%d %s\n" % (now, out))
+    except OSError as e:
+        print("stamp not written (%s): the next --if-due run will write another report" % e)
     return 0
 
 

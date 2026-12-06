@@ -118,13 +118,13 @@ NODES = [
      "The room tone stops dead at an edit and starts again a frame later. The audience does not "
      "hear a missing sound, they hear the cut. Cured by a continuous ambience bed under the whole "
      "scene, which is why thirty seconds of room tone is recorded at every location.",
-     [("part_of", "craft.sound"), ("prevents", "craft.room_tone")], ["sound", "editing"]),
+     [("part_of", "craft.sound"), ("see_also", "craft.room_tone")], ["sound", "editing"]),   # room tone prevents this (editing_sound.py)
 
     ("failure.banding", "banding in gradients",
      "Visible steps where a gradient should be smooth - skies, soft shadows, a vignette. Caused by "
      "too few bits for the range being covered, usually an 8-bit output of something graded hard. "
      "Cure with more bit depth through the pipeline, a dither, or a little grain.",
-     [("part_of", "craft.color_grading"), ("prevents", "craft.grain")], ["colour", "delivery"]),
+     [("part_of", "craft.color_grading"), ("see_also", "craft.grain")], ["colour", "delivery"]),   # grain prevents this (light_color.py)
 
     ("failure.cramped_frame", "the subject is pressed against the frame edge",
      "A face in profile with no space in front of it, or a moving subject with nothing ahead. The "
@@ -136,7 +136,7 @@ NODES = [
      "mismatch, or one side rebuilt while the other was not. The structural cure is to measure what "
      "was actually produced and build the other side from that measurement rather than from an "
      "assumed duration.",
-     [("part_of", "craft.sound"), ("prevents", "principle.record_first")], ["sound", "editing"]),
+     [("part_of", "craft.sound"), ("see_also", "principle.record_first")], ["sound", "editing"]),   # record-first is the cure, not the prevented
 ]
 
 SUPPORT = [

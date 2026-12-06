@@ -9,11 +9,13 @@ You can run the math store on its own (the math repository's README shows how, i
 
 ## 1. Install the framework
 
+The commands are written `python3`; on Windows type `python` instead.
+
 ```bash
 git clone https://github.com/{{UPSTREAM_OWNER}}/brain-framework-public ~/brain-framework
 cd ~/brain-framework
-python bootstrap/install.py --project-dir "$HOME" --timezone <tz>            # dry run: read the plan
-python bootstrap/install.py --project-dir "$HOME" --timezone <tz> --apply
+python3 bootstrap/install.py --project-dir "$HOME" --timezone <tz>            # dry run: read the plan
+python3 bootstrap/install.py --project-dir "$HOME" --timezone <tz> --apply
 ```
 
 Then follow `bootstrap/README.md` steps 3 and 4: merge the generated hooks into `~/.claude/settings.json` and fill in the seed identity memories. On a Mac read `docs/MACOS_INSTALL.md` first. It covers the interpreter (Python 3.11 or newer, with `-s`), the Python wake script that replaces the PowerShell one, the dispatcher flag, and the parts that stay Windows-only.
@@ -24,24 +26,25 @@ Then follow `bootstrap/README.md` steps 3 and 4: merge the generated hooks into 
 git clone --filter=blob:none --sparse https://github.com/{{UPSTREAM_OWNER}}/math-brain-public ~/math-brain-public
 cd ~/math-brain-public
 git sparse-checkout set src tools agent_tools export config navigation
-python tools/import_store.py --out local/population/brain.sqlite3
-python agent_tools/math_recall.py "spectral gap relaxation time" --or "absolute spectral gap reversible Markov chain"
+python3 tools/import_store.py --out local/population/brain.sqlite3
+python3 agent_tools/math_recall.py "spectral gap relaxation time" --or "absolute spectral gap reversible Markov chain"
 ```
 
 The import checks every row against the digests in `export/population/MANIFEST.json`. A row that fails is reported, not loaded. Do not use a store that failed rows.
 
 ## 3. Point the framework at the store
 
-The framework's math hook (`~/.claude/dreaming/math_sense.py`) and the recall tool read two settings:
+The framework's math hook (`~/.claude/dreaming/math_sense.py`) and the recall tool read where the store is and where the `math_brain` package is. The store is `MATHBRAIN_STORE` for both; the package is `MATHBRAIN_SRC` for the hook (by default the `mathbrain/src` folder beside its dreaming folder) and `MATHBRAIN_BUILD_SRC` for the math repository's `agent_tools/math_recall.py`:
 
 ```bash
 export MATHBRAIN_STORE="$HOME/math-brain-public/local/population/brain.sqlite3"
+export MATHBRAIN_SRC="$HOME/math-brain-public/src"
 export MATHBRAIN_BUILD_SRC="$HOME/math-brain-public/src"
 ```
 
-Put them where your agent's hooks will see them: the `env` block of `~/.claude/settings.json` for Claude Code, or the shell profile that starts Codex. The hook is already in the framework's `dreaming/hook_dispatch_list.json` under UserPromptSubmit. With the store unset it stays silent, so a silent hook usually means one of these two paths is wrong.
+Put them where your agent's hooks will see them: the `env` block of `~/.claude/settings.json` for Claude Code, or the shell profile that starts Codex. The hook is already in the framework's `dreaming/hook_dispatch_list.json` under UserPromptSubmit. With the store unset it stays silent, so a silent hook usually means one of these paths is wrong.
 
-Check it end to end: open a new session, ask a question that names a mathematical object in the store, and look for a `[math-brain]` line in the context the hook adds. The hook is quiet on most prompts by design, so try two or three questions. If none brings a note, run `math_recall.py` from step 2 in a shell with the same two settings exported. If that works, the hook is not seeing the settings.
+Check it end to end: open a new session, ask a question that names a mathematical object in the store, and look for a `[math-brain]` line in the context the hook adds. The hook is quiet on most prompts by design, so try two or three questions. If none brings a note, run `math_recall.py` from step 2 in a shell with the same settings exported. If that works, the hook is not seeing the settings.
 
 ## 4. Teach the agent the recall habit
 
@@ -51,7 +54,7 @@ Copy the "default recall workflow" section of the math repository's `AGENTS_GUID
 
 The two halves take different records.
 
-- Our own working notes, mistakes and decisions go into the framework's memory corpus: `python ~/.claude/dreaming/brain.py remember <slug> --type project --desc "..."`.
+- Our own working notes, mistakes and decisions go into the framework's memory corpus: `python3 ~/.claude/dreaming/brain.py remember <slug> --type project --desc "..."`.
 - Mathematics (definitions, theorems, proofs, counterexamples, attempts) goes into the math store as packets of cards and links. See `AGENTS_GUIDE.md` section 6 and `docs/adding-cards.md` in the math repository.
 
 The framework's `dreaming/math_transport.py` carries a result from a memory into the math store automatically. It is written against the private store's schema and its own vocabulary filters, so on a new install treat it as a model to adapt, not a step to run. Writing cards through the import tools is the supported path.

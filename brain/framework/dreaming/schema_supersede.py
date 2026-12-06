@@ -267,23 +267,32 @@ def main():
         return
 
     stamped = 0
-    for older, newer, fn in rule_hits:
-        # stamp the OLD memory as superseded_by the CORRECTION
-        op = os.path.join(MEM, older + ".md")
-        try:
-            if not os.path.exists(op) or now - os.path.getmtime(op) < 120:
-                continue  # missing, or too fresh (avoid racing a live edit)
-            body = io.open(op, encoding="utf-8", errors="replace").read()
-            if has_field(body, "superseded_by"):
-                continue
-            new = stamp(op, body, newer)
-            if new and new != body:
-                tmp = op + ".tmp"
-                io.open(tmp, "w", encoding="utf-8").write(new)
-                os.replace(tmp, op)
-                stamped += 1
-        except Exception:
-            continue
+    # under the memory write lock, as the ledger rebuild above: a `brain.py remember` edit of the same memory between
+    # the read and the replace would otherwise be lost. newline="" keeps the file's own line endings (text mode wrote
+    # CRLF on Windows).
+    try:
+        with _memory_write_lock():
+            for older, newer, fn in rule_hits:
+                # stamp the OLD memory as superseded_by the CORRECTION
+                op = os.path.join(MEM, older + ".md")
+                try:
+                    if not os.path.exists(op) or now - os.path.getmtime(op) < 120:
+                        continue  # missing, or too fresh (avoid racing a live edit)
+                    body = io.open(op, encoding="utf-8", errors="replace", newline="").read()
+                    if has_field(body, "superseded_by"):
+                        continue
+                    new = stamp(op, body, newer)
+                    if new and new != body:
+                        tmp = "%s.tmp.%d" % (op, os.getpid())
+                        with io.open(tmp, "w", encoding="utf-8", newline="") as fh:
+                            fh.write(new)
+                        os.replace(tmp, op)
+                        stamped += 1
+                except Exception:
+                    continue
+    except Exception as err:   # as the ledger rebuild above: a lock that cannot be had fails the step
+        print("schema_supersede: stamping FAILED: %s" % err, file=sys.stderr)
+        return 2
     print("  stamped %d `superseded_by:` fields (older memory points at its correction)" % stamped)
 
 

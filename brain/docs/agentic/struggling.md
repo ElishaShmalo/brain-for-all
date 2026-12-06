@@ -10,7 +10,9 @@ Go down this list in order. Most problems are the first two.
 
 3. The agent does not seem to know anything. Start a new session and look at the first message: the
    wake-up hook should print a block that starts with the brain's status and some memories. If it
-   does not, the hooks are not wired. Run the installer again with `--merge-settings`, or paste:
+   does not, the hooks are not wired. Run the install again the way you first ran it, so it merges
+   the hooks: the framework's `bootstrap/install.py --project-dir <dir> --apply --merge-settings`, or
+   in a brain-for-all checkout `installer/install.py <your answers file> --apply`. Or paste:
 
    ```
    check that the brain's hooks are in my settings file and that the wake-up script runs. show me
@@ -137,6 +139,6 @@ Go down this list in order. Most problems are the first two.
 Still stuck: paste this into the agent.
 
 ```
-the brain is not helping me the way I expected. read docs/agentic/ in the math-brain-public
-repository, check my setup against it step by step, and tell me what is missing.
+the brain is not helping me the way I expected. read docs/agentic/ (in the repository I
+installed from, or in math-brain-public), check my setup against it step by step, and tell me what is missing.
 ```

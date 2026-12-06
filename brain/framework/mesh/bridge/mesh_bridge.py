@@ -340,7 +340,9 @@ def apply_inbox(db_path: Path | None, max_requests: int, dry_run: bool) -> int:
                 })
                 os.replace(path, PROCESSED / path.name)
                 print("bridge: %s -> ok (%s)" % (label, req.get("verb")))
-            except (MeshError, ValueError, OSError, sqlite3.Error) as exc:
+            # AttributeError, TypeError: a request field of the wrong JSON type (a number where text belongs) is
+            # refused with a receipt like any malformed request; uncaught, it stopped every later apply here
+            except (MeshError, ValueError, OSError, sqlite3.Error, AttributeError, TypeError) as exc:
                 code = getattr(exc, "exit_code", 2)
                 if request_id:
                     # Idempotency: never clobber an existing receipt - a replay

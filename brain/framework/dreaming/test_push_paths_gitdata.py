@@ -2,8 +2,9 @@
 
     python test_push_paths_gitdata.py [PATH_TO_push_paths_gitdata.py]
 
-Builds a small git repository in a temporary folder and replaces the GitHub API with a fake, so nothing goes over the
-network. Needs git on PATH.
+Builds a small git repository in a temporary folder and replaces the GitHub REST API with a fake, so nothing goes over
+the network. The GraphQL lane is switched off (PP_GQL=0) and its requests are refused here, so this tests the REST lane
+only. HOME points at a temporary folder, so the ref lock and the call tally are never the live ones. Needs git on PATH.
 """
 if "-h" in __import__("sys").argv[1:] or "--help" in __import__("sys").argv[1:]:
     print((__doc__ or "").strip() or "usage: python %s" % __import__("os").path.basename(__file__))
@@ -18,11 +19,17 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 PATH = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(HERE, "push_paths_gitdata.py")
 os.environ["PP_POST_GAP"] = "0"
-os.environ.setdefault("PP_TOK", "test-token-not-used")
+os.environ["PP_TOK"] = "test-token-not-used"   # never a real token from the environment
+os.environ["PP_GQL"] = "0"                      # the GraphQL lane would POST to api.github.com
+_HOME = tempfile.mkdtemp(prefix="gitdata_home_")
+os.environ["HOME"] = os.environ["USERPROFILE"] = _HOME   # gitdata_ref.lock and the fleet_board tally land here
+os.environ["PP_TALLY_DIR"] = _HOME
 spec = importlib.util.spec_from_file_location("gitdata_under_test", PATH)
 G = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(G)
 G.time.sleep = lambda s: None
+GQL_CALLS = []
+G._gql = lambda *a, **k: (GQL_CALLS.append(a), (None, [{"type": "TEST", "message": "no network in this test"}], 0))[1]
 FAILS = []
 
 
@@ -146,8 +153,10 @@ run("9 past 300 changed files the tip's blobs are checked, a peer change refused
 f = Fake(["tip1"], big={(BASE, "tip1")}, tipblobs={"a.txt": git("rev-parse", BASE + ":a.txt")})
 rc = go(f, ["a.txt"])
 run("10 past 300 changed files with our path untouched, it lands", rc == 0 and len(f.patches) == 1)
+run("11 no GraphQL request was made", not GQL_CALLS)
 os.chdir(HERE)
 import shutil
 shutil.rmtree(root, ignore_errors=True)
-print("%d of 10 controls pass (%s)" % (10 - len(FAILS), PATH))
+shutil.rmtree(_HOME, ignore_errors=True)
+print("%d of 11 controls pass (%s)" % (11 - len(FAILS), PATH))
 sys.exit(1 if FAILS else 0)

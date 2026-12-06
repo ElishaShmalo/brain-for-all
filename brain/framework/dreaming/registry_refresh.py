@@ -175,7 +175,7 @@ def _torn(f):
     return not b.strip(b"\x00 \r\n\t")
 
 
-def ensure_registered(session_id, transcript_path, reg_dir=None):
+def ensure_registered(session_id, transcript_path, reg_dir=None, cwd=None):
     """Create registry/<id>.json if MISSING, for a top-level non-dream claude session - so crash-recovery
     coverage stops depending on a session remembering to self-register (register.ps1 is manual; -Discover
     false-skips agents that merely mention 'run_dream'). SAFE guards, verified 2026-07-11: a dream is a
@@ -186,8 +186,10 @@ def ensure_registered(session_id, transcript_path, reg_dir=None):
     reg_dir = reg_dir or REG_DIR
     if not session_id:
         return None
-    if os.environ.get("DREAM_TYPE"):
-        return None                          # a dream (headless -p) must NEVER be registered -> never a window
+    if os.environ.get("DREAM_TYPE") or os.environ.get("DREAM_RUNNER"):
+        # a dream (headless -p) must NEVER be registered -> never a window. rem_dream.py run by hand sets only
+        # DREAM_RUNNER (run_dream.py sets DREAM_TYPE), so both count
+        return None
     f = os.path.join(reg_dir, session_id + ".json")
     if os.path.exists(f) and not _torn(f):
         return None                          # already registered - refresh() owns updates
@@ -217,7 +219,7 @@ def ensure_registered(session_id, transcript_path, reg_dir=None):
     try:
         os.makedirs(reg_dir, exist_ok=True)
         entry = {"id": session_id, "runtime": "claude", "title": session_id[:8], "task": task,
-                 "cwd": HOME, "model": "", "checkpoint": "", "disabled": False, "auto": True,
+                 "cwd": cwd if cwd and os.path.isdir(cwd) else HOME, "model": "", "checkpoint": "", "disabled": False, "auto": True,
                  "updated": time.strftime("%Y-%m-%dT%H:%M:%S")}
         with io.open(f, "w", encoding="utf-8-sig") as fh:
             json.dump(entry, fh, ensure_ascii=False, indent=4)
@@ -241,7 +243,7 @@ def main():
             return
         sid = data.get("session_id") or ""
         tp = data.get("transcript_path") or ""
-        ensure_registered(sid, tp)   # auto-register a NEW top-level non-dream session (create-if-missing)
+        ensure_registered(sid, tp, cwd=data.get("cwd") or None)   # auto-register a NEW top-level non-dream session (create-if-missing)
         refresh(sid, tp, final=data.get("last_assistant_message") or "")   # keep the checkpoint fresh
     except Exception:
         return

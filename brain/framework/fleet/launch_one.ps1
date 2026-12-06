@@ -149,6 +149,7 @@ $cwd = "$env:USERPROFILE"
 if ($entry -and $entry.cwd -and (Test-Path $entry.cwd) -and $entry.cwd -notmatch '\\\.claude\\') { $cwd = [string]$entry.cwd }
 
 $tq = $effTitle.Replace("'", "''")
+$cwdq = $cwd.Replace("'", "''")      # inside single quotes in the runner, like the title
 if ($runtime -eq 'claude') {
     if ($effMode -eq 'interactive') {
         $line = "claude --resume $Id --dangerously-skip-permissions '$q'"
@@ -158,10 +159,10 @@ if ($runtime -eq 'claude') {
     # interactive pre-fills and does NOT inject Enter (no focus-stealing) - tell the owner to press it.
     $banner = ''
     if ($effMode -eq 'interactive' -and $Banner) { $banner = "`nWrite-Host '$($Banner.Replace("'", "''"))' -ForegroundColor Yellow" }
-    $body = "Set-Location '$cwd'`n`$host.UI.RawUI.WindowTitle = '$tq'`nWrite-Host '=== resume CLAUDE $Id [$amode] ===' -ForegroundColor Cyan$banner`n$line"
+    $body = "Set-Location '$cwdq'`n`$host.UI.RawUI.WindowTitle = '$tq'`nWrite-Host '=== resume CLAUDE $Id [$amode] ===' -ForegroundColor Cyan$banner`n$line"
 } else {
     $line = "codex resume $Id --dangerously-bypass-approvals-and-sandbox '$q'"
-    $body = "Set-Location '$cwd'`n`$host.UI.RawUI.WindowTitle = '$tq'`nWrite-Host '=== resume CODEX $Id ===' -ForegroundColor Green`n$line"
+    $body = "Set-Location '$cwdq'`n`$host.UI.RawUI.WindowTitle = '$tq'`nWrite-Host '=== resume CODEX $Id ===' -ForegroundColor Green`n$line"
 }
 
 if ($DryRun) {

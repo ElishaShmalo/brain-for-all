@@ -1,6 +1,8 @@
 # Setting up the cluster kit
 
-These are the steps Claude walks through with the user when they run `python <brain folder>/brain.py kit setup cluster`.
+These are the steps Claude walks through with the user when they run `python3 <brain folder>/brain.py kit setup cluster`.
+Every command here says `python3`; on Windows it is `python` (there `python3` may be another interpreter), in the
+commands and in the permission rule.
 One question at a time; the user types passwords and two-factor codes themselves, in their own terminal, and Claude
 never sees, stores or types them. Nothing is installed until the last step, and the user says yes to it.
 

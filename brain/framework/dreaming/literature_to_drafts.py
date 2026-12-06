@@ -45,12 +45,16 @@ def clean(s):
     return s
 
 
-def sentence_cut(s, max_chars):
+def sentence_cut(s, max_chars, open_end=False):
     """s if it ends at a sentence boundary within max_chars, else the longest sentence-bounded prefix of at
-    least 80 chars, else None (never a mid-hypothesis cut)."""
+    least 80 chars, else None (never a mid-hypothesis cut). open_end: the block stopped at a blank line that is
+    not followed by the proof or the next statement, so the statement may go on past it (PDF text puts a blank
+    line before a displayed equation); then no full stop is added and an unended block is dropped (6 Dec 2026)."""
     if len(s) <= max_chars:
         if s.endswith((".", "!", "?", ")", "]")):
             return s
+        if open_end:
+            return None
         return (s + ".") if s.count("(") == s.count(")") else None
     cut = s.rfind(". ", 0, max_chars)
     return s[: cut + 1] if cut >= 80 else None
@@ -108,7 +112,7 @@ def main():
             stats["papers"] += 1
             L = open_license(aid)
             if L is None:
-                stats["papers_no_license" if aid not in lic else "papers_closed"] += 1
+                stats["papers_no_license" if lic.get(aid, "fetch-error") == "fetch-error" else "papers_closed"] += 1
                 continue
             stats["papers_open"] += 1
             try:
@@ -126,7 +130,10 @@ def main():
                 if GARBAGE.search(s) or not MATHY.search(s):
                     stats["dropped_garbage"] += 1
                     continue
-                s2 = sentence_cut(s, a.max_chars)
+                rest = t[bm.end():bm.end() + 200]
+                open_end = (re.match(r"\n[ \t]*\n", rest) is not None
+                            and re.match(r"\s*(?:Proof\b|" + LABEL + r"[ \t]*[0-9]|\Z)", rest) is None)
+                s2 = sentence_cut(s, a.max_chars, open_end)
                 if not s2:
                     stats["dropped_cut"] += 1
                     continue

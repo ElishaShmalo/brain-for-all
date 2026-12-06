@@ -58,8 +58,10 @@ def main():
     md = __import__("re").compile(r"^md[01][0-9][0-3][0-9]$")
     head_ok = all(sum(1 for t in d_off[s] if not md.match(t)) <= off.MAX_DOC_TOKENS + off.MAX_ATTACHMENT_TOKENS
                   for s in d_off)
-    check("switch off: every document is the memory's own text within its budgets", head_ok and len(d_off) > 1000,
-          "%d documents" % len(d_off))
+    # a whole corpus, not a fragment of one: over 1,000 documents, or over half the memories on a smaller brain
+    n_mem = sum(1 for fn in os.listdir(off.MEM) if off._indexable(fn) is not None)
+    check("switch off: every document is the memory's own text within its budgets",
+          head_ok and len(d_off) > min(1000, n_mem // 2), "%d documents of %d memories" % (len(d_off), n_mem))
     nodates = load("bm25_nodates", {"BRAIN_DOC_EXPANSION": "0", "BRAIN_TOKENS_DATES": "0"})
     os.environ.pop("BRAIN_TOKENS_DATES", None)
     d_nd = nodates.read_docs()

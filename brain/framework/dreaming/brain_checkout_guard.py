@@ -21,13 +21,15 @@ if __name__ == "__main__" and any(_a in ("-h", "--help") for _a in _sys.argv[1:]
     raise SystemExit(0)
 import json
 import os
+import posixpath
 import re
 import sys
 import time
 
 REPO = "brain-repo"
 LOG = os.path.expanduser("~").replace("\\", "/") + "/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/logs/guard.log"
-GIT = r"\bgit(?:\.exe)?\b(?:\s+-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|\S+))*"
+GIT = (r"\bgit(?:\.exe)?\b(?:\s+(?:-[Cc]\s+|--(?:git-dir|work-tree)(?:=|\s+))"
+       r"(?:\"[^\"]*\"|'[^']*'|\S+))*")
 WORKTREE_ADD = re.compile(GIT + r"\s+worktree\s+add\b(?P<rest>[^\n;&|]*)")
 CLONE = re.compile(GIT + r"\s+clone\b(?P<rest>[^\n;&|]*)")
 # The brain clone is a partial clone (blob:none). A plain write-tree checks every blob the index names and lazily
@@ -40,21 +42,42 @@ WRITE_TREE = re.compile(GIT + r"\s+write-tree\b(?P<rest>[^\n;&|)]*)")
 # 12 Nov 18:37 (1,053 files, the checklist store and four brain sources among them), each time with the reflex
 # a_tree_touching_git_command_in_the_shared_brain_repo firing on the command. Refused here (an agent, 12 Nov).
 TREE_MOVE = re.compile(GIT + r"\s+(?:-c\s+\S+\s+)*(?P<verb>pull\b|stash\b(?!\s+(?:list|show)\b)|rebase\b(?!\s+--abort\b)"
-                             r"|reset\s+(?:\S+\s+)*--hard\b|merge\b[^\n;&|]*--autostash)(?P<rest>[^\n;&|]*)")
+                             r"|reset\s+(?:\S+\s+)*--hard\b|merge\b[^\n;&|]*--autostash"
+                             # overwrite tracked files in the working tree the same way (6 Dec 2026): checkout with a
+                             # pathspec or -f, restore of the working tree, a forced switch
+                             r"|checkout\b(?=[^\n;&|]*(?:\s--(?=\s|$)|\s-f\b|\s--force\b))"
+                             r"|restore\b(?![^\n;&|]*(?:--staged|\s-S\b))"
+                             r"|switch\b(?=[^\n;&|]*(?:\s-f\b|\s--force\b|--discard-changes)))(?P<rest>[^\n;&|]*)")
 CD = re.compile(r"(?:\bcd|\bSet-Location|\bPush-Location|\bsl|\bpushd)\s+(?:-(?:Path|LiteralPath)\s+)?(\"[^\"]*\"|'[^']*'|[^\s;&|]+)",
                 re.I)
 DASH_C = re.compile(r"\s-C\s+(\"[^\"]*\"|'[^']*'|\S+)")
+GIT_DIR_OPT = re.compile(r"\s--(?:git-dir|work-tree)(?:=|\s+)(\"[^\"]*\"|'[^']*'|\S+)")
+ASSIGN = re.compile(r"(?:^|[\s;&|(])([A-Za-z_]\w*)=(\"[^\"]*\"|'[^']*'|[^\s;&|()]+)")
+VARREF = re.compile(r"\$\{?([A-Za-z_]\w*)\}?")
+
+
+def _join(base, p):
+    """p as the shell would reach it from base: an absolute, ~ or $VAR path stands alone, a relative one is joined."""
+    p = p.strip("\"'")
+    if not base or p.startswith(("/", "~", "$")) or re.match(r"^[A-Za-z]:", p):
+        return p
+    return posixpath.normpath(base.rstrip("/") + "/" + p)
 
 
 def git_target(m, norm, cwd):
-    """Where this one git command runs: its -C, else the last cd before it in the command, else the session cwd."""
-    c = DASH_C.search(m.group(0))
+    """Where this one git command runs: the session cwd moved by every cd before it in the command, then its -C (or
+    --git-dir / --work-tree) taken from there; a $VAR set earlier in the command is filled in, and a GIT_DIR or
+    GIT_WORK_TREE set there is added."""
+    before = norm[:m.start()]
+    vals = dict((k, v.strip("\"'")) for k, v in ASSIGN.findall(before))
+    fill = lambda s: VARREF.sub(lambda v: vals.get(v.group(1), v.group(0)), s)
+    t = cwd.replace("\\", "/")
+    for d in CD.findall(before):
+        t = _join(t, fill(d))
+    c = DASH_C.search(m.group(0)) or GIT_DIR_OPT.search(m.group(0))
     if c:
-        return c.group(1)
-    cds = CD.findall(norm[:m.start()])
-    if cds:
-        return cds[-1]
-    return cwd.replace("\\", "/")
+        t = _join(t, fill(c.group(1)))
+    return " ".join([t] + [vals[k] for k in ("GIT_DIR", "GIT_WORK_TREE") if k in vals])
 
 
 def command_part(cmd):
@@ -69,16 +92,16 @@ def command_part(cmd):
 def verdict(cmd, cwd=""):
     c = command_part(cmd)
     norm = c.replace("\\", "/")
-    in_repo = REPO in norm or REPO in cwd.replace("\\", "/")
+    # judged by where each git command runs, not by a mention anywhere in the command
     for m in WORKTREE_ADD.finditer(norm):
-        if in_repo and "--no-checkout" not in m.group(0):
+        if REPO in git_target(m, norm, cwd) and "--no-checkout" not in m.group(0):
             return True, "git worktree add"
     for m in CLONE.finditer(norm):
         rest = m.group("rest")
         if REPO in rest and not re.search(r"--no-checkout|--sparse|--filter=", rest):
             return True, "git clone"
     for m in WRITE_TREE.finditer(norm):
-        if in_repo and "--missing-ok" not in m.group("rest"):
+        if REPO in git_target(m, norm, cwd) and "--missing-ok" not in m.group("rest"):
             return True, "git write-tree"
     for m in TREE_MOVE.finditer(norm):
         if REPO in git_target(m, norm, cwd):
@@ -151,6 +174,17 @@ def selftest():
         ("git -C \"~\\{{BRAIN_PARENT}}\\{{BRAIN_NAME}}\\local\\brain-repo\" reset --hard origin/main", ""),
         ("Set-Location ~\\{{BRAIN_PARENT}}\\{{BRAIN_NAME}}\\local\\brain-repo; git -c pull.rebase=true pull", ""),
         ("git merge --autostash origin/main", "~\\{{BRAIN_PARENT}}\\{{BRAIN_NAME}}\\local\\brain-repo\\12_cognitive_architecture"),
+        ("git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo checkout -- .", ""),
+        ("git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo restore .", ""),
+        ("git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo switch -f main", ""),
+        ("B=~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo; git -C $B pull", ""),
+        ("git --git-dir=~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo/.git "
+         "--work-tree=~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo pull", ""),
+        ("cd ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local && git -C brain-repo checkout -f HEAD", ""),
+        ("cd ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo && cd 12_cognitive_architecture && "
+         "git worktree add ../../wt origin/main", ""),
+        ("cd 12_cognitive_architecture && git write-tree", "~\\{{BRAIN_PARENT}}\\{{BRAIN_NAME}}\\local\\brain-repo"),
+        ("cd ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo && git -C 12_cognitive_architecture worktree add ../wt", ""),
     ]
     allow = [
         ("git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo worktree add --no-checkout C:/tmp/wt origin/main", ""),
@@ -173,6 +207,13 @@ def selftest():
         ("git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo push origin HEAD:main", ""),
         ("git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo fetch origin main", ""),
         ("git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo log --oneline -3 --grep rebase", ""),
+        ("git -C ~/other worktree add ../x && ls ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo", ""),
+        ("git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo restore --staged a.md", ""),
+        ("git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo switch -c topic", ""),
+        ("git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo checkout -b topic", ""),
+        ("git -C ~/other checkout -- . && ls ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo", ""),
+        ("git -C ../other-repo pull", "~\\{{BRAIN_PARENT}}\\{{BRAIN_NAME}}\\local\\brain-repo"),
+        ("cd .. && cd math-brain-main && git pull", "~\\{{BRAIN_PARENT}}\\{{BRAIN_NAME}}\\local\\brain-repo"),
     ]
     ok = all(verdict(c, d)[0] for c, d in refuse) and not any(verdict(c, d)[0] for c, d in allow)
     for c, d in refuse:

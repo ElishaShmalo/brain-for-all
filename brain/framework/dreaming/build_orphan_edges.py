@@ -149,7 +149,13 @@ def orphan_edges(min_cos=0.55, weight=0.8):
     if loaded is None:
         return [], real, deg
     raw_idx, mat, bias = loaded
-    idx = {norm(s): i for s, i in raw_idx.items()}
+    # dated twins share one key here; take the vector of the twin whose name is written out (real[key]), not
+    # whichever twin the sidecar lists last, so a name and its vector are the same file
+    idx = {}
+    for s, i in raw_idx.items():
+        key = norm(s)
+        if key not in idx or real.get(key) == s:
+            idx[key] = i
     # bge-small has a ~0.68 random-pair cosine baseline; recenter by the sidecar's own bias so the
     # threshold means "genuinely related", not "0.04 above chance" (self-calibration, as spread_recall).
     main_ids = np.array([idx[s] for s in main if s in idx])

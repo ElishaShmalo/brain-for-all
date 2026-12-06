@@ -28,6 +28,12 @@ CONS = os.path.join(ROOT, "01_ai_consciousness")
 # mirror step; its views describe ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/memory, 30 Oct 2026)
 LIVE = sys.argv[2] if len(sys.argv) > 2 else os.path.join(CONS, "claude", "memory")
 OUT  = os.path.join(CONS, "brain")
+# Memory links: "../claude/memory/" is the repo mirror beside OUT, which only a deployment with that mirror has. With
+# another memory folder (the Mac passes ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/memory) every link in the views was dead, so link
+# to that folder by its absolute path; the brain-views symlinks would resolve a relative "../" from their own folder.
+_MIRROR = os.path.join(CONS, "claude", "memory")
+MEMLINK = ("../claude/memory" if os.path.normcase(os.path.abspath(LIVE)) == os.path.normcase(os.path.abspath(_MIRROR))
+           else os.path.abspath(LIVE).replace(os.sep, "/"))
 os.makedirs(OUT, exist_ok=True)
 
 import contextlib
@@ -45,8 +51,11 @@ sys.path.insert(0, DREAMING)
 # that folder appears later, if at all. Look there second so supersession.py is found either way.
 sys.path.insert(1, os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming"))
 from supersession import active_supersessions
+# The repo's ledger when the repo has one; otherwise the module's own (BRAIN_SUPERSEDED_INDEX, or the superseded.tsv
+# beside the supersession.py imported, which the dream rebuilds). A missing path was read as an empty ledger.
+_LEDGER = os.path.join(DREAMING, "superseded.tsv")
 SUPERSEDED = active_supersessions(
-    LIVE, index_path=os.path.join(DREAMING, "superseded.tsv"), include_frontmatter=True)
+    LIVE, index_path=_LEDGER if os.path.exists(_LEDGER) else None, include_frontmatter=True)
 
 # conscious/unconscious tiers (consciousness.py sidecar): demote the latent substrate in RELATED so
 # the redundant logs stop leading conscious memories' neighbour lists. Home-anchored; if the sidecar
@@ -157,7 +166,7 @@ n_archived_transient = (sum(1 for x in os.listdir(TRANSIENT_DIR) if x.startswith
 FM_NAME = re.compile(r"^name:\s*(.+)$", re.M)
 FM_DESC = re.compile(r"^description:\s*(.+)$", re.M)
 FM_TYPE = re.compile(r"^\s*type:\s*(\w+)", re.M)
-WIKI    = re.compile(r"\[\[([^\]\|#]+)\]\]")
+WIKI    = re.compile(r"\[\[([^\]\|#\n]+)\]\]")    # one line: a lone `[[` in prose must not run on to the next ]]
 DATE_F  = re.compile(r"(202[4-7])[_-](0[1-9]|1[0-2])(?:[_-](\d{2}))?")
 _THIS_MONTH = __import__("time").strftime("%Y-%m")
 
@@ -248,7 +257,10 @@ fnames = {m[0] for m in mems}
 # date or swap -/_ ; resolve before calling a link "dangling" (matches dream.py).
 _DATE_TAIL = re.compile(r"[_-]?20\d\d[_-]\d\d(?:[_-]\d\d)?$")
 def _norm(s):
-    return _DATE_TAIL.sub("", s.strip().lower().rstrip(".md")).replace("-", "_")
+    s = s.strip().lower()
+    if s.endswith(".md"):     # rstrip(".md") stripped any run of '.', 'm', 'd' (foo_mod and foo_mo merged), as in dream.py
+        s = s[:-3]
+    return _DATE_TAIL.sub("", s).replace("-", "_")
 _canon = {}
 for m in mems:
     _canon.setdefault(_norm(m[0][:-3]), m[0])
@@ -315,7 +327,7 @@ with _out("TOPICS.md") as f:
         f.write(f"\n## {g}  ({len(rows)})\n\n")
         for fn, name, desc, mtyp, date, links, w in rows:
             d = desc if len(desc) <= 160 else desc[:157] + "..."
-            f.write(f"- `{date}` [{fn[:-3]}](../claude/memory/{fn}) — {d}\n")
+            f.write(f"- `{date}` [{fn[:-3]}]({MEMLINK}/{fn}) — {d}\n")
 
 # ---------- TIMELINE ----------
 by_month = defaultdict(list)
@@ -328,7 +340,7 @@ with _out("TIMELINE.md") as f:
         f.write(f"\n## {month}  ({len(rows)})\n\n")
         for fn, name, desc, mtyp, date, links, w in rows:
             d = desc if len(desc) <= 140 else desc[:137] + "..."
-            f.write(f"- [{fn[:-3]}](../claude/memory/{fn}) — {d}\n")
+            f.write(f"- [{fn[:-3]}]({MEMLINK}/{fn}) — {d}\n")
 
 # ---------- GRAPH ----------
 backlinks = defaultdict(list)
@@ -345,12 +357,12 @@ orphans = [m for m in mems if m[0] not in linked]
 hubs = Counter({k: len(v) for k, v in backlinks.items()})
 with _out("GRAPH.md") as f:
     f.write("# The brain's link graph\n\n")
-    f.write(f"{sum(len(v) for v in backlinks.values())} resolved links, {len(broken)} dangling (fine — they mark future memories), {len(orphans)} orphan memories.\n")
+    f.write(f"{sum(len(v) for v in backlinks.values())} resolved links, {len(set(broken))} dangling (fine — they mark future memories), {len(orphans)} orphan memories.\n")
     f.write("\n## Hubs (most linked-to)\n\n")
     f.write("Degree, then the node's usage size — connectivity and use are different axes and a "
             "big hub is often a small node.\n\n")
     for tgt, n in hubs.most_common(30):
-        f.write(f"- **{n}** ← [{tgt[:-3]}](../claude/memory/{tgt})  `size {node_size(tgt[:-3]):.1f}`\n")
+        f.write(f"- **{n}** ← [{tgt[:-3]}]({MEMLINK}/{tgt})  `size {node_size(tgt[:-3]):.1f}`\n")
 
     # ---------- node size by usage ----------
     f.write("\n## Node size (how much each memory is used)\n\n")
@@ -360,8 +372,9 @@ with _out("GRAPH.md") as f:
     else:
         sized = sorted(((node_size(m[0][:-3]), m[0]) for m in mems), reverse=True)
         at_floor = sum(1 for s, _ in sized if s <= NODE_SIZE_MIN + 1e-9)
-        f.write(f"{len(USE)} of {len(mems)} memories have been read at least once since the "
-                f"retrieval trace begins; the other {len(mems)-len(USE)} sit at the floor. "
+        _n_read = len({m[0][:-3] for m in mems} & set(USE))   # base_activation.tsv also keys non-memory files
+        f.write(f"{_n_read} of {len(mems)} memories have been read at least once since the "
+                f"retrieval trace begins; the other {len(mems)-_n_read} sit at the floor. "
                 f"Size runs {NODE_SIZE_MIN:g}–{NODE_SIZE_MAX:g} as "
                 f"`{NODE_SIZE_MIN:g} + sqrt(use/use_max) * {NODE_SIZE_MAX-NODE_SIZE_MIN:g}`, "
                 f"where `use` is ACT-R base-level activation normalized across the corpus — the "
@@ -372,17 +385,20 @@ with _out("GRAPH.md") as f:
                 f"read.\n\n")
         for size, fn in sized[:40]:
             slug = fn[:-3]
-            f.write(f"- `{size:5.1f}` {size_bar(size)} [{slug}](../claude/memory/{fn}) — "
+            f.write(f"- `{size:5.1f}` {size_bar(size)} [{slug}]({MEMLINK}/{fn}) — "
                     f"{ACT_N.get(slug, 0)} reads, B={ACT.get(slug, float('-inf')):.2f}\n")
         f.write(f"\n{at_floor} memories are at the floor ({NODE_SIZE_MIN:g}).\n")
 
     f.write("\n## Backlinks (who points at whom)\n\n")
     for tgt in sorted(backlinks):
-        srcs = ", ".join(f"[{s[:-3]}](../claude/memory/{s})" for s in sorted(set(backlinks[tgt])))
-        f.write(f"- [{tgt[:-3]}](../claude/memory/{tgt}) ← {srcs}\n")
+        srcs = ", ".join(f"[{s[:-3]}]({MEMLINK}/{s})" for s in sorted(set(backlinks[tgt])))
+        f.write(f"- [{tgt[:-3]}]({MEMLINK}/{tgt}) ← {srcs}\n")
     f.write("\n## Dangling links (target memory not written yet)\n\n")
     for src, l in sorted(set(broken)):
-        f.write(f"- `[[{l}]]` wanted by [{src[:-3]}](../claude/memory/{src})\n")
+        f.write(f"- `[[{l}]]` wanted by [{src[:-3]}]({MEMLINK}/{src})\n")
+    f.write("\n## Orphans (no link in or out)\n\n")
+    for m in sorted(orphans):
+        f.write(f"- [{m[0][:-3]}]({MEMLINK}/{m[0]})\n")
 
 # ---------- BRAIN_INDEX ----------
 def count_md(p):
@@ -474,7 +490,7 @@ with _out("SEARCH.md") as f:
             "Ctrl-F a term to jump to the memories that mention it; a long term lists its most specific ones.\n\n")
     for t in sorted(terms):
         fs = terms[t]
-        links_md = ", ".join(f"[{x[:-3]}](../claude/memory/{x})" for x in sorted(shown[t]))
+        links_md = ", ".join(f"[{x[:-3]}]({MEMLINK}/{x})" for x in sorted(shown[t]))
         more = f" +{len(fs)-len(shown[t])}" if len(fs) > len(shown[t]) else ""
         f.write(f"- **{t}** ({len(fs)}): {links_md}{more}\n")
 
@@ -540,11 +556,11 @@ with _out("RELATED.md") as f:
         if not rel:
             nowired += 1
             continue
-        f.write(f"\n**[{m[0][:-3]}](../claude/memory/{m[0]})**\n")
+        f.write(f"\n**[{m[0][:-3]}]({MEMLINK}/{m[0]})**\n")
         for score, shared, other in rel:
             om = fn_meta.get(other)
             od = clip_desc(om[2]) if om else ""
-            f.write(f"- ({score:.2f}) [{other[:-3]}](../claude/memory/{other}) — {od}\n")
+            f.write(f"- ({score:.2f}) [{other[:-3]}]({MEMLINK}/{other}) — {od}\n")
     f.write(f"\n---\n{len(mems)-nowired} memories wired into the associative graph; {nowired} isolated (no distinctive terms).\n")
 
 print(f"brain built: {len(mems)} memories, {len(groups)} topics, {len(backlinks)} linked targets, {len(orphans)} orphans, {len(terms)} search terms, RELATED wired {len(mems)-nowired}")

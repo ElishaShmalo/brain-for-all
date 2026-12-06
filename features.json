@@ -516,11 +516,11 @@
       "switch": {
         "mac": {
           "kind": "installer option",
-          "off": "install.py without --merge-settings"
+          "off": "the answers' features.settings_merge \"off\" (or merge_settings false when that answer is absent)"
         },
         "windows": {
           "kind": "installer option",
-          "off": "install.py without --merge-settings"
+          "off": "the answers' features.settings_merge \"off\" (or merge_settings false when that answer is absent)"
         }
       },
       "new_switch": false,
@@ -675,18 +675,20 @@
         4
       ],
       "what_can_go_wrong": "A tool call is refused once.",
-      "safer_alternative": "Shadow: notes only.",
+      "safer_alternative": "Shadow: notes only. Not available as a switch: removing the marker files does not turn the gates off; only the owner disable file does, and it turns both off.",
       "safer_alternative_tested": false,
       "switch": {
         "mac": {
-          "kind": "flag files",
-          "path": "<rt>/dreaming/graph_fire/HEED_ENABLED, ACK_ENABLED",
-          "off": "absent (shadow: notes only)"
+          "kind": "owner disable file",
+          "path": "<rt>/dreaming/graph_fire/OWNER_DISABLE_ENFORCEMENT",
+          "off": "the file present, holding the line 'OWNER AUTHORIZED: disable brain enforcement' and a reason",
+          "note": "HEED_ENABLED and ACK_ENABLED are informational: their absence does not turn either gate off (graph_fire/enforcement.py). brain.py does not write the disable file."
         },
         "windows": {
-          "kind": "flag files",
-          "path": "<rt>/dreaming/graph_fire/HEED_ENABLED, ACK_ENABLED",
-          "off": "absent (shadow: notes only)"
+          "kind": "owner disable file",
+          "path": "<rt>/dreaming/graph_fire/OWNER_DISABLE_ENFORCEMENT",
+          "off": "the file present, holding the line 'OWNER AUTHORIZED: disable brain enforcement' and a reason",
+          "note": "HEED_ENABLED and ACK_ENABLED are informational: their absence does not turn either gate off (graph_fire/enforcement.py). brain.py does not write the disable file."
         }
       },
       "new_switch": false,
@@ -772,7 +774,7 @@
       "classes": [
         4
       ],
-      "what_can_go_wrong": "A launch the user wants is refused.",
+      "what_can_go_wrong": "A launch the user wants is refused, and so is a write of a launcher script or Codex config file that names a model outside the cap.",
       "safer_alternative": "The user's own cap, chosen at install.",
       "safer_alternative_tested": false,
       "switch": {
@@ -910,11 +912,12 @@
       "switch": {
         "mac": {
           "kind": "dream step",
+          "step": "memory mirror commit",
           "off": "a DREAM_STEPS_OFF.txt line 'memory mirror commit'",
           "note": "local only"
         },
         "windows": {
-          "kind": "dream step",
+          "kind": "none (run_dream.ps1 does not read DREAM_STEPS_OFF.txt)",
           "off": "no switch of its own; dreaming/STOP at the start of the dream",
           "note": "pushes; our reading, the creator's current script is asked for"
         }

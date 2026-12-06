@@ -37,11 +37,13 @@ Text the harness injects into a prompt (`<system-reminder>` and similar blocks) 
 
 Claude Code, in `settings.json`:
 
+Commands here are written `python3`; on Windows type `python` instead.
+
 ```json
 "hooks": {
-  "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "python /path/to/common_sense/cs_core.py --all"}]}],
+  "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "python3 /path/to/common_sense/cs_core.py --all"}]}],
   "PreToolUse": [{"matcher": "Bash|PowerShell|Edit|Write|MultiEdit",
-                  "hooks": [{"type": "command", "command": "python /path/to/common_sense/cs_core.py --all"}]}]
+                  "hooks": [{"type": "command", "command": "python3 /path/to/common_sense/cs_core.py --all"}]}]
 }
 ```
 
@@ -56,7 +58,7 @@ log, judgments, the registry cache) goes to `CS_STATE_DIR`, by default `state/` 
 Copy an example, give it the next id, and write its `fire` and `quiet` examples first: `p:<prompt>`,
 `c:<command>`, `w:<path>|<content>`. Then tune `gate`, `kw2`, `kw` and `need` until
 
-    python cs_core.py --selftest
+    python3 cs_core.py --selftest
 
 passes. The self-test wakes every hook on each of its fire examples, keeps it silent on each quiet example, checks
 that no line is cut, and runs the engine's own controls: a harmless payload wakes nothing, a hook does not fire

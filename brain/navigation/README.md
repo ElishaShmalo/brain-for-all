@@ -24,6 +24,8 @@ two trees. The result files themselves are reached through those cards and the i
 
 ## Start here
 
+The commands below are written with `python`, as on Windows; on a Mac or Linux type `python3`.
+
     python navigation/nav_query.py --entry
 
 lists the files a newcomer should open first (the root README, AGENTS_GUIDE, TESTS, the docs index, the agent tools,

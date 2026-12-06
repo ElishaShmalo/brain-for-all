@@ -9,9 +9,9 @@
     python <brain folder>/brain.py doctor
 
 A feature is flipped through the switch it already has (features.json, copied into the brain folder at install):
-a flag file, a settings key, or a line in DREAM_STEPS_OFF.txt. Scheduled jobs are left to the scheduler writer.
-Every flip is logged to <brain folder>/local/feature_log.jsonl. A feature with no switch yet says so and changes
-nothing.
+a flag file, a line in DREAM_STEPS_OFF.txt (keyed by the dream step's name), or on Windows the scheduled task
+disabled or enabled. Settings keys are not flipped yet. Every flip is logged to <brain folder>/local/feature_log.jsonl.
+A feature with no switch this tool can flip says so and changes nothing; the doctor lists those answers again.
 """
 import io
 import json
@@ -79,7 +79,7 @@ def state(f):
     if "flag file" in kind and sw.get("path"):
         return "on" if flag_state(sw)[1] else "off"
     if kind == "dream step":
-        return "off" if dream_line(f["id"]) else "on"
+        return "off" if dream_line(sw.get("step") or f["id"]) else "on"
     if kind == "tool":
         return "on"
     return "?"
@@ -89,10 +89,12 @@ def dream_off_file():
     return os.path.join(HERE, "local", "runtime", "dreaming", "DREAM_STEPS_OFF.txt")
 
 
-def dream_line(fid):
+def dream_line(step):
+    """The DREAM_STEPS_OFF.txt line for a step, keyed as run_dream.py reads it: by the step's name."""
     try:
         for ln in io.open(dream_off_file(), encoding="utf-8"):
-            if ln.split("|")[0].strip() == fid:
+            p = [x.strip() for x in ln.split("|")]
+            if len(p) >= 2 and p[0] == step and p[1] in ("off", "report"):
                 return ln
     except OSError:
         pass
@@ -114,13 +116,26 @@ def flip(f, want_on):
             os.remove(path)
         return "%s %s" % ("created" if make else "removed", path)
     if kind == "dream step":
+        step = sw.get("step") or f["id"]
         p = dream_off_file()
         lines = io.open(p, encoding="utf-8").read().splitlines() if os.path.exists(p) else []
-        lines = [l for l in lines if l.split("|")[0].strip() != f["id"]]
+        lines = [l for l in lines if l.split("|")[0].strip() != step]
         if not want_on:
-            lines.append("%s | off | switched off with brain.py feature off, %s" % (f["id"], time.strftime("%Y-%m-%d")))
+            lines.append("%s | off | switched off with brain.py feature off %s, %s" % (step, f["id"],
+                                                                                      time.strftime("%Y-%m-%d")))
         io.open(p, "w", encoding="utf-8").write("\n".join(lines) + "\n")
-        return "DREAM_STEPS_OFF.txt updated"
+        return "DREAM_STEPS_OFF.txt updated (%s)" % step
+    if kind == "scheduled task" and SYSTEM == "windows" and sw.get("job"):
+        # the row's documented off: the task disabled (its name is the first word of "job", registered at the root
+        # of the scheduler as the creator's export names it)
+        import subprocess
+        tn = "\\" + sw["job"].split()[0]
+        r = subprocess.run(["schtasks", "/change", "/tn", tn, "/enable" if want_on else "/disable"],
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        if r.returncode:
+            return "no switch this tool can flip now: task %s not changed (%s); register the jobs, then run this " \
+                   "again" % (tn, ((r.stderr or r.stdout) or "").strip())
+        return "task %s %s" % (tn, "enabled" if want_on else "disabled")
     return "no switch this tool can flip (%s); see features.json" % (kind or "none")
 
 
@@ -155,6 +170,64 @@ def doctor():
         has_psutil = False
     line(True if has_psutil else None, "psutil (optional)", "present" if has_psutil else
          "missing: the Lean kit and the fleet supervisor kit need it; the rest of the brain runs without it")
+    try:
+        import fitz  # noqa: F401  (PyMuPDF)
+        has_fitz = True
+    except ImportError:
+        has_fitz = False
+    line(True if has_fitz else None, "PyMuPDF (optional)", "present" if has_fitz else
+         "missing: the paper-writing hooks read a paper's compiled PDF with it and say so when it is absent; "
+         "install it for the Python the hooks run with: %s -m pip install pymupdf" % sys.executable)
+    # the scheduled jobs (jobs.json, copied in by the install): which ones the install wrote where the scheduler reads
+    # them; the others wait in local/scheduler/off
+    try:
+        answers = json.load(io.open(os.path.join(HERE, "answers.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        answers = {}
+    home = os.path.abspath(os.path.expanduser(answers.get("home") or "~"))
+    try:
+        manifest = json.load(io.open(os.path.join(HERE, "jobs.json"), encoding="utf-8"))["jobs"]
+    except (OSError, ValueError, KeyError):
+        manifest = [{"id": "dream", "core": True, "mac": ["local.brain.dream.plist"], "windows": ["BrainDream.xml"]}]
+
+    def written(fn):
+        if SYSTEM == "mac":
+            try:
+                return HERE.replace(os.sep, "/") in io.open(os.path.join(home, "Library", "LaunchAgents", fn),
+                                                            encoding="utf-8").read()
+            except OSError:
+                return False
+        return os.path.isfile(os.path.join(HERE, "local", "scheduler", fn))
+    rows = [j for j in manifest if j.get(SYSTEM)]
+    on = [j["id"] for j in rows if all(written(f) for f in j[SYSTEM])]
+    off = [j for j in rows if j["id"] not in on]
+    core_off = [j["id"] for j in off if j.get("core")]
+    line(True if on and not core_off else None, "scheduled jobs on", ", ".join(on) if on else
+         "none: the dream, the governor and the recall keeper do not run on a schedule")
+    if off:
+        od = os.path.join(HERE, "local", "scheduler", "off")
+        how = ("to turn one on: cp %s/<file> ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) "
+               "~/Library/LaunchAgents/<file>" % od if SYSTEM == "mac" else
+               'to turn one on: schtasks /create /tn "<task name>" /xml "%s\\<file>" (the task names are in the '
+               "package's installer/schedulers/windows/README.md)" % od)
+        line(None, "scheduled jobs off%s" % (" (core: %s)" % ", ".join(core_off) if core_off else ""),
+             "%s; %s" % (", ".join("%s (%s)" % (j["id"], ", ".join(j[SYSTEM])) for j in off), how))
+    # answers the install could not apply (feature_log.jsonl keeps every flip and what came of it)
+    last = {}
+    try:
+        for ln in io.open(os.path.join(HERE, "local", "feature_log.jsonl"), encoding="utf-8"):
+            try:
+                e = json.loads(ln)
+            except ValueError:
+                continue
+            if e.get("feature"):
+                last[e["feature"]] = e
+    except OSError:
+        pass
+    rows = {f["id"]: f for f in load()["features"]}
+    for fid, e in sorted(last.items()):
+        if "no switch this tool can flip" in str(e.get("result", "")) and e.get("to") != rows.get(fid, {}).get("state"):
+            line(None, "%s: '%s' not applied" % (fid, e.get("to")), "set it by hand (features.json, switch)")
     for f in load()["features"]:
         st = state(f)
         missing = [e for e in f.get("evidence", []) if not e.startswith(("~", "docs/", "kits/"))
@@ -325,7 +398,10 @@ def kit(argv):
         for h in spec["hooks"]:
             script = os.path.join(HERE, h["script"])
             entries = lst.setdefault(h["event"], [])
-            if any(script in json.dumps(e) for e in entries):
+            # compared as paths, not inside json.dumps (which doubles every Windows backslash)
+            norm = os.path.normcase(os.path.normpath(script))
+            if any(os.path.normcase(os.path.normpath(str(x))) == norm for e in entries for hk in e.get("hooks", [])
+                   for x in [hk.get("command", "")] + list(hk.get("args") or [])):
                 continue
             entries.append({"matcher": h.get("matcher", ".*"),
                             "hooks": [{"type": "command", "command": answers.get("python") or sys.executable,
@@ -346,6 +422,15 @@ def kit(argv):
     job = (spec.get("jobs") or {}).get(SYSTEM) or {}
     if SYSTEM == "mac" and job.get("template"):
         put(os.path.join(kd, job["template"]), to_path(job["to"]))
+        # launchd does not make a job's log folder, and a job whose log folder is missing never starts
+        try:
+            import plistlib
+            pl = plistlib.load(open(to_path(job["to"]), "rb"))
+        except Exception:
+            pl = {}
+        for k in ("StandardOutPath", "StandardErrorPath"):
+            if pl.get(k):
+                os.makedirs(os.path.dirname(pl[k]), exist_ok=True)
         print("  load it when the site file is filled: launchctl bootstrap gui/$(id -u) " + to_path(job["to"]))
     if SYSTEM == "windows" and job.get("template"):
         # as the install writes its own tasks: backslash paths, XML-escaped values, UTF-16; the hidden launcher
@@ -485,9 +570,11 @@ def store_env():
         except OSError:     # Windows without the symlink right: math_note then reads MATHBRAIN_STORE
             pass
     spec = os.path.join(bd, "inbox", "BUNDLE_SPEC.md")
-    if not os.path.exists(spec) and os.path.isfile(os.path.join(bd, "bundle_spec.md")):
+    shipped = next((p for p in (os.path.join(bd, n) for n in ("BUNDLE_SPEC.md", "bundle_spec.md"))
+                    if os.path.isfile(p)), None)
+    if not os.path.exists(spec) and shipped:
         os.makedirs(os.path.dirname(spec), exist_ok=True)
-        shutil.copy2(os.path.join(bd, "bundle_spec.md"), spec)
+        shutil.copy2(shipped, spec)
     env = dict(os.environ)
     env.update({"BRAIN_DATA": bd, "MATH_BRAIN_OURS": HERE, "MATH_BRAIN_BUILD": HERE, "MATHBRAIN_BUILD": HERE,
                 "MATHBRAIN_BUILD_SRC": os.path.join(HERE, "src"),

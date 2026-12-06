@@ -10,6 +10,7 @@ the compute doctrine and the governor apparatus.
 | piece | where it runs | what it does |
 |---|---|---|
 | `compute_governor.ps1` | <hostname>, hidden loop (task `ComputeGovernor`, at logon) | samples cpu/mem/input/hung-windows every ~20s; keeps AI compute at BelowNormal (Idle during owner contention); publishes `<HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\compute\compute_state.json`; ledgered demote-only medicine, self-suspends past 30 changes/hr |
+| `compute_governor_posix.py` | macOS and Linux (on the Mac the launchd job `local.brain.governor`, `--every 20`) | publishes the same `compute_state.json` (status, mode, reasons, memory, swap, disk, owner idle); observes only: it renices, demotes and kills nothing, and has no hung-window probe |
 | `governor_alive_check.ps1` | task `ComputeGovernorAliveCheck`, every 30 min | relaunches the loop if pid dead or heartbeat stale (>3 min) |
 | `azure/compute_sentinel.py` | <box-host>, `compute-sentinel.timer` (60s, root) | publishes `/var/local/compute_health.json`: pressure `status/reasons/mode`, separate `protected_health/protected_alerts`, PSI, load, 8 protected-units observed (never touched), and renice-only user.slice medicine (owner's user-1001.slice exempt), 20/hr ledger cap |
 | `azure/research.slice` | <box-host> | CPUWeight=25 home for research: `systemd-run --slice=research.slice -- <cmd>` |
@@ -27,6 +28,17 @@ Get-Content <HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\compute\interve
 # box side
 ssh -i ~\.ssh\<box-ssh-key>.pem <box-user>@<host-ip> "cat /var/local/compute_health.json"
 ```
+
+On a Mac:
+
+```sh
+launchctl list | grep local.brain.governor          # loaded, with a pid
+cat ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/compute/compute_state.json   # "ts" within the last minute
+tail -5 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/compute/governor.log
+```
+
+The Mac governor has no repair loop of its own: launchd restarts it (KeepAlive); a `STOP_GOVERNOR` file in the
+compute folder stops the loop.
 
 ## Repair
 

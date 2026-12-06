@@ -15,7 +15,9 @@ that fire, each with its count and first lines. A card is printed for a session 
 or its count has changed, and the file is checked again no sooner than COOL_S after the last check. It never blocks.
 
 As a hook it reads the event from stdin (PostToolUse, Write or Edit), keeps its state beside itself, prints plain
-text and never fails loudly. The live copy is ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/writing_brain_page_check.py; this file is the source.
+text and never fails loudly. It is not wired in this brain today (neither hook_dispatch_list.json nor settings.json
+names it), and the writing-brain tools it imports (after_page.py, writing_brain_hook.py in TOOLS below) are not in
+this brain: without them it exits at once, silently as a hook and with one line otherwise. The live copy is ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/writing_brain_page_check.py; this file is the source.
 
 usage: python -I -X utf8 page_check_after_write.py --selftest
        python -I -X utf8 page_check_after_write.py FILE --wing mathematics     (one run, as the hook would print)
@@ -41,8 +43,14 @@ if __name__ == "__main__" and len(sys.argv) == 1:
 
 TOOLS =os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo/12_cognitive_architecture/writing_brain/tools")
 sys.path.insert(0, TOOLS)
-import after_page as AP            # read-only use: load, MECH, C (wb_checks), headings
-import writing_brain_hook as H     # read-only use: wing_of_path
+try:
+    import after_page as AP            # read-only use: load, MECH, C (wb_checks), headings
+    import writing_brain_hook as H     # read-only use: wing_of_path
+except ImportError:
+    if _EVENT is not None:
+        sys.exit(0)                    # as a hook: never fail loudly
+    sys.exit("writing_brain_page_check: the writing-brain tools (after_page.py, writing_brain_hook.py) are not in %s"
+             % TOOLS)
 
 ROOT = os.path.normpath(os.path.join(TOOLS, "..")).replace("\\", "/")
 COOL_S = 20 * 60

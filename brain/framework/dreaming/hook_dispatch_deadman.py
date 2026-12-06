@@ -28,12 +28,23 @@ def log(m):
         pass
 minutes = float(sys.argv[1]) if len(sys.argv) > 1 else 15.0
 log("armed for %.0f min; confirm file %s" % (minutes, CONFIRM))
-deadline = time.time() + minutes * 60
+armed_at = time.time()
+deadline = armed_at + minutes * 60
+
+
+def confirmed():
+    # a confirm file left by an earlier wiring confirms nothing: only one written (or touched) since this arming counts
+    try:
+        return os.path.getmtime(CONFIRM) >= armed_at - 2
+    except OSError:
+        return False
+
+
 while time.time() < deadline:
     time.sleep(5)
-    if os.path.exists(CONFIRM):
+    if confirmed():
         log("confirmed at %s - the wiring stays" % time.strftime("%H:%M:%S")); sys.exit(0)
-if os.path.exists(CONFIRM):
+if confirmed():
     log("confirmed at the deadline - the wiring stays"); sys.exit(0)
 r = subprocess.run([sys.executable.replace("pythonw.exe", "python.exe"), "-X", "utf8", os.path.join(HERE, "hook_dispatch_wire.py"), "--off"],
                    capture_output=True, text=True, creationflags=(0x08000000 if os.name == "nt" else 0))

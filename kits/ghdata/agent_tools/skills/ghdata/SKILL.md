@@ -9,8 +9,9 @@ One file, standard library only:
 
     python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/tools/ghdata/ghdata.py <verb> ...
 
-Below, `ghdata.py X` is short for that command with the verb X (write it out in full in each call: the shell does not
-keep variables between calls).
+On Windows the command is `python`, not `python3` (there `python3` may be another interpreter, and a permission
+rule written for `python` does not match it). Below, `ghdata.py X` is short for that command with the verb X (write
+it out in full in each call: the shell does not keep variables between calls).
 
 The account the data repositories belong to, their naming rule, the manifest folder and the stage folder are in the
 site file, `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/agents_work/ghdata-agent/site.json`. `ghdata.py site` prints them
@@ -19,7 +20,7 @@ from memory. Below, `<account>/<project>-data` stands for what the site gives (`
 folder name).
 
 If the tool answers "the ghdata kit is not set up", stop and tell the user in one line: the kit needs its setup step
-first (`python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain.py kit setup ghdata`, which walks through SETUP.md). Do not
+first (`python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain.py kit setup ghdata`, which walks through SETUP.md). Do not
 write a site file yourself outside that step. Pack, publish and site refuse while the kit is not set up; fetch, verify
 and status read only a manifest and run anywhere, from any copy of `ghdata.py`.
 

@@ -19,6 +19,7 @@ plan.json is the richer form:
 """
 import argparse, glob, json, os, subprocess, sys
 import xml.etree.ElementTree as ET
+from fractions import Fraction
 
 CNW = (0x08000000 if os.name == "nt" else 0)
 
@@ -59,6 +60,9 @@ def build(plan, out_path):
     h = plan.get("height", 1080)
     clips = plan["clips"]
     audio = plan.get("audio")
+    # a fractional rate (29.97, 23.976) stays fractional in the profile, so the
+    # frame counts below, computed at that rate, mean what they say
+    rate = Fraction(fps).limit_denominator(1001)
 
     # The mlt element's `producer` attribute names what melt renders. Declaring
     # main_bin without defining one made melt render 0.128 seconds of nothing
@@ -71,7 +75,7 @@ def build(plan, out_path):
         "description": "automatic", "width": str(w), "height": str(h),
         "progressive": "1", "sample_aspect_num": "1", "sample_aspect_den": "1",
         "display_aspect_num": str(w), "display_aspect_den": str(h),
-        "frame_rate_num": str(int(round(fps))), "frame_rate_den": "1",
+        "frame_rate_num": str(rate.numerator), "frame_rate_den": str(rate.denominator),
         "colorspace": "709"})
 
     total = 0.0
@@ -95,14 +99,21 @@ def build(plan, out_path):
         ET.SubElement(p, "property", {"name": "length"}).text = str(
             max(int(round((info["duration"] or cout) * fps)), 1))
         ET.SubElement(p, "property", {"name": "audio_index"}).text = "-1"
-        prods.append((pid, cin, cout))
-        total += (cout - cin)
+        prods.append((pid, cin, cout, c.get("start")))
 
-    # video playlist
+    # video playlist. A clip's "start" places it on the timeline: a gap before
+    # it becomes a blank; without one (or one that would overlap the clip
+    # before) clips go back to back.
     v = ET.SubElement(mlt, "playlist", {"id": "playlist_video"})
-    for pid, cin, cout in prods:
+    for pid, cin, cout, start in prods:
+        if start is not None and float(start) > total:
+            gap = int(round(float(start) * fps)) - int(round(total * fps))
+            if gap > 0:
+                ET.SubElement(v, "blank", {"length": str(gap)})
+            total = float(start)
         ET.SubElement(v, "entry", {"producer": pid, "in": tc(cin, fps),
                                    "out": str(max(int(round(cout * fps)) - 1, 0))})
+        total += (cout - cin)
 
     # audio playlist
     a = ET.SubElement(mlt, "playlist", {"id": "playlist_audio"})
@@ -110,7 +121,11 @@ def build(plan, out_path):
         ap = ET.SubElement(mlt, "producer", {"id": "producer_audio", "in": tc(0, fps),
                                              "out": tc(total, fps)})
         ET.SubElement(ap, "property", {"name": "resource"}).text = os.path.abspath(audio)
-        ET.SubElement(ap, "property", {"name": "mlt_service"}).text = "avformat-novalidate"
+        # the same rule as the video producers above: 'avformat' and a stated
+        # length, never 'avformat-novalidate', which lets MLT play a few frames
+        ET.SubElement(ap, "property", {"name": "mlt_service"}).text = "avformat"
+        ET.SubElement(ap, "property", {"name": "length"}).text = str(
+            max(int(round((probe(audio)["duration"] or total) * fps)), 1))
         ET.SubElement(ap, "property", {"name": "video_index"}).text = "-1"
         ET.SubElement(a, "entry", {"producer": "producer_audio", "in": tc(0, fps),
                                    "out": tc(total, fps)})

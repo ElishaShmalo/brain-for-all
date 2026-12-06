@@ -130,6 +130,11 @@ def main():
         if not tp or not os.path.exists(tp):
             return
         last, observed = _last_assistant(tp)
+        # the payload carries the message this turn ends on; at Stop the transcript may not hold it yet, and its
+        # last assistant text is then the previous message (observed still comes from this turn's records)
+        final = data.get("last_assistant_message")
+        if isinstance(final, str) and final.strip():
+            last = final
         if not last:
             return
         sys.path.insert(0, GF)

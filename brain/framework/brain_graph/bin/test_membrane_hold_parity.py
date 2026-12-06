@@ -74,8 +74,7 @@ PLACE = [("dir:~/proj/results", 500.0, None, [(1.0, "file:~/proj/report.py"), (1
 
 
 def policy(m, max_lines):
-    pp = os.path.join(os.path.dirname(BIN), "live", "policy.json")
-    pol = json.load(open(pp, encoding="utf-8")) if os.path.exists(pp) else dict(m.DEFAULT_POLICY)   # a fresh install has none yet
+    pol = dict(m.DEFAULT_POLICY)    # the shipped defaults, not the live policy.json: live tuning must not move the test
     pol.update(max_lines=max_lines, max_fires_per_hour=6, serve_attr=False, serve_mem=False, serve_word=False,
                serve_verdict=False, serve_orders=False, serve_successor=False, serve_err=True, serve_place=True,
                err_hebb_min=1.0, place_hebb_min=1.0, err_skip=[], refractory_s=1800)

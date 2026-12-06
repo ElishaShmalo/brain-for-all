@@ -43,6 +43,10 @@ def run():
         env = dict(os.environ, HOME=os.path.join(tmp, 'home'), USERPROFILE=os.path.join(tmp, 'home'),
                    CLAUDE_CODE_SESSION_ID='sess-7KDP-2210')
         env.pop('CLAUDE_SESSION_ID', None)
+        # the settings env exports both to every shell: the src would bypass the fake package above, and the store
+        # would send the child to the live database
+        env.pop('MATHBRAIN_BUILD_SRC', None)
+        env.pop('MATHBRAIN_STORE', None)
         codes = []
         for sid in ('good-id', 'bad-id'):
             p = subprocess.run([sys.executable, os.path.join(tool, 'math_note.py'), sid], env=env,

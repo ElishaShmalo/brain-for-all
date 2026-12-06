@@ -359,8 +359,9 @@ def forward_feed(text, tool_name=None, session=None):
                         "had is the causal-lookahead class - one leaked regime filter cost 31 backlinks."),
                 "why": "code-level conditioning on a feature",
             })
-        # 3. resembles a command that just failed
-        norm = _norm(t)
+        # 3. resembles a command that just failed. outcomes.jsonl keeps the bare command, while the hook passes
+        # json.dumps(tool_input): compare the command inside it, or the prefix tests can never hold
+        norm = _norm(_command_of(t) or t)
         if norm and len(norm) >= 12:
             for cmd, sig in _recent_failures():
                 nc = _norm(cmd)

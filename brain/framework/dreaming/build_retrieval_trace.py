@@ -52,6 +52,9 @@ from datetime import datetime, timezone
 
 HOME = os.path.expanduser("~")
 TDIR = os.path.join(HOME, ".claude", "projects", "{{BRAIN_SLUG}}")
+# Claude Code files a session's transcript under the slug of the folder it started in, so the home folder's slug alone
+# missed nearly every session (those started in a project folder). The live trace reads every project folder.
+PROJECTS = os.path.join(HOME, ".claude", "projects")
 MEMORY_ROOT = os.path.normpath(os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "memory"))
 OLD_MEMORY_ROOT = os.path.normpath(os.path.join(TDIR, "memory"))   # where transcripts before 29 Nov 2026 read it
 OUT = os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming", "retrievals.tsv")
@@ -181,6 +184,25 @@ def _fallback_session(path, root):
     return os.path.splitext(parts[0])[0]
 
 
+def _project_roots(root):
+    """root itself, or every project folder under it when root is ~/.claude/projects."""
+    if os.path.normcase(os.path.abspath(root)) != os.path.normcase(os.path.abspath(PROJECTS)):
+        return [root]
+    try:
+        return [os.path.join(root, n) for n in sorted(os.listdir(root)) if os.path.isdir(os.path.join(root, n))]
+    except OSError:
+        return []
+
+
+def _project_root(path, root):
+    """The folder a transcript's session is named relative to: its project folder when root is ~/.claude/projects."""
+    if os.path.normcase(os.path.abspath(root)) == os.path.normcase(os.path.abspath(PROJECTS)):
+        parts = os.path.relpath(path, root).split(os.sep)
+        if len(parts) > 1:
+            return os.path.join(root, parts[0])
+    return root
+
+
 def _discover(root):
     """Return every Claude transcript deterministically, including nested subagents."""
     pattern = os.path.join(root, "**", "*.jsonl")
@@ -232,15 +254,20 @@ def _test_sessions(root, memo=None):
     memo ({name: [size, mtime_ns, is_test]}, kept in the scan cache) spares the reopen: a head read from a file of
     _HEAD_FINAL bytes or more can no longer change, and a shorter file is read again whenever its size or mtime moves."""
     tests = set()
-    try:
-        names = sorted(os.listdir(root))
-    except OSError:
-        return tests
+    names, paths = [], {}
+    for r in _project_roots(root):
+        try:
+            listed = sorted(os.listdir(r))
+        except OSError:
+            continue
+        for name in listed:
+            names.append(name)
+            paths.setdefault(name, os.path.join(r, name))
     _sk = _session_kinds()
     for name in names:
         if not name.endswith(".jsonl"):
             continue
-        path = os.path.join(root, name)
+        path = paths[name]
         st = None
         if memo is not None:
             try:
@@ -315,7 +342,8 @@ def _durable_reads(path=READS):
             # a shell reader names several memories under one tool call, and the transcript side keys those by
             # slug as well (_reads_in_line); a Read names one file and is keyed by the call alone (25 Nov: one
             # `cat a.md b.md` row pair stopped every rebuild as "conflicting memory reads")
-            identity = ((("tool", ref, p[0]) if p[3] == "bash" else ("tool", ref)) if ref
+            # 'node' rows (brain.py node, from coactivation_log) are shell reads too, keyed by slug the same way
+            identity = ((("tool", ref, p[0]) if p[3] in ("bash", "node") else ("tool", ref)) if ref
                         else ("durable", p[3], p[1], p[0]))
             out.append((iso, p[2], p[0], identity))
     return out
@@ -411,7 +439,7 @@ def _scan_file(path, e, fallback_session):
 def _cache_key(root):
     """Valid while the code that turns a line into cached reads is unchanged, for this root."""
     h = hashlib.sha256()
-    for fn in (_memory_slug, _reads_in_line, _fallback_session, _line_reads, _scan_file):
+    for fn in (_memory_slug, _reads_in_line, _fallback_session, _project_root, _line_reads, _scan_file):
         h.update(inspect.getsource(fn).encode("utf-8"))   # raises if the source cannot be read: no cache then
     h.update(repr((os.path.normcase(os.path.abspath(root)), MEMORY_ROOT, HOME, _NEEDLE, _NEEDLE2)).encode("utf-8"))
     return h.hexdigest()[:16]
@@ -467,10 +495,11 @@ def _file_reads(root, stats, cache, state):
     paths = _discover(root)
     for path in paths:
         stats["transcript_files"] += 1
-        nested = os.path.dirname(os.path.abspath(path)) != os.path.abspath(root)
+        proot = _project_root(path, root)
+        nested = os.path.dirname(os.path.abspath(path)) != os.path.abspath(proot)
         if nested:
             stats["nested_transcript_files"] += 1
-        fallback_session = _fallback_session(path, root)
+        fallback_session = _fallback_session(path, proot)
         e = old.get(path)
         try:
             st = os.stat(path)
@@ -495,7 +524,7 @@ def _file_reads(root, stats, cache, state):
         _save_cache(cache, state)
 
 
-def build_rows(root=TDIR, days=None, as_of=None, keep_tests=False, cache=_LIVE_ROOT, reads_log=_LIVE_ROOT,
+def build_rows(root=PROJECTS, days=None, as_of=None, keep_tests=False, cache=_LIVE_ROOT, reads_log=_LIVE_ROOT,
                ledger=LEDGER):
     """Build rows without writing them; `as_of` is an injectable wall-clock seam for evaluation.
     `cache`: a scan-cache path, None for a full read; by default only the live transcript root is cached."""
@@ -507,7 +536,7 @@ def build_rows(root=TDIR, days=None, as_of=None, keep_tests=False, cache=_LIVE_R
     if days is not None and (not math.isfinite(float(days)) or float(days) <= 0):
         raise ValueError("days must be finite and positive")
     cutoff = as_of - float(days) * 86400.0 if days is not None else None
-    live_root = os.path.normcase(os.path.abspath(root)) == os.path.normcase(os.path.abspath(TDIR))
+    live_root = os.path.normcase(os.path.abspath(root)) == os.path.normcase(os.path.abspath(PROJECTS))
     if cache is _LIVE_ROOT:
         cache = CACHE if live_root else None
     if reads_log is _LIVE_ROOT:      # an evaluator's copied root never picks up the live read log by accident
@@ -601,7 +630,7 @@ def _write_trace(rows, path=OUT):
 
 def main(argv=None, transcript_dir=None, output=None, as_of=None):
     args = _args(sys.argv[1:] if argv is None else argv)
-    root = TDIR if transcript_dir is None else transcript_dir
+    root = PROJECTS if transcript_dir is None else transcript_dir
     out = OUT if output is None else output
     if not os.path.isdir(root):
         print("build_retrieval_trace: required transcript root missing: %s" % os.path.abspath(root))

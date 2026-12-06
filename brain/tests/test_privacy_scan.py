@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -356,7 +357,9 @@ def test_scanner_rejects_empty_and_drive_relative_input_sets(tmp_path: Path) -> 
     )
 
     assert {finding.code for finding in empty} == {"no-input-files"}
-    assert {finding.code for finding in drive_relative} == {"absolute-input-path"}
+    # only Windows paths have a drive; elsewhere the ':' in the name is what refuses it
+    expected = {"absolute-input-path"} if os.name == "nt" else {"unsafe-path-syntax"}
+    assert {finding.code for finding in drive_relative} == expected
 
 
 @pytest.mark.parametrize("path", ["safe.txt:stream", "NUL.txt", "folder./safe.txt"])

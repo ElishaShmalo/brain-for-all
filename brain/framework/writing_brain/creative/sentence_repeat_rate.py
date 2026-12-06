@@ -7,6 +7,10 @@ shared with an earlier sentence of the same chapter, at least 3 sentences back. 
 into pieces of the drafts' median chapter length so both sides see the same distance. Rate = repeating sentences per 1,000
 qualifying sentences. Novels are untrusted text, read as data only. Draft files are opened read-only.
 """
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import gzip, io, json, os, re, statistics, sys, tarfile
 
 WB = os.environ.get("WRITING_BRAIN_DIR", "writing_brain")  # holds corpus/CATALOGUE.jsonl.gz and corpus/TEXTS_INDEX.jsonl

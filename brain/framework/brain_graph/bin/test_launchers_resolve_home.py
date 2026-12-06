@@ -133,23 +133,30 @@ def main():
         check("D3 the store folder was made and the job's output is in expand.log",
               os.path.exists(log) and "fake expansion ran" in open(log, encoding="utf-8", errors="replace").read())
 
-        r = run_vbs(SIDECAR, home)
-        got = open(mark_s, encoding="ascii").read().strip() if os.path.exists(mark_s) else ""
-        check("S1 the sidecar refresh runs from the dreaming folder", norm(got) == norm(dream),
-              "rc %s %s got=%r" % (r.returncode, r.stderr[-200:], got))
+        # an install without the sidecar refresh's launcher (it is not set up there) skips S1 instead of ending in a
+        # traceback at the open below
+        has_sidecar = os.path.exists(SIDECAR)
+        if has_sidecar:
+            r = run_vbs(SIDECAR, home)
+            got = open(mark_s, encoding="ascii").read().strip() if os.path.exists(mark_s) else ""
+            check("S1 the sidecar refresh runs from the dreaming folder", norm(got) == norm(dream),
+                  "rc %s %s got=%r" % (r.returncode, r.stderr[-200:], got))
+        else:
+            print("SKIP S1: no %s here (the sidecar refresh is not set up)" % SIDECAR, flush=True)
 
         hidden = all(re.search(r"\.Run\(.*,\s*0,\s*True\)", open(f, encoding="utf-8").read(), re.S)
-                     for f in (find("doc_expand_launcher.vbs"), SIDECAR))
+                     for f in [find("doc_expand_launcher.vbs")] + ([SIDECAR] if has_sidecar else []))
         check("W both start their job hidden and wait for it", hidden)
 
         if old:
-            os.remove(mark_s)
+            if os.path.exists(mark_s):
+                os.remove(mark_s)
             r = run_vbs(old, home)
             check("N a literal %USERPROFILE% CurrentDirectory never reaches its target", not os.path.exists(mark_s),
                   "rc %s" % r.returncode)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    n = 5 + (1 if old else 0)
+    n = 5 + (1 if old else 0) - (0 if has_sidecar else 1)
     print("%d of %d controls pass" % (n - len(FAILS), n), flush=True)
     return 1 if FAILS else 0
 

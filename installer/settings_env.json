@@ -4,13 +4,8 @@
  "COMPACT_NO_SPAWN": "1",
  "MATHBRAIN_BUILD_SRC": "{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/src",
  "MATHBRAIN_ENUM_MIN_SHARE": "0",
- "MATHBRAIN_LEAD_POPULATIONS": "population.wikipedia-harvest,population.probability-codex-ledger-attempts,population.probability-codex-ledger-problems",
  "MATHBRAIN_SRC": "{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/src",
  "MATHBRAIN_STORE": "{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/population/brain.sqlite3",
  "MATH_RECALL_SPAWN": "1",
- "MB_OPT_RECALL_TOP": "empty",
- "MB_OPT_STAVSKAYA": "1",
- "MB_OPT_STORE_ROUTE": "aliases",
- "MB_POINTER_OPTS": "MB_OPT_PROJECT=1",
  "OUTER_COMPACT": "off"
 }

@@ -16,7 +16,9 @@ import subprocess
 import sys
 
 BRAIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain.py")
-RANKED = re.compile(r"^\s+\d\.\d\d \[[^\]]*\] (\S+)")
+# brain.py's no-foothold rows carry the memory's status after the lane ("  0.62 [sem] [provisional] slug"); the
+# optional second tag keeps that status out of the slug
+RANKED = re.compile(r"^\s+\d\.\d\d \[[^\]]*\](?: \[[^\]]*\])? (\S+)")
 
 
 def ranked(question, n):

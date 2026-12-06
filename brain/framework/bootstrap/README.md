@@ -12,6 +12,10 @@
    python bootstrap/install.py --project-dir C:\Users\<you> --timezone <tz> --apply
    ```
 
+   On macOS and Linux the command is `python3` and the project folder is a POSIX path
+   (`python3 bootstrap/install.py --project-dir "$HOME" --timezone <tz>`, then the same with
+   `--apply`); on a Mac read `docs/MACOS_INSTALL.md` first.
+
    `--timezone` takes `UTC` (the default) or an IANA name such as `Europe/London`. Python on
    Windows has no time-zone database of its own, so any name other than UTC needs
    `python -m pip install tzdata` first; without it the nightly dream stops at its agenda step
@@ -51,10 +55,14 @@
    (`governor/install_compute_governor.ps1`), CrashGuard
    (`body/crashguard/bin/crashguard-launch-all.ps1` at logon), the fleet supervisor,
    and the resilience backup (requires your own cloud identifiers - see
-   `docs/PORTING.md`).
+   `docs/PORTING.md`). On a Mac the dream is `dreaming/run_dream.py` (no job is registered; schedule
+   it yourself, e.g. with launchd) and the governor `governor/compute_governor_posix.py`; CrashGuard is
+   Windows only. `docs/MACOS_INSTALL.md` has the commands.
 
 6. First sessions: the corpus grows by use. Record corrections in `MISTAKES.md`; run a
-   dream after a few days of work (`dreaming/run_dream.ps1`); let `instincts.py` compile
+   dream after a few days of work (`dreaming/run_dream.ps1`; on macOS and Linux
+   `python3 dreaming/run_dream.py --type nap` in the installed dreaming folder, which also starts the
+   unattended REM model session unless `dreaming/REM_OFF` exists); let `instincts.py` compile
    the first reflexes; build the big network once an event history exists
    (`network/adapt_live.py` then `network/build_graph.py` - see `network/DESIGN.md`).
 

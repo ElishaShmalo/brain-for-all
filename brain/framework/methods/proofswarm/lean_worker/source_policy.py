@@ -13,13 +13,32 @@ _FORBIDDEN_TRUST_RE = re.compile(
     r"elab_rules\b|macro\b|macro_rules\b|syntax\b|run_cmd\b)|"
     r"\b(?:sorry|admit|native_decide|unsafeCast|ofReduceBool|run_tac)\b"
 )
+# The same escapes anywhere in the source, not only at the start of a line (as in proofswarm/tools/lean_verify.py):
+# `private axiom`, `@[simp] axiom`, `open Nat in #eval`, `@[implemented_by f]` passed the line-start pattern above.
+_FORBIDDEN_TOKEN_RE = re.compile(
+    r"(?<![A-Za-z0-9_'])(?:"
+    r"sorry|admit|sorryAx|axiom|axioms|constant|constants|opaque|unsafe|partial|"
+    r"extern|foreign|initialize|builtin_initialize|run_tac|run_cmd|run_elab|run_meta|"
+    r"elab|elab_rules|syntax|macro|macro_rules|native|native_decide|bv_decide|"
+    r"ofReduceBool|unsafeCast|implemented_by|include_str|include_bytes|skipKernelTC"
+    r")(?![A-Za-z0-9_'])|#[A-Za-z_]"
+)
+_SET_OPTION_RE = re.compile(r"(?<![A-Za-z0-9_'])set_option\s+([^\s]+)")
+_ALLOWED_OPTION_RE = re.compile(
+    r"(?:maxHeartbeats|maxRecDepth|synthInstance\.maxHeartbeats|synthInstance\.maxSize|"
+    r"autoImplicit|relaxedAutoImplicit|linter\.[A-Za-z0-9_.]+|pp\.[A-Za-z0-9_.]+)\Z"
+)
 
 
 def forbidden_source_reason(source: str) -> str | None:
     raw = source.encode("utf-8")
     if len(raw) > MAX_LEAN_SOURCE_BYTES:
         return "Lean source exceeds the fixed 1 MiB verification bound"
-    if _FORBIDDEN_TRUST_RE.search(source):
+    if (
+        _FORBIDDEN_TRUST_RE.search(source)
+        or _FORBIDDEN_TOKEN_RE.search(source)
+        or any(_ALLOWED_OPTION_RE.match(m.group(1)) is None for m in _SET_OPTION_RE.finditer(source))
+    ):
         return "submission contains a forbidden trust or metaprogramming escape"
     return None
 

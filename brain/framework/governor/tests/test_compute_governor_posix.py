@@ -192,8 +192,11 @@ def test_cycle_publishes_complete_state_atomically(governor, probes, monkeypatch
     monkeypatch.setattr(governor.os, "replace", replace)
     state = governor.cycle()
     assert json.loads(Path(governor.STATE).read_text()) == state
-    assert replacements == [(governor.STATE + ".tmp", governor.STATE)]
-    assert not Path(governor.STATE + ".tmp").exists()
+    # one replace, from a temp file of this write's own beside the state (a fixed name raced a manual --once)
+    assert len(replacements) == 1 and replacements[0][1] == governor.STATE
+    assert Path(replacements[0][0]).parent == Path(governor.STATE).parent
+    assert replacements[0][0] != governor.STATE + ".tmp"
+    assert not list(Path(governor.STATE).parent.glob("*.tmp"))
     assert state.items() >= dict(host="fixture-host", status="ok", mode="owner_present_polite",
                                 cpu_pct=16.8, mem_free_pct=61, swap_used_mb=128.5,
                                 disk_free_gb=50.0, proc_count=2, owner_idle_s=2.0,

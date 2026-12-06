@@ -86,8 +86,11 @@ When every entry is labelled: `digest_bundle.py release <file>`.
 - For each audited entry, record the read, as /digest step 11 says (`bin/his tools/record_review.py ...`, the
   command appended to `bundles/masters-brain/reads.log`).
 - Check it is findable: `math_recall.py --id <node id>` (from `digest_bundle.py lookup <id>`).
-- Commit brain-data by path (the bundle copies in `bundles/masters-brain/`, `landed.jsonl`, `reads.log`) and push it:
-  `git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data add <paths> && git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data commit -m "remember: <topic>" -- <paths> && git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data push origin main`.
+- Commit brain-data by path (the bundle copies in `bundles/masters-brain/`, `landed.jsonl`, `reads.log`), scanning what
+  is staged for secrets before the commit, and push it (the push waits while a commit carries a `.json.pending` copy
+  with no audit verdict, as /digest's "Committing" says):
+  `git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data add <paths> && (cd ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data && python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/framework/dreaming/scan_secrets.py --staged) && git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data commit -m "remember: <topic>" -- <paths> && git -C ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data push origin main`.
+  A failed scan stops the chain before the commit: take the file out of the index and look at it.
 - Delete the drafts folder once every bundle built from it has landed (only that folder).
 
 ## 7. Report

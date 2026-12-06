@@ -140,7 +140,10 @@ def control_b():
     code, out, err = HD.merge([("a", 0, '{"hookSpecificOutput":{"additionalContext":"first"}}', ""),
                                ("b", 0, "plain text note", ""), ("c", 0, "", "")], "UserPromptSubmit")
     h = json.loads(out)["hookSpecificOutput"]
-    p = h["additionalContext"] == "first\nplain text note"
+    # merge() puts its own [hook-dispatch] line first when a wired script is missing or the list is unreadable: that
+    # is not the joining under test, and failing on it removed the allowlist on exactly those partial installs
+    p = "\n".join(l for l in (h.get("additionalContext") or "").split("\n")
+                  if not l.startswith("[hook-dispatch]")) == "first\nplain text note"
     print("   contexts joined:    %s (%r)" % ("PASS" if p else "FAIL", h.get("additionalContext"))); ok &= p
     code, out, err = HD.merge([("a", 0, "", ""), ("b", 0, "", "")], "PreToolUse")
     p = (code == 0 and out == "")

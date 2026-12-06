@@ -99,8 +99,29 @@ def decision_controls(m):
                                                                       "permissionDecisionReason": "r%d" % i}}), "")
                for i, d in enumerate(ds)]
         return hso(merged(m, res)[1]).get("permissionDecision")
-    got = [dec("allow"), dec("allow", "ask"), dec("ask", "allow"), dec("allow", "deny", "ask"), dec("deny", "allow")]
-    r["A2"] = (got == ["allow", "ask", "ask", "deny", "deny"], "A2 explicit decisions: %s" % got)
+    def decs():
+        return [dec("allow"), dec("allow", "ask"), dec("ask", "allow"), dec("allow", "deny", "ask"), dec("deny", "allow")]
+    want = ["allow", "ask", "ask", "deny", "deny"]
+    if hasattr(m, "HOOK_ALLOW_ON"):
+        # Off Windows a merged "allow" leaves only while the HOOK_ALLOW_ON switch file exists (port_mac P10); a package
+        # install ships the switch absent and obeys it on Windows too. So the control sets the switch both ways instead
+        # of reading this machine's: on, every decision survives; off, a lone allow is dropped (on Windows the source
+        # dispatcher keeps it).
+        sw, real_sw = tempfile.mkdtemp(prefix="dispatch_a2_"), m.HOOK_ALLOW_ON
+        try:
+            m.HOOK_ALLOW_ON = os.path.join(sw, "HOOK_ALLOW_ON")
+            open(m.HOOK_ALLOW_ON, "w").close()
+            on = decs()
+            os.remove(m.HOOK_ALLOW_ON)
+            off = decs()
+        finally:
+            m.HOOK_ALLOW_ON = real_sw
+            shutil.rmtree(sw, ignore_errors=True)
+        r["A2"] = (on == want and (off == [None] + want[1:] or (os.name == "nt" and off == want)),
+                   "A2 explicit decisions: switch on %s, switch off %s" % (on, off))
+    else:
+        got = decs()
+        r["A2"] = (got == want, "A2 explicit decisions: %s" % got)
     x = merged(m, [("gate.py", 2, "", "ACK GATE: answer the scar"), ("bad.py", 0, '{"hookSpecificOutput": 42}', "")])
     r["B1"] = (x[0] == 2 and "ACK GATE" in (x[2] or ""), "B1 exit 2 then a malformed sibling: exit %s, %r" % (x[0], (x[2] or "")[:60]))
     x = merged(m, [("bad.py", 0, '{"hookSpecificOutput": [1, 2]}', ""), ("gate.py", 2, "", "ACK GATE: answer the scar")])
@@ -204,16 +225,28 @@ def identity_controls(m):
                "has the bytes: %s" % (got, "yes" if hot_ok and stdin_ok else ("NO" if hot_ok else "not listed")))
     real = {k: getattr(m, k) for k in ("hook_entries", "as_python_argv", "run_subprocess")}
     ran_ = []
+    # C3's three hooks are files that exist: the dispatcher skips a missing absolute script before it runs anything, so
+    # with the paths above the diet's skip could not be told from a missing file, and the hook it must still run was
+    # skipped too (C3 saw [] on both systems, 6 Dec 2026).
+    c3 = tempfile.mkdtemp(prefix="dispatch_c3_")
+    dpm, dph, dother = (os.path.join(c3, n) for n in ("project_memory_hook.py", "project_memory_hot_hook.py",
+                                                        "other_hook.py"))
+    for p in (dpm, dph, dother):
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write("pass\n")
 
     def fake_entries(event, tool_name, settings_path=None, *a, **k):
-        return [("python", ["-S", "-B", pm]), ("python", ["-S", ph]), ("python", [other])]
+        return [("python", ["-S", "-B", dpm]), ("python", ["-S", dph]), ("python", [dother])]
 
     def fake_sub(cmd, args, payload, budget=None):
         ran_.append(os.path.basename(args[-1]))
         return 0, "", ""
     saved = os.environ.get("BRAIN_HEADLESS_DIET")
+    saved_par = os.environ.get("HOOK_PARALLEL_SUBPROC")
     try:
         os.environ["BRAIN_HEADLESS_DIET"] = "1"
+        # sequential, so every hook the diet lets through reaches fake_sub (two or more would be spawned for real)
+        os.environ["HOOK_PARALLEL_SUBPROC"] = "0"
         m.hook_entries, m.as_python_argv, m.run_subprocess = fake_entries, (lambda *a, **k: (None, [])), fake_sub
         m.dispatch("UserPromptSubmit", json.dumps({"prompt": "[headless-worker] draw the next picture", "session_id": "hw-1"}), "")
     finally:
@@ -223,6 +256,11 @@ def identity_controls(m):
             os.environ.pop("BRAIN_HEADLESS_DIET", None)
         else:
             os.environ["BRAIN_HEADLESS_DIET"] = saved
+        if saved_par is None:
+            os.environ.pop("HOOK_PARALLEL_SUBPROC", None)
+        else:
+            os.environ["HOOK_PARALLEL_SUBPROC"] = saved_par
+        shutil.rmtree(c3, ignore_errors=True)
     r["C3"] = (ran_ == ["other_hook.py"], "C3 a headless worker under the diet ran %s" % ran_)
     return r
 

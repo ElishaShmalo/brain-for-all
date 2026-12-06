@@ -80,7 +80,10 @@ DREAM_KINDS = {
 
 FM_DESC = re.compile(r"^description:\s*(.+)$", re.M)
 WIKI = re.compile(r"\[\[([^\]\|#]+)\]\]")
-DATE_F = re.compile(r"(202[4-7])[_-](0[1-9]|1[0-2])[_-]?(\d{2})?")
+_PY = "python" if os.name == "nt" else "python3"    # for commands printed for the dream to run
+# a year-month followed by another year is not a date: in "..._2026_11_2026_11_13" the day would be the "20" of the
+# second year (15 memories were dated the 20th); the full date after it is taken instead
+DATE_F = re.compile(r"(202[4-7])[_-](0[1-9]|1[0-2])(?![_-]202[4-7])[_-]?(\d{2})?")
 STOP = set("the a an and or of to in for on with is are was were be this that it its as at by from into over per not no new one two use used using via etc when then than but our we you your all any each more most some such only same now day days week month year".split())
 
 # Facts that are CURRENT as of 2026-07-07. Memories asserting the superseded
@@ -140,7 +143,9 @@ for fn in os.listdir(MEM):
 # a link dangles or two memories are "unconnected". (Bug the 07-07 dream caught.)
 _DATE_TAIL = re.compile(r"[_-]?20\d\d[_-]\d\d(?:[_-]\d\d)?$")
 def _norm(name):
-    n = name.strip().lower().rstrip(".md")
+    n = name.strip().lower()
+    if n.endswith(".md"):     # rstrip(".md") stripped any run of '.', 'm', 'd' (..._29d lost its d and merged)
+        n = n[:-3]
     n = _DATE_TAIL.sub("", n)
     return n.replace("-", "_")
 
@@ -483,7 +488,7 @@ for fn, m in mems.items():
 # below dropped 16 of the 25 targets only the agenda counted (memory, target, wiki-link, memo_name...).
 _LINK_NOISE = {"link", "links", "name", "names", "subject", "slug", "slugs",
                "their_slug", "todo", "tbd", "memo_name", "memo-name", "other-memory-name",
-               "their_name", "slug_name", "wiki-link", "wiki-links"}
+               "their_name", "slug_name", "wiki-link", "wiki-links", "related_slug", "related-slug"}
 def _sluglike(t):
     t = t.strip()
     if t.lower() in _LINK_NOISE:
@@ -776,7 +781,7 @@ with io.open(OUT, "w", encoding="utf-8") as f:
                 "(append to `instincts_learned.json`).\n\n")
         for l in _mlines[:9]:
             f.write(l + "\n")
-        f.write(f"\n(full ledger: memory\\MISTAKES.md - {len(_mlines)} corrections. Work a different slice each dream.)\n")
+        f.write(f"\n(full ledger: {os.path.join('memory', 'MISTAKES.md')} - {len(_mlines)} corrections. Work a different slice each dream.)\n")
 
     # ---- Delegation review (owner 2026-07-11): learn which agent (Fable/Opus/GPT-5.6) is best
     # for which task from the delegation ledger; surface downgrade alerts + mistake candidates.
@@ -877,7 +882,8 @@ with io.open(OUT, "w", encoding="utf-8") as f:
         f.write(f"- win:  `{win}` - {mems[win]['desc'][:100]}\n")
     if not (scar or win):
         f.write("- (salience layer unavailable tonight - skip)\n")
-    f.write("\nThe full vivid / scars / wins map: `brain/SALIENCE.md`.\n")
+    f.write("\nThe full vivid / scars / wins map: `%s`.\n" % ("brain/SALIENCE.md" if os.name == "nt" else
+            "~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-views/SALIENCE.md"))
 
     f.write(f"\n## G. Imaginative seeds (bisociation - force a link, or dismiss it)\n")
     f.write("Pairs of vivid memories from different corners with almost nothing in common. For each,\n"
@@ -899,7 +905,7 @@ with io.open(OUT, "w", encoding="utf-8") as f:
         _cands = [ln.rstrip("\n").split("\t") for ln in io.open(_sc, encoding="utf-8", errors="replace")][1:] \
             if os.path.exists(_sc) else []
         if _cands:
-            f.write(f"\n## J. Stale-fact pairs to resolve ({len(_cands)} memories claim a correction)\n")
+            f.write(f"\n## K. Stale-fact pairs to resolve ({len(_cands)} memories claim a correction)\n")
             f.write("Each memory below says a fact was corrected but names no target. For the ones you can "
                     "place, find the EARLIER memory it corrects and stamp the OLDER one's frontmatter with "
                     "`superseded_by: <correction-slug>` (spread_recall then never serves the stale fact "
@@ -959,8 +965,8 @@ with io.open(OUT, "w", encoding="utf-8") as f:
                     "content (what did the owner want done), then write verdicts as jsonl lines "
                     "{sha1?, class_model, confidence, correction_present} - sha1 optional if you "
                     "instead run:\n"
-                    "  python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/apply_prompt_classes.py <your_sidecar.jsonl>\n"
-                    "  python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/build_prompt_views.py\n"
+                    f"  {_PY} ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/apply_prompt_classes.py <your_sidecar.jsonl>\n"
+                    f"  {_PY} ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/build_prompt_views.py\n"
                     "(the sidecar hash rule is in apply_prompt_classes.py.) ORDER MATTERS: classify "
                     "the NEWEST days first, then work backwards. Oldest-first was the old "
                     "instruction and it is exactly backwards - the M-section reads class_model, so "

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -158,9 +159,14 @@ def main() -> int:
     try:
         raw = sys.stdin.buffer.read(STDIN_CAP + 1)
         if len(raw) > STDIN_CAP:
-            out = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+            # too big to parse, but the event name sits near the start: a PreToolUse (a large Write) must not be
+            # answered as a UserPromptSubmit
+            named = re.search(rb'"hook_event_name"\s*:\s*"([A-Za-z]+)"', raw[:4096])
+            event = named.group(1).decode("ascii") if named else "UserPromptSubmit"
+            what = "prompt" if event == "UserPromptSubmit" else "tool input"
+            out = {"hookSpecificOutput": {"hookEventName": event,
                    "additionalContext": "[prompt-contract] Input exceeded the clause-complete safety cap; "
-                                        "the prompt was not accepted as fully represented."}}
+                                        "the %s was not accepted as fully represented." % what}}
             sys.stdout.write(json.dumps(out))
             return 0
         data = json.loads(raw.decode("utf-8", "strict") or "{}")

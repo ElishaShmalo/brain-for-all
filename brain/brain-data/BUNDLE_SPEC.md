@@ -37,7 +37,7 @@ integrator ignores `.part` files. A bundle holds at most 200 entries; a contribu
         "source_id": "proofwiki:Definition:Group",
         "url": "https://proofwiki.org/wiki/Definition:Group",
         "revision": "as-read-2026-08-02",
-        "license": "CC-BY-SA-4.0",
+        "license": "CC-BY-SA-3.0",
         "excerpt": null
       }
     },
@@ -55,7 +55,7 @@ integrator ignores `.part` files. A bundle holds at most 200 entries; a contribu
         "source_id": "proofwiki:Lagrange's Theorem (Group Theory)",
         "url": "https://proofwiki.org/wiki/Lagrange%27s_Theorem_(Group_Theory)",
         "revision": "as-read-2026-08-02",
-        "license": "CC-BY-SA-4.0",
+        "license": "CC-BY-SA-3.0",
         "excerpt": null
       }
     }
@@ -76,7 +76,7 @@ integrator ignores `.part` files. A bundle holds at most 200 entries; a contribu
    and no "see source". This is the text an agent will be handed in the middle of a proof, so write it the way you
    would want to receive it there. Put each formula between `$...$` (or `$$...$$`, `\[...\]`, `\(...\)`): only a
    delimited formula is fingerprinted for exact-formula search (see
-   [retrieval-and-consolidation.md](retrieval-and-consolidation.md)).
+   [retrieval-and-consolidation.md](../docs/retrieval-and-consolidation.md)).
 3. `namespace` is a dotted lowercase area path (`analysis.measure`, `probability.concentration`,
    `combinatorics.designs`) and `logical_name` a meaningful lowercase-kebab name (`fundamental-theorem-of-algebra`,
    not `thm1`). Keys and logical names are unique within a bundle.
@@ -101,7 +101,9 @@ include them: an over-hypothesized true statement is acceptable, an under-hypoth
 
 ## Running the integrator
 
-    python tools/integrate_drafts.py --only <contributor>
+Commands here are written `python3`; on Windows type `python` instead.
+
+    python3 tools/integrate_drafts.py --only <contributor>
 
 Run it inside the store's write lease, then read what it prints. A bundle it refuses gets a `REJECTED` line and a
 `.rejected-note` file beside the draft listing every reason; nothing from that bundle is ingested. Read the result
@@ -123,7 +125,7 @@ priority, and on a loaded machine the first can run past that. Running the integ
 retries a timed-out refresh up to three times; `derived_indexes.refresh.json` beside the store says which step stopped
 and why. To rebuild the prefilter by hand, from the repository root:
 
-    PYTHONPATH=src python agent_tools/math_prefilter.py build local/population/brain.sqlite3
+    PYTHONPATH=src python3 agent_tools/math_prefilter.py build local/population/brain.sqlite3
 
 Two behaviours catch people out. The integration ledger records every draft it has looked at by file name, rejected
 ones included, so a rejected bundle corrected in place is skipped without a word on the next run; save the corrected
@@ -135,7 +137,7 @@ instance) has landed nothing, whatever its own log says: the ledger line for the
 
 ## When to write a new card instead of a link
 
-Most gaps in the store are missing links, not missing cards (see [linking-the-store.md](linking-the-store.md)).
+Most gaps in the store are missing links, not missing cards (see [linking-the-store.md](../docs/linking-the-store.md)).
 Search for a card on the same object first. Write a new concept card when nothing in the store is about the subject;
 link it to the cards it uses with `to_existing_logical`, and it can serve at once as the hub other papers on that
 subject reach.

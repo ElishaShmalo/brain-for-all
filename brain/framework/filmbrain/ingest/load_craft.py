@@ -80,12 +80,12 @@ def main():
             # Files load alphabetically, and a SUPPORT entry is often a bare
             # placeholder for something another file defines properly. Never let
             # an empty body overwrite a written one - that is how four nodes
-            # ended up blank after anchors.py had filled them.
-            if not sbody:
-                existing = s.get(sid)
-                if existing and (existing.get("body") or "").strip():
-                    declared.add(sid)
-                    continue
+            # ended up blank after anchors.py had filled them. A one-line placeholder body is the same case:
+            # it must not replace a longer body another file wrote (craft.tts, craft.3d, craft.filmmaking).
+            existing = s.get(sid)
+            if existing and len((existing.get("body") or "").strip()) > len((sbody or "").strip()):
+                declared.add(sid)
+                continue
             s.add_node(sid, kind_for(sid, skind if skind in NODE_KINDS else None),
                        sname, title=sname, body=sbody, source="authored",
                        tags=[skind], commit=False)
@@ -126,4 +126,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Discovery is not execution: this script writes the store, so a help request must exit
+    # before any work.
+    if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
+        print(__doc__ or os.path.basename(__file__))
+        raise SystemExit(0)
     main()

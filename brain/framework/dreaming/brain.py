@@ -96,7 +96,20 @@ CANONICAL_MESH_SCRIPT = os.path.join(
     "12_cognitive_architecture", "agent_mesh", "agent_mesh.py")
 VALID_TYPES = ("user", "feedback", "project", "reference")
 VALID_STATUSES = ("provisional", "verified", "owner-stated")
-SUPERSEDED_INDEX = os.environ.get("BRAIN_SUPERSEDED_INDEX", os.path.join(DR, "superseded.tsv"))
+def _same_folder(a, b):
+    """One folder reached two ways: a symlink, or another letter case on a case-blind disk (samefile compares the
+    file ids); a path that is not there falls back to comparing the resolved names."""
+    try:
+        return os.path.samefile(a, b)
+    except (OSError, ValueError):
+        return (os.path.normcase(os.path.realpath(os.path.abspath(a)))
+                == os.path.normcase(os.path.realpath(os.path.abspath(b))))
+
+
+# A test corpus (BRAIN_MEM_DIR on another folder) keeps its supersession ledger inside that folder: the one beside
+# this script is the live ledger every recall reads.
+SUPERSEDED_INDEX = os.environ.get("BRAIN_SUPERSEDED_INDEX", os.path.join(
+    MEM if "BRAIN_MEM_DIR" in os.environ and not _same_folder(MEM, LIVE_MEM) else DR, "superseded.tsv"))
 RECALL_POLICY = os.environ.get("BRAIN_RECALL_POLICY", os.path.join(DR, "recall_policy.json"))
 
 # A new empirical memory is not established truth merely because it was written fluently.  The
@@ -985,6 +998,8 @@ def _mem_scope_throwaway(bm25mod=None):
 
 
 def _ctail_key():
+    if not os.path.isdir(CTAIL_DIR):
+        return ()       # no compaction yet (a fresh install): no compaction tails, and the long-memory tails still build
     return tuple((d, os.stat(os.path.join(CTAIL_DIR, d)).st_mtime_ns) for d in sorted(os.listdir(CTAIL_DIR))
                  if os.path.isdir(os.path.join(CTAIL_DIR, d)))
 
@@ -4486,6 +4501,10 @@ def _maybe_compact_index(trigger=22000):
         ix = os.path.join(MEM, "MEMORY.md")
         if os.path.getsize(ix) <= trigger:
             return
+        if not _is_live_memory_root():
+            # compact_index.py rewrites only the live MEMORY.md: a test folder's index must not trim the live one
+            print("index auto-compact skipped: %s is not the live memory folder" % MEM)
+            return
         # We hold memory_write.lock here; compact_index.py takes the same lock unless told its parent
         # holds it, and a child can never get it from us: it waited 20 s, skipped, and the index never
         # shrank (7 Nov). The pid lets only this process vouch for the lock.
@@ -4922,7 +4941,8 @@ def recall(query, n=8):
         _stage("total", _t_total)
 
 
-_OR_LINE = re.compile(r"^(\s+)([0-9.]+)( \[[^\]]*\] )(\S+)")
+# a ranked row; a no-foothold meaning row carries its status in a second bracket ("  0.62 [sem] [verified] slug")
+_OR_LINE = re.compile(r"^(\s+)([0-9.]+)( \[[^\]]*\] (?:\[[^\]]*\] )?)(\S+)")
 
 
 @contextlib.contextmanager
@@ -4961,7 +4981,7 @@ def recall_or(queries, n=8, k=60):
     Lost in the 15 Nov sync c2b2f6c6c with _or_tables_once and the --or parsing in main(); restored 30 Nov from
     c2b2f6c6c^ (the same in brain-framework 46b935d)."""
     import io
-    fused, blocks, foot, outs = {}, {}, [], []
+    fused, blocks, foot, outs, rcs, pre = {}, {}, [], [], [], []
     # One call scope for all wordings: the sidecar, listing and supersession map load once, not per wording
     # (a second wording cost a full warm recall, ~1 CPU-s, before this).
     _full_emb_scope(True)
@@ -4976,7 +4996,7 @@ def recall_or(queries, n=8, k=60):
                 _HEAD_MEMO[0] = {} if os.environ.get("BRAIN_HEAD_MEMO", "1") != "0" else None
                 try:
                     with contextlib.redirect_stdout(buf):
-                        _recall_body(q, max(n, 10))
+                        rcs.append(_recall_body(q, max(n, 10)))
                 finally:
                     _HEAD_MEMO[0] = None
                     _qemb_finish()
@@ -4985,7 +5005,7 @@ def recall_or(queries, n=8, k=60):
         _full_emb_scope(False)
     for buf in outs:
         rank, cur, foot = 0, None, []
-        for ln in buf.getvalue().splitlines()[1:]:
+        for ln in buf.getvalue().splitlines():
             m = _OR_LINE.match(ln)
             if m:
                 rank += 1
@@ -5001,7 +5021,13 @@ def recall_or(queries, n=8, k=60):
                 cur = None
                 if rank:
                     foot.append(ln)
+                elif not ln.startswith("recall: ") and ln not in pre:
+                    # what a wording printed before its ranked rows (a policy or document error, an integrity warning,
+                    # a skipped lane, the no-foothold note) is kept; only its own header line is replaced
+                    pre.append(ln)
     print("recall --or: %s  (%d wordings, fused by rank, k=%d)" % (" | ".join(repr(q) for q in queries), len(queries), k))
+    for ln in pre:
+        print(ln)
     order = sorted(fused, key=lambda s: -fused[s])[:n]
     top = fused[order[0]] if order else 1.0
     for s in order:
@@ -5011,7 +5037,7 @@ def recall_or(queries, n=8, k=60):
             print(ln)
     for ln in foot:
         print(ln)
-    return 0
+    return max([r for r in rcs if isinstance(r, int)] or [0])     # a wording that stopped (rc 2) stops the call
 
 
 def _substage(name, t0):
@@ -6477,7 +6503,9 @@ def _recall_body(query, n=8):
         # (9 verified, 3 owner-stated, 1 provisional). Re-applied here inside the bm25 block ONLY and to
         # the block's own score, so a provisional memory with a real lexical lead keeps its place and a
         # marginal one falls; the tails, the segment order and every non-provisional score are untouched.
-        # BRAIN_RECALL_STATUS_ORDER=0 restores the two-month behaviour exactly.
+        # The discount is OFF by default: BRAIN_RECALL_STATUS_ORDER defaults to "0" here as in the source copy, so
+        # provisional memories are not discounted unless BRAIN_RECALL_STATUS_ORDER=1 is set (6 Dec, the owner kept it
+        # off and had this comment corrected, Q44 of the sweep).
         if order and os.environ.get("BRAIN_RECALL_STATUS_ORDER", "0") != "0":
             try:
                 _w = [(s, b * _STATUS_WEIGHT.get(_status_from_index(s, idx), 1.0)) for s, b in order]
@@ -6521,7 +6549,8 @@ def _recall_body(query, n=8):
         # off disables; skipped when the query names a compaction or a session id. Bank A/B, 200 rows (3 with
         # compaction gold): no gold rank moved at cap 1 or 2. On his asks cap 1 lifted the lessons Q0/Q2 needed.
         _ccap = os.environ.get("BRAIN_RECALL_COMPACT_CAP", "1").strip().lower()
-        _ccap = int(_ccap) if _ccap.isdigit() and not re.search(r"compact|\b[0-9a-f]{8}\b", query.lower()) else None
+        # (a task id T-YYYYMMDD-NNN is not a session id: its date part is 8 hex digits too)
+        _ccap = int(_ccap) if _ccap.isdigit() and not re.search(r"compact|(?<!t-)\b[0-9a-f]{8}\b", query.lower()) else None
 
         def _cap_order(it, cap):
             _late, _seen = [], 0
@@ -6999,7 +7028,7 @@ def neighbors(slug, n=10):
     idx = sr._index_lines()
     if not os.path.exists(os.path.join(MEM, slug + ".md")):
         print("no such memory: %s" % slug)
-        return
+        return 1
     superseded = active_supersessions(MEM, index_path=SUPERSEDED_INDEX)
     current = superseded.get(slug, slug)
     if current != slug:
@@ -7162,10 +7191,7 @@ def _insert_index_entry(lines, entry):
 
 
 def _is_live_memory_root():
-    return (
-        os.path.normcase(os.path.realpath(os.path.abspath(MEM)))
-        == os.path.normcase(os.path.realpath(os.path.abspath(LIVE_MEM)))
-    )
+    return _same_folder(MEM, LIVE_MEM)
 
 
 def _mesh_assert(mesh_script, mesh_agent, resource):
@@ -7730,7 +7756,9 @@ def remember(slug, mtype, desc, body, status="provisional", evidence="",
                 existing = _load_superseded().get(supersedes)
                 if existing and existing != slug:
                     raise ValueError("supersession index already maps %s -> %s" % (supersedes, existing))
-                with io.open(old_path, encoding="utf-8", errors="replace") as src:
+                # strict, as supersede reads it: a byte that is not UTF-8 refuses the write instead of being
+                # rewritten on disk as U+FFFD when the old memory is stamped below
+                with io.open(old_path, encoding="utf-8") as src:
                     old_body = src.read()
                 old_new = _stamp_superseded(old_body, slug, pending=True)
             _index_raw, index_text = _read_regular_utf8(ix, "memory index")
@@ -7831,6 +7859,8 @@ def remember(slug, mtype, desc, body, status="provisional", evidence="",
     # the work changes tools, so the check now also sits here. WARNS rather than refuses: brain.py
     # is shared machinery every agent writes through, and a false positive that blocks a memory
     # costs more than the failure it prevents. Wrapped so it can never break a write.
+    # ABSENT (6 Dec 2026, Q45 of the sweep): ratio_guard.py exists in no copy (ours, the package, upstream), and nothing
+    # says what its check was, so this hook-in never runs; it stays for the day the file is restored.
     try:
         import importlib.util as _ilu
         _gp = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "brain-repo",
@@ -8033,6 +8063,10 @@ def supersede(old, new, clause=None, mesh_agent="", mesh_script="", part=None):
                     out.write(new_text.encode("utf-8"))
                     out.flush()
                     os.fsync(out.fileno())
+                try:
+                    os.chmod(tmp, stat.S_IMODE(os.stat(old_path).st_mode))   # keep the memory's mode, not 0600
+                except OSError:
+                    pass
                 os.replace(tmp, old_path)
                 tmp = None
     except Exception as err:
@@ -8128,18 +8162,21 @@ def _node_absent_paths_block(text, cap=6):
             gone.append(p)
     if not gone:
         return ""
-    tool = "python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/brainfile.py"
-    lines = ["", "--- brain-repo paths named above that are not on this laptop's disk (%d); read from the clone's "
-                 "copy of GitHub, or add --net for GitHub itself:" % len(gone)]
+    # the reader tool is printed only where it is installed (it is not on the Mac, nor in the package)
+    tool_path = os.path.join(DR, "brainfile.py")
+    tool = '%s "%s"' % ("python" if os.name == "nt" else "python3", tool_path) if os.path.exists(tool_path) else ""
+    lines = ["", "--- brain-repo paths named above that are not on this laptop's disk (%d); %s" % (
+        len(gone), "read from the clone's copy of GitHub, or add --net for GitHub itself:" if tool else
+        "no reader for them (brainfile.py) is installed here, so they are listed only:")]
     for p in gone[:cap]:
-        lines.append("  %s %s" % (tool, p))
+        lines.append("  %s %s" % (tool, p) if tool else "  " + p)
     if len(gone) > cap:
         lines.append("  ... %d more" % (len(gone) - cap))
     return "\n".join(lines) + "\n"
 
 
 def _mem_is_live():
-    return os.path.normcase(os.path.abspath(MEM)) == os.path.normcase(os.path.abspath(LIVE_MEM))
+    return _is_live_memory_root()     # links and letter case reach the live folder too
 
 
 def _attach_cli(argv):
@@ -8313,7 +8350,7 @@ def main():
                 n = int(args[args.index("-n") + 1])
             except Exception:
                 pass
-        neighbors(args[1].replace(".md", ""), n)
+        return neighbors(args[1].replace(".md", ""), n) or 0     # 1: no such memory
     elif cmd == "remember":
         return _remember_cli(args[1:])
     elif cmd == "supersede":

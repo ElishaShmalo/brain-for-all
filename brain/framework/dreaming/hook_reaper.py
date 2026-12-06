@@ -29,7 +29,10 @@ HOOK_SCRIPTS = ("instinct_prime.py", "proof_sense.py", "math_sense.py", "spread_
                 "error_graph_gate.py", "live_inbox_hook.py", "movie_alert_hook.py", "movie_pictures_hook.py",
                 "open_problems_200_hook.py", "owner_board_hook.py", "owner_prompts_hook.py", "primary_hook.py",
                 "project_memory_hot_hook.py", "restart_handoff_hook.py", "slow_sense.py", "summary_hook.py", "verify_gate.py",
-                "verify_ops.py", "verify_sense.py", "voice_guard_hook.py", "fleet_inbox_hook.py", "graph_membrane_hook.py")
+                "verify_ops.py", "verify_sense.py", "voice_guard_hook.py", "fleet_inbox_hook.py", "graph_membrane_hook.py",
+                # 6 Dec 2026: since 15-17 Sep settings.json runs hook_dispatch.py and the hooks' names are only in its list,
+                # so a cancelled call is an orphaned `python hook_dispatch.py`, which no name above matched
+                "hook_dispatch.py")
 HOOK_RE = re.compile(r"(ERROR_GRAPH_MODE|" + "|".join(re.escape(s) for s in HOOK_SCRIPTS) + r")")
 # Owner order 2026-09-07 12:3x: "fix the whole process for these so that this stuff gets automatically cleaned up every 20
 # minutes by the brain and agents". Two victim classes, both ORPHANS ONLY (parent process gone - a hidden daemon launched by a

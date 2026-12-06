@@ -103,25 +103,7 @@ class Unknown(Exception):
 
 def _doc_tokens(mem_dir, slug):
     """Tokenize one memory EXACTLY as bm25.read_docs would, so scores stay comparable."""
-    path = os.path.join(mem_dir, slug + ".md")
-    try:
-        with io.open(path, encoding="utf-8", errors="replace") as handle:
-            body = handle.read()
-    except Exception:
-        return []
-    body = re.sub(r"^---.*?---",
-                  lambda m: re.sub(r"^(name|metadata|node_type|type|originSessionId).*$",
-                                   "", m.group(0), flags=re.M),
-                  body, count=1, flags=re.S)
-    tks = bm25.tokens(slug.replace("_", " ") + " " + body)[:bm25.MAX_DOC_TOKENS]
-    if node_docs is not None:
-        try:
-            extra = node_docs.search_text_for_node(mem_dir, slug)
-            if extra:
-                tks.extend(bm25.tokens(extra)[:bm25.MAX_ATTACHMENT_TOKENS])
-        except Exception:
-            pass
-    return tks
+    return bm25.read_doc(mem_dir, slug) or []
 
 
 def index_state(index_path=None):

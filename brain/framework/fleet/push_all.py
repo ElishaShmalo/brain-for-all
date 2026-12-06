@@ -32,7 +32,7 @@ def scan_files(abs_files):
     for f in abs_files:
         if not os.path.isfile(f):
             continue
-        r = subprocess.run(["python", SCAN, f], capture_output=True, text=True, creationflags=NO_WIN)
+        r = subprocess.run([sys.executable, SCAN, f], capture_output=True, text=True, creationflags=NO_WIN)
         if r.returncode != 0:
             flagged.append((f, (r.stdout or "").strip()))
     return flagged
@@ -63,7 +63,7 @@ def main():
     #    working-tree scan misses a secret that was committed then edited off disk, a deleted file whose
     #    blob still pushes, or one added+removed across intermediate commits - all push, all scan "clean".
     #  - (opt-in --commit-and-push) tracked dirty files -> disk IS what gets committed, so whole-file scan.
-    rng = subprocess.run(["python", SCAN, "--range", "%s..HEAD" % upstream],
+    rng = subprocess.run([sys.executable, SCAN, "--range", "%s..HEAD" % upstream],
                          cwd=repo, capture_output=True, text=True, creationflags=NO_WIN)
     if rng.returncode != 0:      # 1 = secret in the range, 2 = scanner/git error -> fail closed either way
         print("SECRET-HOLD: push range %s..HEAD did not scan clean - NOT pushing %s:" % (upstream, branch))
@@ -89,6 +89,11 @@ def main():
         if not a.message:
             print("--commit-and-push needs -m MESSAGE")
             return 3
+    if a.commit_and_push and dirty and a.dry_run:
+        # a dry run commits nothing either; it says what it would commit
+        print("[dry-run] would commit %d tracked file(s) with -m %r: %s"
+              % (len(dirty), a.message, ", ".join(dirty[:10]) + (" ..." if len(dirty) > 10 else "")))
+    elif a.commit_and_push and dirty:
         git(repo, "add", "-u")                 # tracked modifications only, never untracked
         rc_c, o_c, e_c = git(repo, "commit", "-m", a.message)
         if rc_c != 0:                          # a failing hook / unset identity must NOT silently push older commits

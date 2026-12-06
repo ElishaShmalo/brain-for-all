@@ -87,3 +87,4 @@ n2, nn = sqlite3.connect(side2).execute("SELECT COUNT(*), SUM(t_first IS NULL) F
 print("an older store without times: %d edges, %d with empty times -> %s" % (n2, nn, "PASS" if n2 == nn == n else "FAIL"))
 ok &= n2 == nn == n
 print("ALL PASS" if ok else "SOME FAIL")
+sys.exit(0 if ok else 1)

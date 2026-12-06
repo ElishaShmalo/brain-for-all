@@ -51,6 +51,15 @@ PRIVATE = [
     (r"(?i)(?<![A-Za-z0-9])/home/"
      r"(?!me\b|you\b|user\b|username\b|example\b|private-sentinel\b|<|\.\.\.)"
      r"[a-z][a-z0-9._-]+", "absolute home directory"),
+    # The macOS spellings of the same two leaks: a home is /Users/<name> (no drive letter, so the
+    # rules above never see it) and Claude Code's project folder is -Users-<name>-<project>.
+    # /Users/Shared is the system's own folder, not a person's; a one-letter name (/Users/x) and
+    # "someone" are the placeholders the framework's own comments and fixtures use.
+    (r"(?<![A-Za-z0-9:])/Users/"
+     r"(?!(?:Shared|me|you|user|username|example|someone|private-sentinel)\b|<|\.\.\.)"
+     r"[A-Za-z0-9._-]{2,}", "absolute home directory"),
+    (r"(?<![A-Za-z0-9-])-Users-(?!(?:me|you|user|username|example|someone)\b|\.\.\.)[A-Za-z0-9._-]{2,}",
+     "hardcoded project slug"),
     # MODEL_OF_PARTNER is the framework's own generic name for this hub document, so match the
     # private forms only. A guard broad enough to flag the framework's own vocabulary trains
     # people to skim its output, which is how the real hit gets skipped.

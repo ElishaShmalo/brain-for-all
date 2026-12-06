@@ -128,6 +128,8 @@ def main():
 
     rows = [r for r in load_trace_rows(real) if r[1] in fulls]
     ts_all = [r[0] for r in rows]
+    if not ts_all:
+        raise SystemExit("eval_proactive_coeffs: the retrieval trace is empty - nothing measured")
     splits = (0.60, 0.70, 0.80)
 
     # SANITY: build the 0.70-split once and check sessions>0, spread reaches, sample ranking is sensible

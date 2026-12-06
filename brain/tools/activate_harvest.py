@@ -40,7 +40,12 @@ def healthy(statement: str) -> str | None:
     return None
 
 
-def activate(part_path: str) -> None:
+def activate(part_path: str) -> bool:
+    if not part_path.endswith(".part"):
+        # the output name is the input's with .part swapped for .json: any other name would be written over
+        # itself (a .json) or cut short, and then removed
+        print(f"SKIP {part_path}: not a .part bundle", file=sys.stderr)
+        return False
     with open(part_path, encoding="utf-8") as fh:
         draft = json.load(fh)
     kept = []
@@ -68,8 +73,11 @@ def activate(part_path: str) -> None:
     os.replace(tmp, out)
     os.remove(part_path)
     print(f"ACTIVATED {out}: kept {len(kept)}, dropped {dropped}")
+    return True
 
 
 if __name__ == "__main__":
+    ok = True
     for path in sys.argv[1:]:
-        activate(path)
+        ok = activate(path) and ok
+    raise SystemExit(0 if ok else 1)

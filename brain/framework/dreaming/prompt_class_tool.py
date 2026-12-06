@@ -54,6 +54,8 @@ def rows():
 def opt(argv, name, default):
     if name in argv:
         i = argv.index(name)
+        if i + 1 >= len(argv):
+            raise SystemExit("%s needs a value" % name)
         val = argv[i + 1]
         del argv[i:i + 2]
         return val
@@ -137,7 +139,8 @@ def cmd_build(out_path, days, work, since, rater):
             p = ln.split()
             if not p:
                 continue
-            if p[1] not in TAX or p[2] not in ("0", "1") or (len(p) > 3 and p[3] not in ("owner", "automation")):
+            if (len(p) < 3 or p[0] not in idx or p[1] not in TAX or p[2] not in ("0", "1")
+                    or (len(p) > 3 and p[3] not in ("owner", "automation"))):
                 raise SystemExit("bad verdict line in %s: %r" % (day, ln))
             v = {"sha1": idx[p[0]], "class_model": p[1], "confidence": 0.8, "correction_present": p[2] == "1", "rater": rater}
             if len(p) > 3:
@@ -165,7 +168,10 @@ def main():
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__)
         return 0
-    work = opt(argv, "--dir", os.path.join(HERE, "prompt_class_work"))
+    # the runtime's work folder, as the docstring says: beside the script, the framework copy wrote owner prompt
+    # texts into an unignored folder of the brain's git repository
+    work = opt(argv, "--dir", os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime",
+                                           "dreaming", "prompt_class_work"))
     since = opt(argv, "--since", "2026-10-20")
     rater = opt(argv, "--rater", "prompt_class_tool")
     cmd, rest = argv[0], argv[1:]

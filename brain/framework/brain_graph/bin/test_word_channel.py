@@ -63,6 +63,11 @@ if not os.path.exists(LM.SIDECAR):          # a fresh install: no graph built ye
     print("SKIP - no graph sidecar yet (a fresh install builds it on the first graph build): %s" % LM.SIDECAR)
     sys.exit(0)
 lv = LM.Live()
+if not lv.db.execute("SELECT 1 FROM memory WHERE slug=?", (LAW,)).fetchone():
+    # the controls are built on that one memory (the top match, the served line, the repeat and already-read cases):
+    # without it two fail and two pass whatever the code does
+    print("SKIP - the memory these controls are built on is not in this brain's sidecar: %s" % LAW)
+    sys.exit(0)
 cands = LM.word_candidates(__import__("extract_touch_events").words(strong, cap=40), set(), lv.db)
 ms = (time.time() - t0) * 1000
 check("candidates: the law is the top match for his own words", cands and cands[0]["slug"] == LAW,

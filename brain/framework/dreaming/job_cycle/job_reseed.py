@@ -149,8 +149,9 @@ def main():
     ctx = ("The context was just cleared on purpose. This is the readme of the job that finished right "
            "before the clear - it is the whole handover, so do not go re-reading the old transcript.\n\n"
            "%s%s\n"
-           "Job journal: %s   (python \"%s\" recall \"<query>\")\n"
-           % (caveat, doc.rstrip(), J.LOGDIR, os.path.join(J.HERE, "job_readme.py")))
+           "Job journal: %s   (%s \"%s\" recall \"<query>\")\n"
+           % (caveat, doc.rstrip(), J.LOGDIR, "python" if os.name == "nt" else "python3",
+              os.path.join(J.HERE, "job_readme.py")))
 
     sys.stdout.write(json.dumps({"hookSpecificOutput": {
         "hookEventName": "SessionStart", "additionalContext": ctx}}))

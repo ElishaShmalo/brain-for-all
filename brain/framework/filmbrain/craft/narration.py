@@ -2,9 +2,9 @@
 """
 Narration and synthetic voice.
 
-His standing complaint, 2026-09-04: the narration is "still not totally human
-sounding ... even having something sounding a little robotic is not good", and his
-hypothesis is that a deeper voice is easier to make human.
+The standing complaint about synthetic narration is that it does not sound fully
+human: even a little robotic is not good enough. One hypothesis is that a deeper
+voice is easier to make human.
 
 So this file has to do two jobs. It has to hold what is actually known about
 speech and reading aloud, and it has to name - precisely enough to measure -
@@ -120,8 +120,8 @@ NODES = [
       ("measured_by", "metric.f0_floor")], ["voice", "tts"]),
 
     ("craft.deep_voice_hypothesis", "does a deeper voice sound more human?",
-     "His hypothesis, 2026-09-04: 'the deeper the voice I think the easier it would be for us to make "
-     "it sound human.' There are real reasons it might be true. Low F0 means the harmonics are "
+     "The hypothesis: the deeper the voice, the easier it is to make it sound human. "
+     "There are real reasons it might be true. Low F0 means the harmonics are "
      "closely spaced, so the vocal tract resonances are sampled more finely and the timbre carries "
      "more information; low voices also carry more of their energy in the first two harmonics, where "
      "codec and vocoder artefacts are least audible. And phase and jitter errors in a vocoder are "

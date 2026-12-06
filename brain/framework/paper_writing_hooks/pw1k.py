@@ -12,6 +12,10 @@ Tables: pw1k_terms.py (word clusters, math-notation clusters), pw1k_rules.py (te
   python pw1k.py list [--md FILE]                                       the thousand rules
   python pw1k.py selftest
 """
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import bisect, io, json, os, re, sys, time, unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -78,7 +82,7 @@ _MATH = re.compile(
     r"|(?<!\\)\\\[.*?(?<!\\)\\\]|(?<!\\)\$\$.*?(?<!\\)\$\$|(?<!\\)\\\(.*?(?<!\\)\\\)|(?<!\\)\$.*?(?<!\\)\$", re.S)
 _VERB = re.compile(r"\\begin\{(verbatim|lstlisting|minted|comment)\}.*?\\end\{\1\}", re.S)
 _ARGCMD = re.compile(
-    r"\\(?:(cite[a-zA-Z]*)|(ref|eqref|[cC]ref|autoref|pageref)|label|bibitem|url|href|includegraphics|input|include"
+    r"\\(?:([cC]ite[a-zA-Z]*)|(ref|eqref|[cC]ref|autoref|pageref)|label|bibitem|url|href|includegraphics|input|include"
     r"|bibliography|bibliographystyle|usepackage|documentclass|hypersetup|email|address|thanks|begin|end|vspace"
     r"|hspace|setcounter|newtheorem|numberwithin|theoremstyle|pagestyle|subjclass|keywords|date)\*?"
     r"(?:\[[^\]\n]*\])*(?:\{[^{}\n]*\})+")
@@ -140,7 +144,7 @@ class Doc(object):
         pr.append(raw[last:]); ma.append(_blank(raw[last:]))
         self.math = "".join(ma)
         p = "".join(pr)
-        p = _ARGCMD.sub(lambda m: ("\x02" if m.group(1) in ("cite", "citep", "parencite", "autocite", "citealp") else
+        p = _ARGCMD.sub(lambda m: ("\x02" if (m.group(1) or "").lower() in ("cite", "citep", "parencite", "autocite", "citealp") else
                                    "\x05" if m.group(1) else "\x03" if m.group(2) else " ") + _blank(m.group(0)[1:]), p)
         p = _CMD.sub(lambda m: " " * len(m.group(0)), p)
         p = _ESC.sub(lambda m: " " + (m.group(1) if m.group(1) in "%&$#_" else " "), p)
@@ -504,10 +508,13 @@ def rules():
         kw.update(id="P%04d" % (len(out) + 1), kind=kind, chapter=chapter)
         out.append(kw)
 
+    seen_terms = set()
     for line in T.TERMS:
         body, _, hint = line.partition("#")
         f = [x.strip() for x in body.split("|")]
-        add("cluster", "terms", k=f[0], variants=f[1:], hint=hint.strip(), w=_KW[f[0]][0])
+        # a cluster listed twice keeps its id (ids follow the order), and lint runs it once
+        add("cluster", "terms", k=f[0], variants=f[1:], hint=hint.strip(), w=_KW[f[0]][0], dup=line in seen_terms)
+        seen_terms.add(line)
     for line in T.MATH:
         body, _, hint = line.partition("#")
         f = [x.strip() for x in body.split("|")]
@@ -686,7 +693,7 @@ def application_doc(doc):
     return bool(_APP_PATH.search(where) or _APP_DOC.search(doc.raw[:doc.d0 + 4000]))
 
 
-def lint(doc, chapter=None, budget=None):
+def lint(doc, chapter=None, budget=None, skip_chapter=None):
     """[(weight, offset, rule id, chapter, message)] sorted by weight then position.
     With a budget in seconds the heavier rules run first and the rest are left out once the time is spent;
     lint.left_out then holds how many rules did not run."""
@@ -700,10 +707,13 @@ def lint(doc, chapter=None, budget=None):
     if budget:
         todo = sorted(todo, key=lambda r: -r["w"])
     for i, r in enumerate(todo):
-        if chapter and r["chapter"] != chapter:
+        if chapter and r["chapter"] != chapter or skip_chapter and r["chapter"] == skip_chapter or r.get("dup"):
             continue
-        if budget and i % 20 == 0 and time.time() - t0 > budget:
-            lint.left_out = len(todo) - i
+        # the clock is read before every rule that runs: tested on the index of the whole list (i % 20) it was seen
+        # only by the few rules of a chapter that sat on a multiple of 20
+        if budget and time.time() - t0 > budget:
+            lint.left_out = sum(1 for x in todo[i:] if (not chapter or x["chapter"] == chapter)
+                                and not (skip_chapter and x["chapter"] == skip_chapter))
             break
         try:
             if r["kind"] == "cluster":
@@ -917,7 +927,7 @@ def hook(raw, codex=False, now=None):
         # CPU it takes 2-7 s on our largest papers (0.5 s on the short ones), so it gets READ_S and the older rules the rest
         t_rd = time.time()
         FR = lint(doc, chapter="readable", budget=READ_S)
-        F = lint(doc, budget=max(1.5, HOOK_S - (time.time() - t_rd)))
+        F = lint(doc, budget=max(1.5, HOOK_S - (time.time() - t_rd)), skip_chapter="readable")    # ran just above
         seen_f = set((f[1], f[2]) for f in F)
         F = sorted(F + [f for f in FR if (f[1], f[2]) not in seen_f], key=lambda f: (-f[0], f[1]))
         key = lambda f: "%s|%s" % (os.path.basename(path), f[2])

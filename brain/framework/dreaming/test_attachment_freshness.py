@@ -44,7 +44,11 @@ def rmtree(path):
     def clear(func, name, _exc):
         os.chmod(name, stat.S_IWRITE)
         func(name)
-    shutil.rmtree(path, onexc=clear)
+    # onexc is 3.12+; the package asks for 3.11, where the same callback goes in as onerror
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=clear)
+    else:
+        shutil.rmtree(path, onerror=clear)
 
 
 def load(path, name):

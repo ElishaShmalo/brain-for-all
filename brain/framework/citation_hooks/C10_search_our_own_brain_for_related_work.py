@@ -8,9 +8,10 @@ HOOK = {'id': 'C10',
  'on': ('github', 'zenodo', 'researchgate', 'prompt'),
  'title': 'search the brain for related work',
  'rule': 'Ask the brain what we already know about the problem before posting: python '
-         '~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/problem_recall.py <id> and python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_recall.py "<object>" --or '
+         '~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/math_recall.py "<object>" --or '
          '"<author>" --or "<method>". Papers it names that bear on the result are cited; our own earlier papers on '
-         'the same problem or method are cited too.'}
+         'the same problem or method are cited too. Where the open-problems repository is cloned (~/open-problems-repo), '
+         'python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/problem_recall.py <id> also lists our earlier attempts.'}
 
 
 if __name__ == "__main__":

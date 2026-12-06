@@ -13,7 +13,11 @@ It prints nothing when all is well. It never blocks and fails open. The settings
   python compaction_guard.py --fleet [--minutes 60]   every session written in the last hour, oversize ones listed
   python compaction_guard.py --selftest
 """
-import glob, io, json, os, sys, time
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
+import glob, io, json, os, re, sys, time
 
 DEFAULT_WINDOW = 300000
 MAX_WINDOW = 400000
@@ -51,6 +55,15 @@ def last_context(transcript, tail=4 << 20):
     except Exception:
         return None
     for line in reversed(lines):
+        if '"compact_boundary"' in line:
+            # a compaction newer than the last usage record: the context is small now (compact_hooks.context_facts
+            # does the same); the pre-compaction call read above it made the first prompt after warn falsely
+            try:
+                d = json.loads(line)
+            except Exception:
+                d = {}
+            if d.get("type") == "system" and d.get("subtype") == "compact_boundary":
+                return int((d.get("compactMetadata") or {}).get("postTokens") or 0)
         if '"usage"' not in line:
             continue
         try:
@@ -121,21 +134,33 @@ SEEN_DIR = os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/c
 
 
 def once_per_session(msgs, sid, seen_dir=SEEN_DIR):
-    """Drop the settings warning after its first showing in a session; keep every other warning."""
+    """Show each settings warning and each compact_watch alert once per session (by its text); keep the oversize
+    warning every time. One shared "shown" flag used to silence a new compact_watch alert for the rest of a session
+    that had seen any warning before."""
     if not sid or not msgs:
         return msgs
+    import hashlib
     flag = os.path.join(seen_dir, "".join(c for c in str(sid) if c.isalnum() or c in "-_")[:64] or "nosession")
-    keep, shown = [], os.path.exists(flag)
+    try:
+        seen = set(io.open(flag, encoding="utf-8").read().split())
+    except Exception:
+        seen = set()
+    keep, new = [], []
     for m in msgs:
         if "this session's last call read" not in m:
-            if shown:
+            key = hashlib.sha1(re.sub(r" \(compact_watch\.py, [^)]*\)$", "", m).encode("utf-8")).hexdigest()[:16]
+            if key in seen:
                 continue
-            try:
-                os.makedirs(seen_dir, exist_ok=True)
-                io.open(flag, "w", encoding="utf-8").write("shown\n")
-            except Exception:
-                pass
+            seen.add(key)
+            new.append(key)
         keep.append(m)
+    if new:
+        try:
+            os.makedirs(seen_dir, exist_ok=True)
+            with io.open(flag, "a", encoding="utf-8") as f:
+                f.write("".join(k + "\n" for k in new))
+        except Exception:
+            pass
     return keep
 
 

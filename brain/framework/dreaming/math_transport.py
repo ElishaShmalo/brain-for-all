@@ -59,8 +59,8 @@ Usage:
     python math_transport.py rowlist              write the frontier row ids from MATH_TRANSPORT_ROWS_REPO (gh api)
     python math_transport.py selftest             controls both ways; end-to-end ingest on a scratch store
 
-Paths: BRAIN_MEMORY_DIR (or BRAIN_MEM_DIR) is the memory folder, by default the Claude Code project folder of the home
-directory; MATHBRAIN_STORE is the store; MATHBRAIN_SRC is the folder holding the math_brain package.
+Paths: BRAIN_MEMORY_DIR (or BRAIN_MEM_DIR) is the memory folder, by default the brain's memory folder
+(~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/memory); MATHBRAIN_STORE is the store; MATHBRAIN_SRC is the folder holding the math_brain package.
 Fails closed: any exception in a write aborts that slug and is recorded in the ledger.
 """
 import contextlib, difflib, io, json, os, re, shutil, sqlite3, sys, time, glob

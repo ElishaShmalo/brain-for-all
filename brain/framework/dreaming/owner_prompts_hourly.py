@@ -37,6 +37,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import time
 from collections import defaultdict
 try:
@@ -323,11 +324,36 @@ def owner_prompts(rows):
     return out
 
 
+# Keys that collide with ordinary words are matched on word boundaries; every other key keeps the plain substring
+# rule, which absorbs the partner's spelling ('agnet' inside 'subagnets', 'que' inside 'qued'). Measured on one
+# deployment's last 3000 prompts: bounding every key changed 145 labels and lost more than it fixed (of 40 sampled,
+# 15 better, 18 worse); bounding only these changed 30, judged 19 better, 3 worse, 8 wrong either way. 'hub' matched
+# 'github', 'bots' 'robots', 'position' 'composition', 'quot' 'quota', 'margin' 'marginal'. 'ci' and 'ram' (the
+# example lexicon and DEFAULT_TOPICS) matched inside 'special' and 'program'.
+_BOUNDED_KEYS = {
+    "ask": re.compile(r"(?<![a-z])ask(?![a-z])"),
+    "bid": re.compile(r"(?<![a-z])bid(?![a-z])"),
+    "hub": re.compile(r"(?<![a-z])hub"),
+    "bots": re.compile(r"(?<![a-z])bots"),
+    "position": re.compile(r"(?<![a-z])position"),
+    "positions": re.compile(r"(?<![a-z])positions"),
+    "quot": re.compile(r"(?<![a-z])quot(?!a)"),
+    "margin": re.compile(r"(?<![a-z])margin(?!al)"),
+    "ci": re.compile(r"(?<![a-z])ci(?![a-z])"),
+    "ram": re.compile(r"(?<![a-z])ram(?![a-z])"),
+}
+
+
+def _key_hit(key, t):
+    bounded = _BOUNDED_KEYS.get(key.strip())
+    return bool(bounded.search(t)) if bounded is not None else key in t
+
+
 def topic_of(text):
     t = " " + text.lower() + " "
     best, best_n = "other", 0
     for name, keys in TOPICS:
-        n = sum(1 for k in keys if k in t)
+        n = sum(1 for k in keys if _key_hit(k, t))
         if n > best_n:
             best, best_n = name, n
     return best
@@ -372,10 +398,18 @@ def checklist_entries(st):
 
 
 def _write(path, body):
-    tmp = path + ".tmp"
-    with io.open(tmp, "w", encoding="utf-8", newline="\n") as f:
-        f.write(body)
-    os.replace(tmp, path)
+    # a temp name of this run's own: two overlapping builds (the hourly job and a hand --full) never share one
+    fd, tmp = tempfile.mkstemp(prefix=os.path.basename(path) + ".", suffix=".tmp", dir=os.path.dirname(path) or ".")
+    try:
+        with io.open(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(body)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def _hhmm(ts):

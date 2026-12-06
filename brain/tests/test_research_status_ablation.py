@@ -1,20 +1,25 @@
 """Synthetic routing regression, NOT a held-out study or a live-store query.
 
-Run with pytest, or directly to print the versioned diagnostic rows. Every
+Run with pytest, or directly (pytest importable) to print the versioned diagnostic rows. Every
 fixture below is original test text, not an excerpt from research records.
 The lexical/formula arm preserves version edges and disables all graph mass.
 """
 
 import json
 import os
+import sys
 from dataclasses import asdict, replace
 from datetime import datetime
 
 import pytest
 
-from math_brain import retrieval
-from math_brain.models import EdgeKind, GraphEdge, GraphNode, NodeKind, content_hash
-from math_brain.retrieval import RetrievalGuard, retrieve
+SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
+if SRC not in sys.path:   # a direct run: math_brain from this checkout, as test_semantic_generation.py does
+    sys.path.insert(0, SRC)
+
+from math_brain import retrieval  # noqa: E402
+from math_brain.models import EdgeKind, GraphEdge, GraphNode, NodeKind, content_hash  # noqa: E402
+from math_brain.retrieval import RetrievalGuard, retrieve  # noqa: E402
 
 EARLY = "2026-09-10T00:00:00+00:00"
 LATE = "2026-09-16T00:00:00+00:00"

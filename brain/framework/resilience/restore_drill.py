@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -35,6 +36,18 @@ DEFAULT_DESTINATION_ROOT = Path(r"{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}
 
 class RestoreError(RuntimeError):
     pass
+
+
+def remove_tree(path: Path) -> None:
+    """shutil.rmtree that also removes read-only files: Git writes its objects and packs read-only, and on Windows
+    deleting a read-only file raises PermissionError, which stopped the fallback to the second vault."""
+    def writable_then_retry(func, name, _exc) -> None:
+        os.chmod(name, stat.S_IWRITE)
+        func(name)
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=writable_then_retry)
+    else:
+        shutil.rmtree(path, onerror=writable_then_retry)
 
 
 def utc_now() -> dt.datetime:
@@ -542,6 +555,9 @@ def verify_existing_restore(root: Path) -> dict[str, object]:
 
 
 def perform_restore(args: argparse.Namespace) -> dict[str, object]:
+    # the link test goes on the path as given: resolve() follows a symlinked destination, after which it never is one
+    if args.destination.is_symlink():
+        raise RestoreError(f"restore destination is not a normal directory: {args.destination}")
     destination = args.destination.resolve()
     if destination.is_symlink() or (destination.exists() and not destination.is_dir()):
         raise RestoreError(f"restore destination is not a normal directory: {destination}")
@@ -559,7 +575,7 @@ def perform_restore(args: argparse.Namespace) -> dict[str, object]:
     attempt_errors: dict[str, str] = {}
     for (bucket, region, profile), chain in valid:
         if destination.exists():
-            shutil.rmtree(destination)
+            remove_tree(destination)
         destination.mkdir(parents=True)
         try:
             worktree, git_receipt = restore_git(
@@ -597,7 +613,7 @@ def perform_restore(args: argparse.Namespace) -> dict[str, object]:
             if args.vault != "auto":
                 raise
     if destination.exists():
-        shutil.rmtree(destination)
+        remove_tree(destination)
     detail = "; ".join(f"{bucket}: {message}" for bucket, message in attempt_errors.items())
     raise RestoreError("every valid vault failed during artifact restore: " + detail)
 

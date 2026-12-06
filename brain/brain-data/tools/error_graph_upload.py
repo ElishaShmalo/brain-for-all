@@ -247,7 +247,13 @@ def new_batch(dry):
         log("nothing closed")
         return None
     day = now().strftime("%Y%m%d")
-    used = {json.loads(l).get("dataset") for l in open(LEDGER, encoding="utf-8")} if os.path.exists(LEDGER) else set()
+    used = set()
+    if os.path.exists(LEDGER):
+        for l in open(LEDGER, encoding="utf-8"):
+            try:     # a blank or half-written line (a run stopped mid-append) names no dataset
+                used.add(json.loads(l).get("dataset"))
+            except (ValueError, AttributeError):
+                continue
     dataset, n = "error_graph_sessions_" + day, 1
     while dataset in used or os.path.exists(os.path.join(ARCHIVE, dataset)):
         n += 1
@@ -370,6 +376,10 @@ def run(dry=False):
         batch["step"] = "verified"
         jsave(PENDING, batch)
     if batch["step"] == "verified":
+        archived = os.path.join(ARCHIVE, batch["dataset"], "manifest.json")
+        if not os.path.exists(manifest) and os.path.exists(archived):
+            # a run stopped inside finish() after it moved the stage to the archive: go on from the archived copy
+            manifest = archived
         batch["manifest_in_repo"] = push_manifest(batch["dataset"], manifest)
         os.makedirs(MANIFESTS, exist_ok=True)
         shutil.copy2(manifest, os.path.join(MANIFESTS, batch["dataset"] + ".json"))

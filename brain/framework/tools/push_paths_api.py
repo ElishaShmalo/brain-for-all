@@ -53,6 +53,11 @@ def make_call(api, tok):
     return call
 
 
+def mode(path):
+    """The git file mode for a local file: executable keeps its x bit (Windows has none, so 100644 there)."""
+    return "100755" if os.name != "nt" and os.access(path, os.X_OK) else "100644"
+
+
 def blob_sha(b):
     return hashlib.sha1(b"blob %d\0" % len(b) + b).hexdigest()
 
@@ -61,6 +66,8 @@ def listed(call, commit, paths):
     """{path: blob sha on commit} for the paths, by listing each parent folder's tree once (a call per folder level,
     not one per file: 150 files were 300 /contents calls of a shared quota). None if a listing came back truncated."""
     st, c = call("GET", f"/git/commits/{commit}")
+    if st != 200:
+        print(f"commit {commit} read failed: {st} {str(c.get('message'))[:120]}"); return None
     trees = {"": c["tree"]["sha"]}
 
     def tree_of(d):
@@ -128,8 +135,8 @@ def gql_push(repo, tok, branch, root, paths, local, message):
             d = gql(f'query {{ repository(owner: "{owner}", name: "{name}") {{ ref(qualifiedName: "refs/heads/{branch}")'
                     f' {{ target {{ oid }} }} {fields} }} }}')
             r = (d.get("data") or {}).get("repository")
-            if not r:
-                print("graphql read:", d.get("errors")); return None, None
+            if not r or not r.get("ref"):
+                print("graphql read:", d.get("errors") or f"no branch {branch}"); return None, None
             head = head or r["ref"]["target"]["oid"]
             for j, p in enumerate(part):
                 if r.get(f"f{j}"):
@@ -182,6 +189,7 @@ def main():
     ap.add_argument("--graphql", action="store_true", help="commit through GraphQL (own quota); files under ~2 MB")
     ap.add_argument("paths", nargs="+")
     a = ap.parse_args()
+    a.paths = [p.replace(chr(92), "/") for p in a.paths]    # repo paths always use /; Windows accepts / locally too
     tok = token()
     if not tok:
         print("no token from gh auth token"); return 1
@@ -220,10 +228,14 @@ def main():
         print(f"blob {p} {len(b)} bytes ok", flush=True)
     for attempt in range(8):
         st, ref = call("GET", f"/git/ref/heads/{a.branch}")
+        if st != 200:
+            print("read ref:", st, ref.get("message")); return 1
         tip = ref["object"]["sha"]
         st, c = call("GET", f"/git/commits/{tip}")
+        if st != 200:
+            print("read commit:", st, c.get("message")); return 1
         st, t = call("POST", "/git/trees", {"base_tree": c["tree"]["sha"], "tree": [
-            {"path": p, "mode": "100644", "type": "blob", "sha": local[p]} for p in todo]})
+            {"path": p, "mode": mode(os.path.join(a.root, p)), "type": "blob", "sha": local[p]} for p in todo]})
         if st != 201:
             print("tree:", st, t.get("message")); return 1
         st, nc = call("POST", "/git/commits", {"message": a.message, "tree": t["sha"], "parents": [tip]})

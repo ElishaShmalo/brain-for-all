@@ -62,6 +62,10 @@ def read_child(path):
     # a line that cannot be read before the first user message leaves the first message unknown: the next readable
     # user line may be a tool's answer, and reading it as the first would call a delivered block missing (30 Sep)
     first_uncertain = False
+    # A subagent now ends its run with a hand-back tool call (stop_reason tool_use), whose input is its answer to the
+    # parent, followed by that tool's result line. That call ends the turn as end_turn did, and its message is the
+    # last words; its result line does not mean the child went on.
+    handback = None
     with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
             try:
@@ -75,17 +79,27 @@ def read_child(path):
             if o.get("type") == "user":
                 if first is None:
                     first = _text(content)
-                else:
+                elif not (handback and isinstance(content, list) and content
+                          and all(isinstance(x, dict) and x.get("type") == "tool_result"
+                                  and x.get("tool_use_id") == handback for x in content)):
                     ended = False           # a tool's answer or a continued task came after its last turn: still going
             elif o.get("type") == "assistant":
+                handback, answer = None, None
                 if isinstance(content, list):
                     for x in content:
                         if isinstance(x, dict) and x.get("type") == "tool_use":
+                            if x.get("name") == "SubagentHandback":
+                                handback = x.get("id") or "?"
+                                inp = x.get("input") if isinstance(x.get("input"), dict) else {}
+                                answer = str(inp.get("message") or "")
+                                continue    # the answer is not a tool the child used to open a card
                             tools.append(json.dumps(x.get("input"), ensure_ascii=False))
                 said = _text(content)
                 if said.strip():
                     last = said
-                ended = msg.get("stop_reason") in ("end_turn", "stop_sequence")
+                if answer is not None:
+                    last = answer
+                ended = msg.get("stop_reason") in ("end_turn", "stop_sequence") or handback is not None
     settled = (time.time() - os.path.getmtime(path)) >= SETTLE_S
     return {"first": None if first_uncertain else first, "tools": "\n".join(tools), "last": last,
             "finished": ended and settled, "first_uncertain": first_uncertain}

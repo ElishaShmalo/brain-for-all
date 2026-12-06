@@ -4,7 +4,7 @@ The free toolchain: what is installed on this machine, what each thing is
 genuinely good for, and - the part that matters - how to drive it from a
 script, because a tool we can only use by hand is a tool we will use once.
 
-Licence is recorded for every one, because he may sell what we make.
+Licence is recorded for every one, because what is made with them may be sold.
 """
 
 DOMAIN = ("craft.toolchain", "the toolchain", "What we have, what it is for, and how to drive it headless.")
@@ -183,7 +183,7 @@ NODES = [
      ["engine", "tts", "free", "MIT"]),
 
     ("voice.bm_lewis", "bm_lewis",
-     "His standing narrator for everything spoken - novels, the Atlas, business documents. Chosen by "
+     "The standing narrator for everything spoken. Chosen by "
      "ear from a measured audition on 2026-07-26, and NOT the deepest by median, so it must not be "
      "'improved' to am_onyx. Measured here 09-04 on the lecture passage: F0 median 86 Hz, floor 69, "
      "pitch variation 3.86 semitones, jitter 3.39 per cent.",
@@ -200,8 +200,8 @@ NODES = [
 SUPPORT = [
     ("craft.3d", "craft", "3D", "Building and lighting a scene that never existed."),
     ("failure.latex_broken_here", "failure", "MiKTeX on this machine is broken",
-     "l3backend-dvips.def reports \\g__pdf_backend_object_int already defined. He declined a package "
-     "update, so any manim work here must avoid LaTeX entirely and set mathematics as unicode text "
+     "l3backend-dvips.def reports \\g__pdf_backend_object_int already defined. A package "
+     "update was declined, so any manim work here must avoid LaTeX entirely and set mathematics as unicode text "
      "in Cambria Math."),
     ("failure.driver_preemption", "failure", "nvlddmkm event 153, engine preemption timeout",
      "The card drops the server under sustained diffusion load: 27 events in eight hours on 09-03/04. "

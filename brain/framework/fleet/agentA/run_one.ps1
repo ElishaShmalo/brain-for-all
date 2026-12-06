@@ -105,6 +105,7 @@ End each turn with a brief status; the runner resumes you automatically. Only wr
 $fails = 0
 $shorts = 0
 $iter = 0
+$claimOwed = $false
 while ($true) {
     if (Test-Path $stopF)  { Log 'global STOP present - exiting'; break }
     if (Test-Path $doneF)  { Log 'done file present - task complete, exiting'; break }
@@ -117,6 +118,21 @@ while ($true) {
     if (Test-Path $meshScript) {
         & python $meshScript pulse --agent $meshAgent --status working --task "agentA turn ${iter}: $($def.key) research" 2>> $errLog | Out-Null
         $meshPulseCode = $LASTEXITCODE
+        if ($meshPulseCode -ne 0) {
+            # A turn or a session-limit wait longer than the 45-minute lease lets it lapse, and pulse cannot
+            # revive a lapsed agent. Join again, then retake the lifecycle claim (a hello on a lapsed id releases
+            # its claims). A conflict on the claim means another runner owns this session: stop, as at start.
+            & python $meshScript hello --agent $meshAgent --runtime $def.type --session $def.resumeId --task "agentA session $N ($($def.key)): continuing its standing research program" --ttl 45m 2>> $errLog | Out-Null
+            if ($LASTEXITCODE -eq 0) { $claimOwed = $true }
+        }
+        if ($claimOwed) {
+            # owed until it is taken: once live again the next pulse passes, and a turn must not run without it
+            & python $meshScript claim --agent $meshAgent --resource "topic:agentA/session/$N" --mode exclusive --purpose "Own agentA session $N lifecycle and sentinels" --ttl 45m 2>> $errLog | Out-Null
+            $claimCode = $LASTEXITCODE
+            if ($claimCode -eq 3) { Log 'agent mesh lifecycle claim conflicted on rejoin - duplicate/split-brain runner refused'; Remove-Item $pidF -ErrorAction SilentlyContinue; exit 3 }
+            if ($claimCode -eq 0) { Log 'agent mesh lease had lapsed - joined again and retook the lifecycle claim'; $claimOwed = $false; $meshPulseCode = 0 }
+            else { $meshPulseCode = $claimCode }
+        }
         $meshDigest = (& python $meshScript digest --agent $meshAgent 2>> $errLog | Out-String)
         $meshDigestCode = $LASTEXITCODE
         if ($meshPulseCode -ne 0 -or $meshDigestCode -ne 0 -or -not $meshDigest.Trim()) {

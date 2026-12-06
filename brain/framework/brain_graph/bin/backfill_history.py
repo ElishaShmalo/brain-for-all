@@ -121,25 +121,38 @@ def claude(max_files=0):
     log("claude history: %d transcripts in the mirror, %d to read" % (len(units), len(todo)))
     tmpdir = tempfile.mkdtemp(prefix="bg_backfill_")
     with open(OUT_CLAUDE, "a", encoding="utf-8") as out:
+        # A unit's events reach the file only with the state that marks it read, so a run that dies re-reads no unit
+        # whose events are already in the file; a unit whose scan failed is not marked and is read again next run.
+        rows, pending = [], []
+
         def emit(ts, s, kind, nid):
-            out.write(json.dumps({"ts": round(ts, 3), "session": s, "kind": kind, "id": nid}) + "\n")
-            kinds[kind] += 1
+            rows.append((kind, json.dumps({"ts": round(ts, 3), "session": s, "kind": kind, "id": nid}) + "\n"))
+
+        def commit():
+            out.writelines(pending)
+            del pending[:]
+            out.flush()
+            jsave(STATE_CLAUDE, done)
         for i, k in enumerate(todo):
+            del rows[:]
             try:
                 path, tmp = materialise(units[k], tmpdir)
                 X.scan_file(path, 0, emit, stats)
                 stats["bytes"] += os.path.getsize(path)
                 if tmp:
                     os.remove(path)
+                done[k] = 1
+                kinds.update(kd for kd, _ in rows)
+                pending.extend(ln for _, ln in rows)
             except Exception as e:
                 stats["file_errors"] += 1
                 log("  skip %s: %s: %s" % (os.path.basename(k), type(e).__name__, str(e)[:120]))
-            done[k] = 1
+            if (i + 1) % 200 == 0 or len(pending) > 200000:
+                commit()
             if (i + 1) % 200 == 0:
-                out.flush()
-                jsave(STATE_CLAUDE, done)
                 log("  claude %d/%d transcripts, %.0f MB, %d events, %.0f s" % (
                     i + 1, len(todo), stats["bytes"] / 2**20, sum(kinds.values()), time.time() - t0))
+        commit()
     jsave(STATE_CLAUDE, done)
     try:
         os.rmdir(tmpdir)
@@ -173,10 +186,18 @@ def codex(max_files=0, local_only=False):
         sum(1 for t in todo if t[2] is None), sum(1 for t in todo if t[2] is not None)))
     tmpdir = tempfile.mkdtemp(prefix="bg_backfill_cx_")
     with open(OUT_CODEX, "a", encoding="utf-8") as out:
+        rows, pending = [], []      # as in claude(): events are written with the state that marks them read
+
         def emit(ts, s, kind, nid):
-            out.write(json.dumps({"ts": round(ts, 3), "session": s, "kind": kind, "id": nid}) + "\n")
-            kinds[kind] += 1
+            rows.append((kind, json.dumps({"ts": round(ts, 3), "session": s, "kind": kind, "id": nid}) + "\n"))
+
+        def commit():
+            out.writelines(pending)
+            del pending[:]
+            out.flush()
+            jsave(STATE_CODEX, state)
         for i, (k, parts, st) in enumerate(todo):
+            del rows[:]
             try:
                 if st is None:                       # a mirror unit, read once
                     path, tmp = materialise(parts, tmpdir)
@@ -194,14 +215,17 @@ def codex(max_files=0, local_only=False):
                     st["offset"] = size
                     state[k] = st
                     stats["bytes"] += size - start
+                kinds.update(kd for kd, _ in rows)
+                pending.extend(ln for _, ln in rows)
             except Exception as e:
                 stats["file_errors"] += 1
                 log("  skip %s: %s: %s" % (os.path.basename(k), type(e).__name__, str(e)[:120]))
+            if (i + 1) % 300 == 0 or len(pending) > 200000:
+                commit()
             if (i + 1) % 300 == 0:
-                out.flush()
-                jsave(STATE_CODEX, state)
                 log("  codex %d/%d rollouts, %.0f MB, %d events, %.0f s" % (
                     i + 1, len(todo), stats["bytes"] / 2**20, sum(kinds.values()), time.time() - t0))
+        commit()
     jsave(STATE_CODEX, state)
     try:
         os.rmdir(tmpdir)

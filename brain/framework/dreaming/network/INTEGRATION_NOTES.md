@@ -56,4 +56,4 @@ episode load is). Install to the live copy before any latency re-measurement.
 ## The measured loop these serve
 Each promotion follows the loop: measure on held-out, compare against the current method by
 more than path noise, record in literal units, wire behind a guarded test. See
-`../docs/BRAIN_SCIENCE_AUDIT.md` for the roadmap and the measured findings so far.
+`../../docs/BRAIN_SCIENCE_AUDIT.md` for the roadmap and the measured findings so far.

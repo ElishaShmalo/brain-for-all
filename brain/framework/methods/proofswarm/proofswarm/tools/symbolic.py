@@ -4,7 +4,35 @@ Given an algebraic claim like "5*alpha/4 + 4*theta == 29*alpha/20 given theta ==
 parse and verify symbolically.
 """
 from __future__ import annotations
+import ast
 from dataclasses import dataclass
+
+# sympify runs its text through Python's eval, and the claims come from a model reading a paper: only arithmetic over
+# names and numbers, and calls of these named functions, may reach it (a claim such as
+# "__import__('os').getpid()*0 == 0" ran code).
+_ALLOWED_CALLS = frozenset({
+    "sqrt", "log", "ln", "exp", "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh",
+    "Abs", "abs", "Min", "Max", "min", "max", "floor", "ceiling", "factorial", "binomial", "gamma", "Rational",
+})
+_ALLOWED_NODES = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Name, ast.Load, ast.Constant, ast.Call,
+                  ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.Mod, ast.FloorDiv, ast.BitXor,
+                  ast.USub, ast.UAdd)
+
+
+def _safe_sympify(sp, text: str):
+    tree = ast.parse(text.strip(), mode="eval")
+    for node in ast.walk(tree):
+        if not isinstance(node, _ALLOWED_NODES):
+            raise ValueError(f"unsupported expression syntax: {type(node).__name__}")
+        if isinstance(node, ast.Name) and node.id.startswith("_"):
+            raise ValueError(f"unsupported name: {node.id}")
+        if isinstance(node, ast.Constant) and (isinstance(node.value, bool)
+                                               or not isinstance(node.value, (int, float, complex))):
+            raise ValueError("only numeric constants are allowed")
+        if isinstance(node, ast.Call) and (not isinstance(node.func, ast.Name) or node.keywords
+                                           or node.func.id not in _ALLOWED_CALLS):
+            raise ValueError("only calls of named math functions are allowed")
+    return sp.sympify(text.strip())
 
 
 @dataclass
@@ -32,13 +60,14 @@ def check_claim(claim: str, context: str = "") -> SymbolicCheck:
     subs = {}
     for kv in context.split(",") if context else []:
         kv = kv.strip()
-        if not kv or "=" not in kv or "==" in kv:
+        kv = kv.replace("==", "=")    # "theta == alpha/20" is a substitution too
+        if not kv or "=" not in kv:
             continue
         kv = kv.replace("given", "").strip()
         if "=" in kv:
             key, val = kv.split("=", 1)
             try:
-                subs[sp.Symbol(key.strip())] = sp.sympify(val.strip())
+                subs[sp.Symbol(key.strip())] = _safe_sympify(sp, val)
             except Exception:
                 pass
     # Parse claim — split on relational operator
@@ -51,8 +80,8 @@ def check_claim(claim: str, context: str = "") -> SymbolicCheck:
     op = m.group(1)
     lhs_raw, rhs_raw = claim.split(op, 1)
     try:
-        lhs = sp.sympify(lhs_raw.strip()).subs(subs)
-        rhs = sp.sympify(rhs_raw.strip()).subs(subs)
+        lhs = _safe_sympify(sp, lhs_raw).subs(subs)
+        rhs = _safe_sympify(sp, rhs_raw).subs(subs)
     except Exception as e:
         return SymbolicCheck(claim=claim, context=context, ok=False,
                              actual=f"parse error: {e}", error=str(e))

@@ -553,7 +553,8 @@ def t_wait_run_disk():
           and "11 COMPLETED" in out, out)
     rc, out = f.run("run", "echo hello; ls")
     check("run a small command", rc == 0 and "hello" in out, out)
-    for bad in ["sbatch x.sh", "cd a && scancel 5", "rm -rf data", "rm -r x", "srun -n 2 hostname"]:
+    for bad in ["sbatch x.sh", "cd a && scancel 5", "rm -rf data", "rm -r x", "srun -n 2 hostname", "rm -f -r data",
+                "rm -R data", "rm --recursive data"]:
         rc, out = f.run("run", bad)
         check(f"run refuses {bad!r}", rc == 3, out)
     rc, out = f.run("run", "rm old.txt; echo sbatching-free")
@@ -575,6 +576,36 @@ def t_unknown_settle():
     f.run("settle", rid, "none")
     rc, out = f.run("ledger")
     check("settle none frees it", "0.0 requested" in out, out)
+
+
+def t_request_without_outcome():
+    """A request whose process ended before sbatch answered has only its request row: settle clears it, and after a
+    week it no longer keeps the watcher polling."""
+    f = Fake("100")
+    json.dump({"777": {"state": "COMPLETED", "ts": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())}},
+              open(os.path.join(f.state, "jobs.json"), "w"))
+    with open(os.path.join(f.state, "ledger.jsonl"), "w") as fh:
+        fh.write(json.dumps({"ts": "2026-01-01T10:00:00+00:00", "agent": "t", "event": "request", "rid": "old1",
+                             "job_hours": 4.0}) + "\n")
+        fh.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()), "agent": "t",
+                             "event": "request", "rid": "new1", "job_hours": 4.0}) + "\n")
+    open(os.path.join(f.root, "DOWN"), "w").close()
+    rc, out = f.run("watch")
+    check("an unresolved request from today keeps the watcher polling", rc == 2, out)
+    rc, out = f.run("settle", "new1", "none")
+    check("a request with no outcome can be settled", rc == 0, out)
+    rc, out = f.run("watch")
+    check("a request older than a week no longer keeps the watcher polling", rc == 0, out)
+    rc, out = f.run("settle", "old1", "none")
+    check("the old one can be settled too", rc == 0, out)
+
+
+def t_wait_unknown_job():
+    f = Fake("100")
+    f.lines("queue", [])
+    f.lines("sacct", [])
+    rc, out = f.run("wait", "99", "--every", "1", "--max-hours", "0.003")
+    check("wait on a job neither squeue nor sacct knows ends GONE", rc == 0 and "99 GONE" in out, out)
 
 
 def t_watch_and_hooks():
@@ -809,7 +840,7 @@ def t_guard():
 
 NO_CLUSTER = [t_not_set_up, t_not_set_up_in_a_brain_folder, t_example_site, t_guard]
 FAKE_CLUSTER = [t_connection_and_off, t_direct_connection, t_site_values, t_budget, t_lint, t_clone_resubmit_cancel,
-                t_pull, t_wait_run_disk, t_unknown_settle, t_watch_and_hooks, t_watch_new_submission, t_fetch_and_push,
+                t_pull, t_wait_run_disk, t_unknown_settle, t_request_without_outcome, t_wait_unknown_job, t_watch_and_hooks, t_watch_new_submission, t_fetch_and_push,
                 t_copy_by_tar, t_stage_and_stop]
 
 if __name__ == "__main__":

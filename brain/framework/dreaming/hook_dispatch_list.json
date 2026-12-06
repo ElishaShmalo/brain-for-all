@@ -169,6 +169,21 @@
           "timeout": 15
         }
       ]
+    },
+    {
+      "matcher": "Agent|Task",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\math_subagent_receipt.py"
+          ],
+          "timeout": 15,
+          "enabled_if": "~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/MATH_SUBAGENT_ADAPTER_ON"
+        }
+      ]
     }
   ],
   "PreToolUse": [
@@ -279,12 +294,12 @@
       "hooks": [
         {
           "type": "command",
-          "command": "python -s {{DREAMING}}/push_reminder.py",
+          "command": "python -s \"{{DREAMING}}/push_reminder.py\"",
           "timeout": 600
         },
         {
           "type": "command",
-          "command": "python -s {{DREAMING}}/slow_sense.py",
+          "command": "python -s \"{{DREAMING}}/slow_sense.py\"",
           "timeout": 600
         }
       ]
@@ -429,6 +444,21 @@
           "timeout": 30
         }
       ]
+    },
+    {
+      "matcher": "Agent|Task",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\math_subagent_adapter.py"
+          ],
+          "timeout": 15,
+          "enabled_if": "~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/MATH_SUBAGENT_ADAPTER_ON"
+        }
+      ]
     }
   ],
   "SessionStart": [
@@ -538,6 +568,32 @@
           ],
           "timeout": 30,
           "statusMessage": "Checking whether the machine crashed"
+        }
+      ]
+    },
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\primary_hook.py"
+          ],
+          "timeout": 30
+        }
+      ]
+    },
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\canonical_route.py"
+          ],
+          "timeout": 30
         }
       ]
     }
@@ -936,7 +992,7 @@
       "hooks": [
         {
           "type": "command",
-          "command": "python -s {{DREAMING}}/push_reminder.py",
+          "command": "python -s \"{{DREAMING}}/push_reminder.py\"",
           "timeout": 600
         }
       ]
@@ -945,7 +1001,7 @@
       "hooks": [
         {
           "type": "command",
-          "command": "python -s {{DREAMING}}/slow_sense.py",
+          "command": "python -s \"{{DREAMING}}/slow_sense.py\"",
           "timeout": 600
         }
       ]
@@ -1116,6 +1172,35 @@
             "{{DREAMING}}\\motivation_hooks.py"
           ],
           "timeout": 20
+        }
+      ]
+    },
+    {
+      "matcher": "Bash|PowerShell",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\error_monitor.py"
+          ],
+          "timeout": 600
+        }
+      ]
+    },
+    {
+      "matcher": ".*",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "{{PYTHON}}",
+          "timeout": 600,
+          "args": [
+            "-s",
+            "-B",
+            "{{DREAMING}}/error_graph_hook.py"
+          ]
         }
       ]
     }

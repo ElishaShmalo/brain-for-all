@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -98,8 +99,10 @@ def verify(req: LeanVerifyRequest) -> LeanVerifyResult:
         handle.write(raw)
     try:
         try:
+            # BELOW_NORMAL on Windows comes from the creation flags; elsewhere Lean runs under nice
+            nice = [] if os.name == "nt" or not shutil.which("nice") else [shutil.which("nice"), "-n", "10"]
             proc = subprocess.run(
-                ["lake", "env", "lean", str(submission_path)],
+                [*nice, "lake", "env", "lean", str(submission_path)],
                 cwd=str(LEAN_PROJECT_ROOT),
                 capture_output=True, text=True, shell=False,
                 timeout=max(1, min(req.timeout_seconds, 600)),

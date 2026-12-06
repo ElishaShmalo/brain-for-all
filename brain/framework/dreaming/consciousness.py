@@ -127,7 +127,7 @@ def main():
     unc = sum(1 for t in tiers.values() if t["tier"] == "unconscious")
     rc = Counter(t["reason"] for t in tiers.values() if t["tier"] == "unconscious")
     print(f"consciousness: {n} memories  conscious={n - unc}  "
-          f"unconscious={unc} ({100 * unc // n}%)  {dict(rc)}")
+          f"unconscious={unc} ({100 * unc // n if n else 0}%)  {dict(rc)}")   # n is 0 on a new install
 
 
 if __name__ == "__main__":

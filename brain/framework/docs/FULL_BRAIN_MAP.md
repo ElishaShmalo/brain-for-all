@@ -20,13 +20,15 @@ is in `docs/EXERCISING.md`.
 
 ## The weighted graph
 
+Commands here are written `python3`; on Windows type `python` instead.
+
 | Part | Files | Checked by |
 |---|---|---|
 | Graph store and capture of what each session touched | `brain_graph/bin/graph_store.py`, `extract_touch_events.py`, `extract_codex_events.py`, `session_kinds.py` | `brain_graph/bin/test_session_kinds.py`, `test_codex_capture_boundaries.py` |
 | Learned edges (weights move with use) | `brain_graph/bin/graph_learn.py`, `live_delta.py`, `dreaming/coactivation_log.py`, `coactivation_end.py` | `brain_graph/bin/test_graph_learn_*.py`, `dreaming/test_coactivation_partition.py` |
 | Graph recall and the live sidecar | `brain_graph/bin/graph_recall.py`, `live_sidecar.py`, `live_membrane.py`, `brain_graph/membrane.py` | `brain_graph/bin/test_sidecar_publication.py`, `test_run_graph_lock.py` |
 | Built edges (spread, keywords, series, orphans) | `dreaming/build_spread_edges.py`, `build_keyword_edges.py`, `build_series_edges.py`, `build_orphan_edges.py` | `dreaming/eval_keyword_edges.py`, `eval_series_edges.py`, `eval_orphan_edges.py` |
-| Keyword topic nodes | `dreaming/build_keyword_nodes.py`, `keyword_corpus_cache.py`, `docs/keyword-topic-nodes.md` | `python dreaming/test_keyword_corpus_cache.py` |
+| Keyword topic nodes | `dreaming/build_keyword_nodes.py`, `keyword_corpus_cache.py`, `docs/keyword-topic-nodes.md` | `python3 dreaming/test_keyword_corpus_cache.py` |
 | Spreading recall | `dreaming/spread.py`, `spread_recall.py`, `graph_lane.py` | `dreaming/measure_spread_reach.py`, `graph_lane_ties_selftest.py` |
 | The big association network | `network/` (`build_graph.py`, `fire.py`, `ppr_local.py`, `DESIGN.md`) | `network/test_network.py` |
 
@@ -44,19 +46,19 @@ The math store ships with its own copies of the server, keeper and fast path in
 Run their tests from a clean clone on Linux or macOS:
 
 ```
-python agent_tools/test_math_recall_server_posix.py
-python agent_tools/test_recall_keeper_posix.py
-python agent_tools/test_fastrecall_rebuilt_store.py
+python3 agent_tools/test_math_recall_server_posix.py
+python3 agent_tools/test_recall_keeper_posix.py
+python3 agent_tools/test_fastrecall_rebuilt_store.py
 ```
 
 To keep a server running, start the keeper once per login and leave it:
-`python agent_tools/recall_keeper.py` serves the checkout's own store
+`python3 agent_tools/recall_keeper.py` serves the checkout's own store
 (`local/population/brain.sqlite3`) when `MATHBRAIN_STORE` is unset;
-`python framework/dreaming/recall_keeper.py` needs `MATHBRAIN_STORE` set to the store the
+`python3 framework/dreaming/recall_keeper.py` needs `MATHBRAIN_STORE` set to the store the
 clients read, and exits at once without it. Start it with the same environment as the
 clients (a client whose environment differs is refused and recalls cold), windowless on
 Windows (`pythonw`, or a launcher at logon), from a login item, a user systemd unit or
-launchd elsewhere, and never with `python -s`. It starts the server when none answers,
+launchd elsewhere, and never with `python3 -s`. It starts the server when none answers,
 waits while memory or disk is short, times one query every ten minutes and stands a slow
 server down for an hour, and when a wire file changes it loads the next server beside the
 old one, which keeps serving until the new one is up. Its log is `recall_keeper.log` beside
@@ -97,31 +99,31 @@ itself off and `agent_tools/math_recall.py` prints `fast path OFF` with the reas
 | Secret scan before every push (install as a clone's `.git/hooks/pre-push`) | `dreaming/scan_secrets.py`, `prepush_secret_gate.py` | `dreaming/test_prepush_new_ref.py` |
 | Pushing named paths onto a busy main (scanned first, one commit, a lost race retried on the new tip) | `dreaming/push_paths.sh`, `push_paths_gitdata.py` | `dreaming/test_push_paths_gitdata.py` |
 | One brain on several computers (fleet inbox, memories copied across, insert-only) | `dreaming/fleet_board.py`, `fleet_inbox_hook.py`, `memory_pull.py` (a folder unchanged since the last complete run is not listed again, the listing comes gzipped, bodies 40 to a GraphQL query, each checked against its blob id), `memory_hub_merge.py` (journal hubs merged by item, a checkbox closed elsewhere kept closed), `memory_twoway_sync.py` (recent memories compared with the repository's mirror both ways: pulled when the mirror holds more, merged when both changed, pushed otherwise) | `dreaming/test_memory_pull.py`, `test_memory_hub_merge.py`, `test_memory_twoway_sync.py` |
-| Fleet, governor, delegation | `fleet/`, `governor/`, `delegation/` | `python -m pytest governor -q` (from `framework/`) |
+| Fleet, governor, delegation | `fleet/`, `governor/`, `delegation/` | `python3 -m pytest governor -q` (from `framework/`) |
 
 ## Running everything
 
 From `framework/`:
 
 ```
-python scripts/preflight.py
-python scripts/smoke_framework.py
-python -m pytest dreaming mesh governor methods -q
+python3 scripts/preflight.py
+python3 scripts/smoke_framework.py
+python3 -m pytest dreaming mesh governor methods -q
 ```
 
 Run the directories one by one; a whole-tree `pytest` run fails on two `test_network.py`
 files with the same name.
 
-Most of the tests above are plain scripts: `python <path>` from `framework/` runs them on a
+Most of the tests above are plain scripts: `python3 <path>` from `framework/` runs them on a
 fresh clone, with no installed brain and an empty home folder. A few need something first:
 
 - `mesh/tests/`, `governor/`, `network/test_network.py`: `pip install pytest`.
 - `brain_graph/bin/test_sidecar_publication.py`: `pip install numpy`.
 - `brain_graph/bin/test_codex_capture_boundaries.py`: run it as
-  `python brain_graph/bin/test_codex_capture_boundaries.py --implementation brain_graph/bin/extract_codex_events.py --run-dir <new folder>`.
+  `python3 brain_graph/bin/test_codex_capture_boundaries.py --implementation brain_graph/bin/extract_codex_events.py --run-dir <new folder>`.
   The folder must not exist yet; every fixture and result stays in it.
 - `dreaming/bm25_lane_selftest.py`: needs a built index over a memory folder
-  (`python dreaming/bm25.py build`). It refreshes the live index it finds, so run it on an
+  (`python3 dreaming/bm25.py build`). It refreshes the live index it finds, so run it on an
   installed brain while no other agent is writing memories.
 - `dreaming/test_recall_server_lock_posix.py`, `test_math_recall_server_posix.py` and the
   three `agent_tools/` tests above run on Linux or macOS. `docs/RUNNING_THE_EVALUATORS.md` says which `eval_*` scripts pass

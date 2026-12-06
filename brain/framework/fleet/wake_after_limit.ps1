@@ -16,6 +16,9 @@ $ids = @(
     '<session-id>',
     '<session-id>'
 )
+# the ids above are placeholders until filled in for a new one-shot: never wake '<session-id>'
+$ids = @($ids | Where-Object { $_ -match '^[0-9a-fA-F][0-9a-fA-F-]{7,}$' })
+if ($ids.Count -eq 0) { Log 'no session ids filled in -> no-op'; exit 0 }
 # 524e5946 (A7) folded in 15:50: its 15:45 one-attempt wake bounced (process attached and exited
 # within ~5 min - the giant-context-resume wall signature); per the committed plan, no retry
 # before the reset. Its launch lock from 15:45 will be stale (>10 min) by 18:30.

@@ -13,6 +13,10 @@ a note or nothing, never a deny. Codex only ever gets the note.
   python pw_run.py --selftest    controls both ways (fires on a bad paper and on paper moments; quiet on a clean paper
                                  and on unrelated calls); touches no live state
 """
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import json
 import os
 import re
@@ -732,6 +736,8 @@ def main(argv):
             sys.stderr.write("[paper-writing hooks] error: %s\n" % e)
     if deny:                                              # ONE JSON object and nothing else, or the deny is lost
         reason = note + (("\n\n" + text) if text else "")
+        if os.name != "nt":   # the same python3 rewrite as _out: the Mac has no `python`
+            reason = reason.replace("python ~/", "python3 ~/").replace("python /", "python3 /")
         sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                             "permissionDecisionReason": reason[:9000]}}))
         return 0

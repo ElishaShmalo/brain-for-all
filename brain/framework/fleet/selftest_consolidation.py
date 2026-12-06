@@ -57,13 +57,13 @@ def dynamic_checks():
         with open(real, "w") as f:
             # built from parts so THIS source file carries no scannable AKIA pattern (it is fabricated)
             f.write("aws_access_key_id = " + "AKIA" + "3K7QW9ZL2MNP4RTX\n")
-        r = subprocess.run(["python", SCAN, real], capture_output=True, text=True, creationflags=NO_WIN)
+        r = subprocess.run([sys.executable, SCAN, real], capture_output=True, text=True, creationflags=NO_WIN)
         check("scan_secrets FIRES on a real-shaped AKIA key", r.returncode != 0, "exit=%d" % r.returncode)
 
         fake = os.path.join(tmp, "fake.txt")
         with open(fake, "w") as f:
             f.write("doc_example = " + "AKIA" + "IOSFODNN7EXAMPLE\n")
-        r2 = subprocess.run(["python", SCAN, fake], capture_output=True, text=True, creationflags=NO_WIN)
+        r2 = subprocess.run([sys.executable, SCAN, fake], capture_output=True, text=True, creationflags=NO_WIN)
         check("scan_secrets SKIPS the AWS doc placeholder", r2.returncode == 0, "exit=%d" % r2.returncode)
 
         dbp = os.path.join(tmp, "t.sqlite3")
@@ -92,7 +92,12 @@ def dynamic_checks():
     # the recovery-critical .ps1 must parse (a broken bringup = no crash recovery). Audit finding: the
     # suite wasn't parse-checking either .ps1.
     ps1 = os.path.join(FLEET, "bringup_A.ps1")
-    pc = subprocess.run(["powershell", "-NoProfile", "-Command",
+    pwsh = shutil.which("powershell") or shutil.which("pwsh")
+    if not pwsh:
+        # no PowerShell on this machine (the Mac): the parse check cannot run, and is not counted
+        print("  [SKIP] bringup_A.ps1 parses (PowerShell) - no PowerShell here")
+        return
+    pc = subprocess.run([pwsh, "-NoProfile", "-Command",
                          "$e=$null;[void][System.Management.Automation.Language.Parser]::ParseFile('" + ps1 +
                          "',[ref]$null,[ref]$e);if($e -and $e.Count){exit 1}else{exit 0}"],
                         capture_output=True, text=True, creationflags=NO_WIN)

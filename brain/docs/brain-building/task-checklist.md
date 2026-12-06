@@ -53,10 +53,10 @@ the record. If the state file is ever damaged, it is rebuilt from the ledger.
 ## Installing it
 
 The full version ships in `framework/`: the hook (`framework/dreaming/task_checklist_hook.py`), the command line
-(`checklist.py`), and the `/checklist` and `/seen` commands. One install wires it into both Claude Code and Codex:
+(`checklist.py`), and the `/checklist` and `/seen` commands. One install wires it into both Claude Code and Codex (on Windows type `python` for `python3`):
 
 ```
-python framework/bootstrap/install.py --project-dir <dir> --apply --merge-settings --merge-codex
+python3 framework/bootstrap/install.py --project-dir <dir> --apply --merge-settings --merge-codex
 ```
 
 From then on every agent session registers the owner's requests and reminds the agent of its open entries without
@@ -64,10 +64,11 @@ being told to. Install flags, storage and tests are in `framework/docs/TASK_CHEC
 
 ## In the starter
 
-The field-brain starter keeps the same record in its request ledger, `examples/field_brain_starter/requests.jsonl`,
-which `hooks/request_hook.py` fills from every prompt. `python ledger.py list` shows what is open, `link <id> <record>
+The field-brain starter (`examples/field_brain_starter/` in the math repository, [math-brain-public](https://github.com/{{UPSTREAM_OWNER}}/math-brain-public/tree/main/examples/field_brain_starter); a brain-for-all install does not include it) keeps the same record in its request ledger,
+`requests.jsonl`,
+which `hooks/request_hook.py` fills from every prompt. `python3 ledger.py list` shows what is open, `link <id> <record>
 answered_by` is the done mark, `drop` is the dropped one, and `list --unseen` is the owner's reading queue: every
-request that is answered or dropped and not yet read. `python ledger.py seen <id>` (or `seen all`) is the owner's
+request that is answered or dropped and not yet read. `python3 ledger.py seen <id>` (or `seen all`) is the owner's
 mark and nobody else's; asking the same thing again reopens the request and clears it.
 
 ## Outside mathematics

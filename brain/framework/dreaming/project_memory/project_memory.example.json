@@ -26,7 +26,7 @@
       "id": "project-alpha",
       "active": true,
       "pinned": false,
-      "roots": ["%USERPROFILE%\\work\\project-alpha"],
+      "roots": ["~/work/project-alpha"],
       "aliases": ["project-alpha"],
       "anchors": ["alpha parser", "schema migration"]
     },
@@ -34,7 +34,7 @@
       "id": "project-beta",
       "active": true,
       "pinned": false,
-      "roots": ["%USERPROFILE%\\work\\project-beta"],
+      "roots": ["~/work/project-beta"],
       "aliases": ["project-beta"],
       "anchors": ["beta dashboard", "render verification"]
     }

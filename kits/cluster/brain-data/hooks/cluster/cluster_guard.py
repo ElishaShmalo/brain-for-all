@@ -19,11 +19,14 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))           # brain-data/hooks/cluster/ -> brain
 TOOL_PATH = os.path.join(BRAIN, "brain-data", "tools", "cluster.py")
-WRAPPERS = {"env", "nice", "time", "timeout", "command", "exec", "nohup", "caffeinate"}
+WRAPPERS = {"env", "nice", "time", "timeout", "command", "exec", "nohup", "caffeinate", "sudo", "xargs"}
+KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until"}
+SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
 CLIENTS = {"ssh", "scp", "rsync", "sftp"}
 SPEND = re.compile(r"(?<![\w.-])(sbatch|srun|salloc|scancel|scontrol|rm)(?![\w.-])")
 CLOSE = re.compile(r"(?:^|\s)-O\s*(exit|stop)\b")
-TOOL = f"python3 {TOOL_PATH} --help"
+PY = "python" if os.name == "nt" else "python3"    # the command a printed line names
+TOOL = f"{PY} {TOOL_PATH} --help"
 
 
 def load_tool():
@@ -49,19 +52,41 @@ def host_re(names):
 
 
 def first_word(seg):
+    """The command a simple command runs, past assignments, wrappers, shell keywords, a subshell's '(', a command
+    substitution ('JID=$(ssh ...)', backticks) and a shell's -c string ('bash -c "ssh ..."')."""
     words = seg.strip().split()
     i = 0
     while i < len(words):
         w = words[i]
+        a = re.match(r"^[A-Za-z_][A-Za-z0-9_]*=(?:\$\(|`)(.*)$", w)    # JID=$(ssh ... : the command inside
+        if a and not re.search(r"[)`]", a.group(1)):     # X=$(date) closes in the word: a plain assignment
+            w = a.group(1)
+        w = w.lstrip("$(`'\"")
         b = os.path.basename(w)
-        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w) or w.startswith("-") or w.isdigit() or w in ("(", "{"):
+        if not w or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w) or w.startswith("-") or w.isdigit() or w in ("{", "!"):
             i += 1
             continue
-        if b in WRAPPERS:
+        if b in WRAPPERS or b in KEYWORDS:
             i += 1
+            continue
+        if b in SHELLS and i + 1 < len(words) and re.match(r"^-[A-Za-z]*c$", words[i + 1]):
+            i += 2
             continue
         return b
     return ""
+
+
+def heredoc_scope(cmd, start, seg):
+    """From the ssh call to the end of the here-document it feeds (its closing marker line), not the local commands after
+    it. The whole rest when the marker is not found."""
+    m = re.search(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1", seg)
+    if not m:
+        return cmd[start:]
+    lines = cmd[start:].split("\n")
+    for n in range(1, len(lines)):
+        if lines[n].strip() == m.group(2):
+            return "\n".join(lines[:n + 1])
+    return cmd[start:]
 
 
 def segments(cmd):
@@ -94,14 +119,19 @@ def segments(cmd):
 def judge(cmd, host):
     """None (no cluster call), ("hint", text) or ("deny", reason). host: the pattern from host_re."""
     hit = False
-    for start, seg in segments(cmd):
+    segs = segments(cmd)
+    for k, (start, seg) in enumerate(segs):
         if first_word(seg) not in CLIENTS or not host.search(seg):
             continue
         hit = True
-        scope = cmd[start:] if "<<" in seg else seg
+        scope = heredoc_scope(cmd, start, seg) if "<<" in seg else seg
         if CLOSE.search(seg):
             return ("deny", "`ssh -O exit/stop` to the cluster would close the user's own login; only the user closes it.")
-        m = SPEND.search(scope.split(None, 1)[1] if len(scope.split(None, 1)) > 1 else "")
+        rest = scope.split(None, 1)[1] if len(scope.split(None, 1)) > 1 else ""
+        # a command piped in feeds the remote shell as a here-document does: `echo 'sbatch x.sh' | ssh <host> bash`
+        if k and cmd[start - 1:start] == "|" and cmd[start - 2:start] != "||":
+            rest = segs[k - 1][1] + " " + rest
+        m = SPEND.search(rest)
         if m:
             return ("deny", f"raw `{m.group(1)}` on the cluster is not for agents: cluster time needs the user's budget "
                             f"and deletions need the user. Use the tool, which checks the budget and keeps the ledger: "
@@ -154,6 +184,15 @@ def selftest():
         "rsync -a --delete out/ mycluster:projects/thesis/",
         "timeout 60 ssh mycluster srun -n 4 hostname",
         "nice -n 10 ssh node7.hpc.example.edu salloc -N1",
+        "JID=$(ssh mycluster sbatch --parsable x.sh)",
+        "for f in a b; do ssh mycluster sbatch $f; done",
+        "if true; then ssh mycluster scancel 5; fi",
+        "(ssh mycluster sbatch x.sh)",
+        "bash -c 'ssh mycluster sbatch x.sh'",
+        "sudo ssh mycluster sbatch x",
+        "xargs ssh mycluster sbatch < f",
+        "echo 'sbatch x.sh' | ssh mycluster bash",
+        "X=$(date) ssh mycluster sbatch x.sh",
     ]
     hint = [
         "ssh mycluster squeue --me",

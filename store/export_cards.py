@@ -209,7 +209,8 @@ class Store:
         self.edges = []          # (id, a, b, kind, builder-made)
         for eid, a, b, k, md in c.execute("SELECT id, source_id, target_id, kind, metadata_json FROM edges"):
             if k == "supersedes":
-                self.successors[b].add(a)
+                if eid not in self.retracted:      # a supersedes link retracted as wrong supersedes nothing
+                    self.successors[b].add(a)
                 continue
             if eid in self.retracted:
                 continue
@@ -444,8 +445,10 @@ class Cleaner:
                 self.rules.append((re.compile(r"\b%s\b" % re.escape(lit.strip())), "the author", "family name alone"))
         self.counts = collections.Counter()
         home = re.escape(str(Path.home()))
+        # a Windows home (C:\Users\<name>\..., either slash) is a local path too
         self.path_rx = re.compile(r"(`?)((?:~|\$HOME|\{HOME\}|%s|/Users/[^/\s`'\"]+|/home/[^/\s`'\"]+)"
-                                  r"/[^\s`'\")\]]*)(`?)" % home)
+                                  r"/[^\s`'\")\]]*"
+                                  r"|[A-Za-z]:[\\/]+Users[\\/]+[^\\/\n`'\"]+[\\/][^\s`'\")\]]*)(`?)" % home)
         # paper digests leave their project namespaces for one papers namespace
         self.ns_map: dict[str, str] = {}
         target = f"{own}.papers"
@@ -687,6 +690,7 @@ def write_export(store: Store, args) -> int:
             t = p.read_text(encoding="utf-8", errors="replace")
             leaks["home path"] += t.count(home)
             leaks["/Users/"] += t.count("/Users/")
+            leaks["Windows home"] += len(re.findall(r"[A-Za-z]:[\\/]+Users[\\/]+", t))
             leaks["user name"] += len(re.findall(r"(?<![A-Za-z])" + re.escape(user) + r"(?![A-Za-z])", t))
     print(f"wrote {sum(counts.values())} rows to {out}")
     for t in sorted(counts):

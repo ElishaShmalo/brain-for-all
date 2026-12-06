@@ -23,7 +23,7 @@ without asking me first; report what you find.
    Windows PowerShell: '{"hook_event_name":"UserPromptSubmit","session_id":"check1","prompt":"what is the spectral gap of a reversible Markov chain"}' | python agent_tools/math_sense.py
    It should print one JSON object with hookSpecificOutput.additionalContext, as in
    conformance/logs/*_hook_served.txt. An everyday prompt ("how to repot an orchid") should print nothing.
-   If the math prompt also prints nothing, the hook wrote why to ~/.claude/dreaming/mathbrain_silence_harness.tsv
+   If the math prompt also prints nothing, the hook wrote why to ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/mathbrain_silence_harness.tsv
    (create that folder first and fire it again). `budget_exhausted_before_ranking` means this machine is slower
    than the hook's 30-second budget: tell me how long it took.
 6. Find your own hook configuration and say whether math_sense.py is wired on UserPromptSubmit:

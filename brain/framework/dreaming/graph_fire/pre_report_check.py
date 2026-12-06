@@ -162,6 +162,9 @@ def main():
         transcript_available = bool(tp and os.path.exists(tp))
         if transcript_available:
             last, observed = _last_assistant(tp)
+            final = str(data.get("last_assistant_message") or "")
+            if final.strip():
+                last = final   # the transcript can lag the Stop event by one message
             if not last:
                 # Existence alone is not readability. An empty JSONL, directory, permission
                 # failure, or malformed tail must still fall back to the direct Stop payload
@@ -196,6 +199,14 @@ def main():
         mism = r.get("mismatches", [])
         # decide the block reason (high-confidence only)
         reason = None
+        # the stat flag that decides this turn, chosen before the chain: a flag that does not block (a Sharpe flag, a
+        # `block: never` rule) must not take the branch and switch off the completion-claim and dollar-figure checks,
+        # and a `block: always` rule blocks even a hedged message (pre_report.py sets should_block for it)
+        stat_s = None
+        if r.get("stat"):
+            pick = (lambda x: x.get("block") == "always") if r.get("hedged") else \
+                (lambda x: x.get("kind") in ("drawdown", "sign") or x.get("block") in ("always", "unhedged"))
+            stat_s = next((x for x in r["stat"] if pick(x)), None)
         if mism:
             m = mism[0]
             rep = m["reported"]
@@ -205,10 +216,9 @@ def main():
                       "say plainly that the magnitude is still unverified."
                       % (_h(rep), m["period"], m.get("anchor", "book"), _h(m["anchor_lo"]),
                          _h(m["anchor_hi"]), m["period"], m["direction"]))
-        elif r.get("stat") and not r.get("hedged"):
+        elif stat_s is not None:
             # deployment-rule flags (strategy_rules.json) carry their own block policy; drawdown/sign are built in
-            s = next((x for x in r["stat"] if x.get("kind") in ("drawdown", "sign")
-                      or x.get("block") in ("always", "unhedged")), None)
+            s = stat_s
             if s and s.get("block") in ("always", "unhedged"):
                 reason = ("[pre-report] You're about to recommend something this deployment has a standing rule "
                           "against ('" + s.get("span", "") + "', rule " + s.get("reflex", s.get("kind", "")) +
@@ -266,20 +276,22 @@ def main():
             reason = owner_result["reason"]
         live = os.path.exists(ENABLED)
         owner_fire = ["owner:" + owner_result["code"]] if owner_result else []
+        # decided before the shadow row, so a block the once-per-session rule holds back is not logged as a block
+        emit = bool(reason) and bool(owner_result or live) and \
+            (persistent_owner or _dedup_ok(data.get("session_id") or ""))
         # shadow log always (real sessions only), so going live is data-informed
         try:
             if re.match(r"^[0-9a-f]{8}-", data.get("session_id", "") or ""):
                 row = "%.0f\tSTOP\t%s\t%s\t%s\n" % (time.time(),
-                        "block" if (reason and (live or owner_result)) else ("would-block" if reason else "-"),
+                        "block" if emit else ("deduped" if (reason and (live or owner_result))
+                                              else ("would-block" if reason else "-")),
                         ",".join(fires + (["conv:" + conv[0]] if conv else []) + owner_fire) or "-",
                         last[:100].replace("\t", " ").replace("\r", " ").replace("\n", " "))
                 if _append_text is not None:
                     _append_text(SHADOW, row)
         except Exception:
             pass
-        if not reason or (not owner_result and not live):
-            return
-        if not persistent_owner and not _dedup_ok(data.get("session_id") or ""):
+        if not emit:
             return
         sys.stdout.write(json.dumps({"decision": "block", "reason": reason}))
     except Exception:

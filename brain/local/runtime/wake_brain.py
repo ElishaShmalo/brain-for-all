@@ -142,7 +142,8 @@ def part1(sid):
         if os.path.exists(sal) and age_h(sal) > 30:
             warn.append("SALIENCE is %dh old" % age_h(sal))
         for d in ("AUTOBIOGRAPHY.md", "values_what_we_stand_for.md", "identity_who_you_are.md", "THE_OTHER_MINDS.md", "FASCINATIONS.md"):
-            if not os.path.exists(os.path.join(MEM, d)):
+            # the installer skips a blank seed when a dated <stem>_YYYY_MM_DD.md exists (install.py), so that counts too
+            if not (os.path.exists(os.path.join(MEM, d)) or glob.glob(os.path.join(MEM, d[:-3] + "_20[0-9][0-9]_[0-9][0-9]_[0-9][0-9].md"))):
                 warn.append(d[:-3] + " MISSING")
         lockp = os.path.join(DR, "dream.lock")
         if os.path.exists(lockp):
@@ -175,6 +176,11 @@ def part1(sid):
                 dream_note = ("a dream is in flight right now (started %s, ~%dm in) - leave the dream-owned files alone "
                               "(MEMORY.md, INSTINCTS.md, the brain views) until it lands"
                               % (datetime.fromtimestamp(lock_t).strftime("%H:%M"), lock_age))
+                if os.environ.get("DREAM_RUNNER"):
+                    # the REM session the dream started: the dream-owned files are its to write
+                    dream_note = ("this session is the dream in flight (started %s by %s) - the dream-owned files "
+                                  "(MEMORY.md, INSTINCTS.md, the brain views) are yours to write"
+                                  % (datetime.fromtimestamp(lock_t).strftime("%H:%M"), os.environ["DREAM_RUNNER"]))
             elif held is False:
                 pass
             elif lock_age < 90:
@@ -258,14 +264,28 @@ def part1(sid):
     show, title = None, ""
     if own and os.path.exists(own):
         show, title = own, "--- Where I was (your own last checkpoint - pick up the thread, verify before trusting it) ---"
-    elif os.path.exists(shared):
+    elif os.path.exists(shared) and not os.environ.get("DREAM_RUNNER"):    # the dream has its own agenda
         show, title = shared, "--- Where the fleet last was (ANOTHER session's thread - context, not your own past) ---"
     if show:
         try:
             if age_h(show) < 24:
                 say("\n" + title)
-                for line in read(show).splitlines()[:7]:
+                lines = read(show).splitlines()
+                head = lines[:7]
+                while head and (not head[-1].strip() or head[-1].rstrip().endswith(":**")):
+                    head.pop()      # a heading cut off from its list read as an empty list
+                for line in head:
                     say(line)
+                # the open intentions sit below the 7-line window, so they are shown here, up to three, rather than
+                # only named (6 Dec 2026, the owner's yes, Q156 of the sweep; the dream ages old ones, Q149)
+                rest = [l for l in lines[len(head):] if l.startswith("- [ ]")]
+                if rest:
+                    if not any("Open intentions" in l for l in head):
+                        say("**Open intentions (you said you'd get to these later):**")
+                    for line in rest[:3]:
+                        say(line)
+                    if len(rest) > 3:
+                        say("  (%d more in %s)" % (len(rest) - 3, show))
         except OSError:
             pass
 
@@ -313,7 +333,7 @@ def part2():
 
     # 4b) where your partner is
     try:
-        m = re.search(r"\*\*What he's in the middle of[^*]*\*\*\s*(.+?)(\r?\n){2,}", read(os.path.join(MEM, "MODEL_OF_PARTNER.md")), re.S)
+        m = re.search(r"\*\*What \w+(?:[’']\w+)? in the middle of[^*]*\*\*\s*(.+?)(?:(?:\r?\n){2,}|\Z)", read(os.path.join(MEM, "MODEL_OF_PARTNER.md")), re.S)
         if m:
             say("--- Where your partner is (MODEL_OF_PARTNER.md) ---")
             say(cap(re.sub(r"\s+", " ", m.group(1).strip()), 260))
@@ -331,7 +351,7 @@ def part2():
     try:
         cl = [l for l in read(os.path.join(VIEWS, "CURIOSITY.md")).splitlines() if re.match(r"^- \*\*\[", l)][:2]
         if cl:
-            say("\n--- What I'm itching to understand (the appetite, not the residue - brain/CURIOSITY.md) ---")
+            say("\n--- What I'm itching to understand (the appetite, not the residue - local/brain-views/CURIOSITY.md) ---")
             for l in cl:
                 t = re.sub(r"\s*_\(pull [0-9.]+\)_\s*$", "", l.replace("**", ""))
                 say("  " + cap(t, 170, "...").strip())
@@ -356,7 +376,7 @@ def part2():
 
     # 6) what's vivid
     if os.path.exists(os.path.join(VIEWS, "SALIENCE.md")):
-        say("--- What's vivid: brain/SALIENCE.md (the scars, the wins, the top-40 by salience) ---")
+        say("--- What's vivid: local/brain-views/SALIENCE.md (the scars, the wins, the top-40 by salience) ---")
 
     # 7) the gut - compiled reflexes
     try:

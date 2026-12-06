@@ -11,16 +11,18 @@ layer that answers in its own domain and learns from its own runs.
 brain's nodes are the *tool surface* of one machine - every filter, option, node
 and render setting read out of the binaries actually installed there - and a
 database copied from elsewhere describes software this machine may not have.
-A fresh install has three steps:
+A fresh install has three steps (every command in this file runs from this folder; use `python3` on a Mac,
+which has no `python`):
 
 ```bash
 python ingest/load_craft.py            # the authored craft layer: ~590 nodes, ~1000 edges
 python tools/verify_tools.py           # find and RUN each tool; record what actually works
 python ingest/harvest_ffmpeg.py        # read the installed toolchain's own surface into the graph
+blender --background --factory-startup --python ingest/blender_probe.py -- store/blender_api.json
 python ingest/ingest_blender.py        # (each harvester is optional; run the ones you have)
 ```
 
-`FILMBRAIN_ROOT` moves the whole thing; `FILMBRAIN_DB` moves only the database.
+`FILMBRAIN_ROOT` moves the store folder (the database and the Blender dump); `FILMBRAIN_DB` moves only the database.
 Without either, both sit beside this file.
 
 Then write `craft/this_machine.py`. It ships as a template with no figures on
@@ -122,6 +124,7 @@ To re-harvest after a tool upgrade:
     python ingest/harvest_ffmpeg.py
     "C:/Program Files/Blender Foundation/Blender 5.2/blender.exe" --background \
         --factory-startup --python ingest/blender_probe.py -- store/blender_api.json
+    # on a Mac the binary is /Applications/Blender.app/Contents/MacOS/Blender
     python ingest/ingest_blender.py
 
 ## Conventions worth keeping

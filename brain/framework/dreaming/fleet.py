@@ -15,6 +15,7 @@ Read-only, stdlib-only, exit 0 always.
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -23,9 +24,22 @@ from pathlib import Path
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 
 HOME = Path(os.environ.get("USERPROFILE") or str(Path.home()))
-MESH = (HOME / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "brain-repo" / "12_cognitive_architecture"
-        / "agent_mesh" / "agent_mesh.py")
-TRANSCRIPTS = HOME / ".claude" / "projects" / "{{BRAIN_SLUG}}"
+HERE = Path(__file__).resolve().parent
+
+
+def _mesh_cli():
+    """The mesh CLI: the framework tree beside this folder (a source checkout), else the installed framework tree
+    (local/framework-tree/mesh, beside local/runtime), else the brain's own framework folder."""
+    for p in (HERE.parent / "mesh", HERE.parent.parent / "framework-tree" / "mesh",
+              HERE.parent.parent.parent / "framework" / "mesh"):
+        if (p / "agent_mesh.py").exists():
+            return p / "agent_mesh.py"
+    return HERE.parent / "mesh" / "agent_mesh.py"
+
+
+MESH = Path(os.environ.get("BRAIN_MESH_CLI") or _mesh_cli())
+# Claude Code keeps a session's transcript under its working directory's slug, so every project folder is read
+PROJECTS = HOME / ".claude" / "projects"
 
 
 def run(args, timeout=10):
@@ -52,12 +66,22 @@ def iso_age(stamp):
         return None
 
 
-def transcript_age(session_key):
-    if not session_key or "\\" in session_key or "/" in session_key:
+def transcript_for(session_key, agent_id=""):
+    """The transcript of a mesh agent: its session_key when it gave one, else the session id an agent id such as
+    claude-1234abcd carries (8 hex digits, the start of the session's id). None when there is no single match."""
+    if session_key and "\\" not in session_key and "/" not in session_key:
+        hits = list(PROJECTS.glob("*/%s.jsonl" % session_key))
+    else:
+        m = re.search(r"(?<![0-9a-f])([0-9a-f]{8})(?![0-9a-f])", agent_id or "")
+        hits = list(PROJECTS.glob("*/%s-*.jsonl" % m.group(1))) if m else []
+    return hits[0] if len(hits) == 1 else None
+
+
+def transcript_age(path):
+    if path is None:
         return None
-    p = TRANSCRIPTS / (session_key + ".jsonl")
     try:
-        return (datetime.now().timestamp() - p.stat().st_mtime)
+        return (datetime.now().timestamp() - path.stat().st_mtime)
     except OSError:
         return None
 
@@ -166,9 +190,10 @@ def main():
         print()
         for a in sorted(agents, key=lambda x: x.get("last_seen", ""), reverse=True):
             aid = a.get("agent_id", "?")
-            key = a.get("session_key", "")
-            seen_keys.add(key)
-            t_age = transcript_age(key)
+            tp = transcript_for(a.get("session_key", ""), aid)
+            if tp is not None:
+                seen_keys.add(tp.stem)
+            t_age = transcript_age(tp)
             # iso_age is positive for past stamps: a positive lease_until age = expired lease
             v = verdict(t_age, iso_age(a.get("last_seen", "")),
                         iso_age(a.get("lease_until", "")) if a.get("lease_until") else None)
@@ -181,7 +206,7 @@ def main():
     # recent transcripts with no mesh identity (sessions that never said hello)
     try:
         stray = []
-        for p in TRANSCRIPTS.glob("*.jsonl"):
+        for p in PROJECTS.glob("*/*.jsonl"):
             if p.name.startswith("agent-"):
                 continue
             age = datetime.now().timestamp() - p.stat().st_mtime

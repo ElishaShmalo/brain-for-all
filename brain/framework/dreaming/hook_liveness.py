@@ -292,23 +292,40 @@ def _wired_hooks():
         d = json.load(io.open(SETTINGS, encoding="utf-8"))
     except Exception:
         return m
-    for ev, groups in d.get("hooks", {}).items():
-        for g in groups:
-            for h in g.get("hooks", []):
-                for a in (h.get("args", []) or []):
-                    if isinstance(a, str) and a.lower().endswith(".py"):
-                        path = _script_path(a)
+    blocks = [(d.get("hooks", {}), "")]
+    # The dispatcher (hook_dispatch.py, since 15-17 Sep) runs the real hooks from hook_dispatch_list.json, so a wired
+    # dispatcher means every script in that list is wired too (6 Dec 2026: this check saw only the dispatcher, and a
+    # dispatched hook with a syntax error read as healthy). A list that cannot be read is itself a dead hook.
+    if "hook_dispatch.py" in json.dumps(d.get("hooks", {})):
+        _list = os.path.join(HERE, "hook_dispatch_list.json")
+        try:
+            blocks.append((json.load(io.open(_list, encoding="utf-8")), " via dispatcher"))
+        except Exception:
+            m.setdefault(_list, set()).add("dispatch list unreadable")
+    for hooks, how in blocks:
+        for ev, groups in hooks.items():
+            if not isinstance(groups, list):
+                continue
+            for g in groups:
+                for h in (g.get("hooks", []) if isinstance(g, dict) else []):
+                    _flag = h.get("enabled_if")
+                    if isinstance(_flag, str) and _flag.strip() and not os.path.exists(os.path.expanduser(_flag.strip())):
+                        continue        # switched off: the dispatcher skips it (hook_dispatch._entry_flag_off)
+                    for a in (h.get("args", []) or []):
+                        if isinstance(a, str) and a.lower().endswith(".py"):
+                            path = _script_path(a)
+                            if path:
+                                m.setdefault(path, set()).add(ev + how)
+                    cmd = h.get("command", "") if isinstance(h.get("command", ""), str) else ""
+                    hexdirs = _hex_dirs(cmd)
+                    # a token must END at .py: "/.pyenv/versions/3.13/bin/python3" holds ".py" and read as a dead "~/.py"
+                    for match in re.findall(
+                            r'(?i)(?:"([^"\r\n]+\.py)"|\'([^\'\r\n]+\.py)\'|([^\s"\';&|]+\.py)(?![\w.]))',
+                            cmd):
+                        token = next((part for part in match if part), "")
+                        path = _script_path(token, hexdirs)
                         if path:
-                            m.setdefault(path, set()).add(ev)
-                cmd = h.get("command", "") if isinstance(h.get("command", ""), str) else ""
-                hexdirs = _hex_dirs(cmd)
-                for match in re.findall(
-                        r'(?i)(?:"([^"\r\n]+\.py)"|\'([^\'\r\n]+\.py)\'|([^\s"\';&|]+\.py))',
-                        cmd):
-                    token = next((part for part in match if part), "")
-                    path = _script_path(token, hexdirs)
-                    if path:
-                        m.setdefault(path, set()).add(ev)
+                            m.setdefault(path, set()).add(ev + how)
     return m
 
 
@@ -371,12 +388,18 @@ def main():
     dead = []
     for path in sorted(wired, key=lambda value: (os.path.basename(value).lower(), value.lower())):
         script = os.path.basename(path)
-        if not os.path.exists(path):
+        if "dispatch list unreadable" in wired[path]:
+            status = "BROKEN - the dispatcher's list does not parse" if os.path.exists(path) else "DEAD - list missing"
+            dead.append(script)
+        elif not os.path.exists(path):
             status = "DEAD - script missing"
             dead.append(script)
         else:
             try:
-                py_compile.compile(path, doraise=True)
+                # compiled in memory: py_compile wrote __pycache__ beside every hook (this tool is read-only) and
+                # reported a .pyc it could not write as a broken hook
+                with io.open(path, "rb") as _fh:
+                    compile(_fh.read(), path, "exec", dont_inherit=True)
                 status = "ok"
             except Exception as e:
                 status = f"BROKEN - {type(e).__name__}"
@@ -397,7 +420,7 @@ def main():
             return os.path.basename(_pyargs[-1])
         if "ERROR_GRAPH_MODE" in _cmd:
             return "error_graph/hook.py"
-        _m = re.search(r"([A-Za-z0-9_./\\:-]+\.py)", _cmd)
+        _m = re.search(r"([A-Za-z0-9_./\\:-]+\.py)(?![\w.])", _cmd)
         if _m:
             return os.path.basename(_m.group(1).replace("\\", "/"))
         return _cmd[:60]
@@ -839,7 +862,10 @@ def main():
         try:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             import math_prefilter as _mp
-            _mp_store = os.environ.get("MATHBRAIN_STORE", "")
+            # the nightly dream runs this with MATHBRAIN_STORE unset (nightly_dream.sh, for the transport), and with ""
+            # the check was skipped in the very run that writes the wake's status: fall back to the live store
+            _mp_store = os.path.expanduser(os.environ.get("MATHBRAIN_STORE", "") or os.path.join(
+                os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "population", "brain.sqlite3"))
             _mp_fresh = _mp.fresh_nodes(_mp_store, limit=1000)
             if _mp_fresh:
                 _mp_age = (_time.time() - os.path.getmtime(_mp.index_path(_mp_store))) / 3600.0
@@ -1076,8 +1102,8 @@ def main():
           ("n/a - the prompts hook is not wired here, nothing reads the build" if not _op_wired else
            "hourly build read by every wake and delta - " + ("NO FRESH BUILD IN 3h" if _op_late else "ok")))
     if _op_late:
-        _artifact_bad.append(f"owner-prompt layers build {_fmt(_op_age)} old - the BrainOwnerPromptsHourly task is not landing; "
-                             f"run python {_OP_HOOK} --status, then owner_prompts_hourly.py")
+        _artifact_bad.append(f"owner-prompt layers build {_fmt(_op_age)} old - the hourly owner-prompts build (the BrainOwnerPromptsHourly task on Windows) is not landing; "
+                             f"run {'python' if os.name == 'nt' else 'python3'} {_OP_HOOK} --status, then owner_prompts_hourly.py")
     # The window itself: the builder keeps 3000 prompts. A rotated or sharded ledger (shard_prompt_archive.py exists)
     # would pass the age check with a fresh, much shorter file - the wake picture would quietly show days, not weeks.
     try:

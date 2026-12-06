@@ -35,7 +35,8 @@ OUT = os.path.join(DR, "dream_health.jsonl")
 STEPS = os.path.join(DR, "dream_steps.jsonl")
 STREAK_WARN = 3          # a step that did not finish this many runs in a row is named in the summary line
 STAMP_RX = re.compile(r"^dream_(\d{8})_(\d{6})\.log$")
-TIME_RX = re.compile(r"^(\d{2}):(\d{2}):(\d{2}) (.*)$")
+# Windows run_dream.ps1 writes "HH:MM:SS msg"; the Mac run_dream.py writes "YYYY-MM-DD HH:MM:SS  msg"
+TIME_RX = re.compile(r"^(?:\d{4}-\d{2}-\d{2} )?(\d{2}):(\d{2}):(\d{2}) +(.*)$")
 LIMIT_RX = re.compile(r"usage limit|weekly limit|hit your limit|limit reached|out of extra usage|rate.?limit", re.I)
 
 
@@ -81,6 +82,11 @@ def parse_log(stamp, text):
             arm = msg[len("rem arm "):].split(" ")[0] or arm
         elif msg.startswith("REM session finished"):
             completed = "completed=True" in msg
+        elif msg.startswith("REM session on ") and " ended rc=" in msg:     # the Mac's rem_dream.py
+            completed = " ended rc=0 " in msg
+            is_error = "error=True" in msg
+        elif msg.startswith("REM cut by the watchdog"):                     # the Mac's rem_dream.py
+            row["watchdog"] += 1
         elif msg.startswith("result: is_error="):
             is_error = msg.startswith("result: is_error=True")
         elif msg.startswith("result text:"):
@@ -109,6 +115,8 @@ def parse_log(stamp, text):
             row["capped"] += 1
         elif msg.startswith("STEP FAILED:"):
             row["failed"] += 1
+        elif msg.startswith("report-only step:") and "not counted as a failure" in msg:
+            row["failed"] = max(0, row["failed"] - 1)      # the Mac runner's report-only steps (DREAM_STEPS_OFF)
         elif msg.startswith("TAIL BUDGET:"):
             row["budget_skips"] += 1
         elif msg.startswith("another dream is in progress"):

@@ -6,6 +6,9 @@ salience-ranked stream of what we want, what we're doing, what we know, and
 what we need, injected into every session. Design and rationale:
 `WORKSPACE_DESIGN.md`.
 
+PowerShell below; on a Mac set `WS=~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo/12_cognitive_architecture/global_workspace/workspace.py`
+and run `python3 $WS ...`.
+
 ```powershell
 $WS = '<HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\brain-repo\12_cognitive_architecture\global_workspace\workspace.py'
 

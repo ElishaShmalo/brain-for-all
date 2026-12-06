@@ -228,6 +228,14 @@ def result():
     return {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "ok"}]}}
 
 
+def handback(text, tid="toolu_hb"):
+    """How a subagent ends today: a hand-back tool call (its input is the answer), then the tool's result line."""
+    return [{"type": "assistant", "message": {"role": "assistant", "stop_reason": "tool_use", "content": [
+                {"type": "tool_use", "id": tid, "name": "SubagentHandback", "input": {"message": text}}]}},
+            {"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": tid, "content": "delivered"}]}}]
+
+
 def receipt_tests(a, rc, tmp, served, held):
     projects = os.path.join(tmp, "projects")
     ledger = os.path.join(tmp, "r_serves.jsonl")
@@ -253,6 +261,11 @@ def receipt_tests(a, rc, tmp, served, held):
     write_child(projects, PARENT, "a6", "toolu_r6", p6, [said("It is unique by the contraction estimate.")])
     r10, p10 = decide(served, "toolu_r10")
     write_child(projects, PARENT, "a10", "toolu_r10", p10, [tool({"command": "ls"})], stale=False)
+    r11, p11 = decide(served, "toolu_r11")
+    write_child(projects, PARENT, "a11", "toolu_r11", p11,
+                [tool({"command": "python brain.py show %s" % CLAIM}), result()] + handback("By %s, yes." % CLAIM))
+    r12, p12 = decide(served, "toolu_r12")
+    write_child(projects, PARENT, "a12", "toolu_r12", p12, handback("It is unique by the contraction estimate."))
     got = rc.sweep(ledger=ledger, receipts=receipts, projects=projects)
     st = a.merged_receipts(receipts)
 
@@ -296,6 +309,12 @@ def receipt_tests(a, rc, tmp, served, held):
           and s(r10).get("source_opened") is None,
           "R10 a child still working: citation and opening unknown (%r, %r)" % (s(r10).get("cited_in_answer"),
                                                                            s(r10).get("source_opened")))
+    check(s(r11).get("source_opened") is True and s(r11).get("cited_in_answer") is True,
+          "R11 a child that ends with the hand-back tool: opened and cited in the hand-back (%r, %r)"
+          % (s(r11).get("source_opened"), s(r11).get("cited_in_answer")))
+    check(s(r12).get("source_opened") is False and s(r12).get("cited_in_answer") is False,
+          "R12 a hand-back that names no card: not opened, not cited (%r, %r)"
+          % (s(r12).get("source_opened"), s(r12).get("cited_in_answer")))
 
 
 def old_tests(tmp, served):

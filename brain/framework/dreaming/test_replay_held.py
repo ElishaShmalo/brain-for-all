@@ -28,7 +28,9 @@ def run(args, cwd=None, ok=True, env=None):
     e.pop("DREAM_SYNC_MIRRORS", None)
     if env:
         e.update(env)
-    p = subprocess.run(args, cwd=cwd, env=e, capture_output=True, creationflags=NOWIN)
+    # input=b"": a child never reads this test's own stdin (`hash-object --stdin` hung at a terminal and hashed stray
+    # piped input instead of the empty blob it names)
+    p = subprocess.run(args, cwd=cwd, env=e, capture_output=True, creationflags=NOWIN, input=b"")
     if ok and p.returncode != 0:
         raise RuntimeError("%s -> %d %s" % (" ".join(args[:6]), p.returncode, p.stderr.decode("utf-8", "replace")[:300]))
     return p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")

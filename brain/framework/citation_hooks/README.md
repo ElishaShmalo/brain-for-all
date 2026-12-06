@@ -39,8 +39,10 @@ text helpers.
 
 ## Running them
 
-    python cite_hooks_run.py --list       every hook with its channels and title
-    python cite_hooks_run.py --selftest   fire and quiet controls and the cool-down; writes no state
+Commands here are written `python3`; on Windows type `python` instead.
+
+    python3 cite_hooks_run.py --list       every hook with its channels and title
+    python3 cite_hooks_run.py --selftest   fire and quiet controls and the cool-down; writes no state
 
 `cite_hooks_run.py` reads one hook payload on standard input, the way Claude Code and Codex deliver
 them, runs the hooks whose phase matches, and applies a cool-down so a rule is not repeated on every
@@ -50,4 +52,4 @@ JSON `hookSpecificOutput` object, so a Codex install needs a small wrapper.
 
 `../paper_writing_hooks/` holds the companion rule set for the writing itself (one name per object,
 notation tables, no workshop vocabulary in a paper, the funding paragraph) with its own selftest:
-`python pw1k_selftest.py`.
+`python3 pw1k_selftest.py`.

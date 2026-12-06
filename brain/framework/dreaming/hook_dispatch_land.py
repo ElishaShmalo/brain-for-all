@@ -111,6 +111,11 @@ def main():
         refuse("--base-sha needs at least 16 hex characters")
     if a.resign == "touch" and len(a.why.strip()) < 20:
         refuse("--resign touch needs --why: one sentence on why this diff cannot change what a hook does in-process")
+    if a.resign == "touch" and not os.path.exists(ALLOW):
+        # checked before anything is written: os.utime on a missing list died after the backup and the temp copy
+        # were already beside the live dispatcher
+        refuse("--resign touch, but there is no fast list (%s) to re-sign: land with --resign none, then run "
+               "hook_dispatch_control.py" % os.path.basename(ALLOW))
     live_bytes, new_bytes = read(LIVE), read(a.new_copy)
     live_sha, new_sha = sha_bytes(live_bytes), sha_bytes(new_bytes)
     if not live_sha.startswith(base):

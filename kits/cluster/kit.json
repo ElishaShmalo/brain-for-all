@@ -60,7 +60,7 @@
       "task": "\\Brain\\brain-clusterwatch"
     }
   },
-  "allow": "Bash(python3 <brain>/brain-data/tools/cluster.py:*) - optional, asked at setup; without it every call asks",
+  "allow": "Bash(python3 <brain>/brain-data/tools/cluster.py:*), on Windows Bash(python <brain>/brain-data/tools/cluster.py:*) - optional, asked at setup; without it every call asks",
   "off": {
     "tool": "<state>/OFF",
     "guard": "<state>/GUARD_OFF",

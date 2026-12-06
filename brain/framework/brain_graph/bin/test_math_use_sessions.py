@@ -23,10 +23,12 @@ import math_use  # noqa: E402
 import session_kinds as sk  # noqa: E402
 
 FAILS = []
+RAN = []
 
 
 def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + (("  " + detail) if detail and not ok else ""))
+    RAN.append(name)
     if not ok:
         FAILS.append(name)
 
@@ -229,7 +231,7 @@ def main():
         sk.PROJECTS, sk.CODEX, sk.CACHE = live_sk
         sk.reset()
         shutil.rmtree(tmp, ignore_errors=True)
-    print("%d of 19 controls pass" % (19 - len(FAILS)))
+    print("%d of %d controls pass" % (len(RAN) - len(FAILS), len(RAN)))
     return 1 if FAILS else 0
 
 

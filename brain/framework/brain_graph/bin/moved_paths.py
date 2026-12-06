@@ -9,7 +9,8 @@ BRAIN_GRAPH_CANON=0 turns the mapping off."""
 import os
 
 _ON = os.environ.get("BRAIN_GRAPH_CANON", "1") != "0"
-_SLUG = (os.environ.get("BRAIN_SLUG") or os.path.expanduser("~").replace(":", "-").replace("\\", "-").replace("/", "-")).lower()
+# Claude Code's folder rule: every character other than a letter, digit or "-" becomes "-" (install.py slug_for)
+_SLUG = (os.environ.get("BRAIN_SLUG") or __import__("re").sub(r"[^A-Za-z0-9-]", "-", os.path.expanduser("~"))).lower()
 _BH = "{{brain_parent}}/{{brain_name}}"
 # old (under the home) -> new (under the home), lower case; the longest old prefix wins
 MOVES = sorted([

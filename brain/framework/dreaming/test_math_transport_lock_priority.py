@@ -1,13 +1,17 @@
 """The transport write lock is never held below Normal priority, and the old class comes back on release.
 
 Run: python -X utf8 test_math_transport_lock_priority.py [path to math_transport.py]
-The module is loaded from the given path (default: beside this file), so its lock file is that folder's own
-math_transport_write.lock; the live store, ledger and queue are not opened.
+The module is loaded from the given path (default: beside this file) with its WRITE_LOCK moved to a temporary folder,
+so the live transport's lock is never taken and no lock file is left in the code folder; the live store, ledger and
+queue are not opened.
 """
+import atexit
 import ctypes
 import importlib.util
 import os
+import shutil
 import sys
+import tempfile
 
 NORMAL, BELOW, IDLE, ABOVE = 0x20, 0x4000, 0x40, 0x8000
 if os.name == "nt":
@@ -31,6 +35,11 @@ def load(path):
     spec = importlib.util.spec_from_file_location("mt_under_test", path)
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
+    # _write_lock reads WRITE_LOCK at call time; the module's own is <its folder>/math_transport_write.lock, which from
+    # the runtime folder is the live transport's lock (a nightly transport would wait on this test)
+    d = tempfile.mkdtemp(prefix="mt_lock_test_")
+    atexit.register(shutil.rmtree, d, True)
+    m.WRITE_LOCK = os.path.join(d, "math_transport_write.lock")
     return m
 
 

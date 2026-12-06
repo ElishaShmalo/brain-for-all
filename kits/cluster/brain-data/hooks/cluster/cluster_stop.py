@@ -19,6 +19,7 @@ TERMINAL = {"COMPLETED", "FAILED", "CANCELLED", "TIMEOUT", "OUT_OF_MEMORY", "NOD
 HERE = os.path.dirname(os.path.abspath(__file__))
 BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))           # brain-data/hooks/cluster/ -> brain
 TOOL_PATH = os.path.join(BRAIN, "brain-data", "tools", "cluster.py")
+PY = "python" if os.name == "nt" else "python3"    # the command a printed line names (Windows has no python3)
 
 
 def kit():
@@ -92,7 +93,7 @@ def main():
         json.dump({"held": unwatched}, open(mark, "w"))
         sys.stdout.write(json.dumps({"decision": "block", "reason":
             f"[cluster] Your jobs {', '.join(unwatched)} are still live on the cluster and nothing in this session is "
-            f"waiting on them. Start `python3 {TOOL_PATH} wait {' '.join(unwatched)}` with run_in_background, so this "
+            f"waiting on them. Start `{PY} {TOOL_PATH} wait {' '.join(unwatched)}` with run_in_background, so this "
             f"session wakes when they end and can resubmit, fix or fetch; or, if you are leaving them to the watcher "
             f"on purpose, say so to the user. (This reminder fires once per set of jobs.)"}))
     except Exception:

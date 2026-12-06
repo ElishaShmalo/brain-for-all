@@ -21,7 +21,7 @@ The agent that made a file knows what it meant to put there and reads that into 
 reads what is there. Publishing waits for a receipt from a different agent that names the file by its sha256, so
 a file re-rendered after review needs a fresh receipt; a receipt that names only the file is worth nothing once
 the file changes. `dreaming/receipt_gate.py` is a minimal version of this gate as a PreToolUse hook
-(`python dreaming/receipt_gate.py --selftest` runs its controls both ways).
+(`python dreaming/receipt_gate.py --selftest`, `python3` on a Mac, runs its controls both ways).
 
 Two details matter in practice. A receipt records what the reviewer read (the script, the frames, both), so the
 next reader knows how much it covers. And the check belongs inside the publishing script as well as in the hook:

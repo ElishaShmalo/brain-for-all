@@ -543,6 +543,11 @@ if __name__ == "__main__":
         d["lambda"], d["store"] or "(none)", d["alpha"], d["gamma"], d["prf"], d["fuse"]))
     if sys.argv[1:2] == ["--build"]:
         import time
+        if os.name != "nt":
+            try:
+                os.nice(10)      # the POSIX side of the same (the block below is Windows only and fails here)
+            except Exception:
+                pass
         try:  # a build run from a windowless job: BelowNormal, but out of power throttling (it starves otherwise)
             import ctypes
             import ctypes.wintypes as _w

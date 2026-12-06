@@ -96,11 +96,11 @@ def main():
     sal = _salience()
     rows = []
     for ln in io.open(QUEUE, encoding="utf-8"):
-        if not ln.lstrip().startswith("- [ ]") or "<" in ln:
-            continue  # skip placeholder/format-example lines
-        sm = re.search(r"- \[ \]\s*([^\s|]+)", ln)
-        if not sm:
+        if not ln.lstrip().startswith("- [ ]"):
             continue
+        sm = re.search(r"- \[ \]\s*([^\s|]+)", ln)
+        if not sm or sm.group(1).startswith("<"):
+            continue  # the format example ("<memory-slug>"); a real note may hold "<" ("p < 0.05")
         slug = sm.group(1)[:-3] if sm.group(1).endswith(".md") else sm.group(1)
         su = re.search(r"surprise:\s*(low|med|medium|high)", ln, re.I)
         surprise = (su.group(1).lower() if su else "med")

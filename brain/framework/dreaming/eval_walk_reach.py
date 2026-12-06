@@ -157,6 +157,8 @@ def evaluate(adj, deg, sessions):
             if i < 25:
                 hits25 += 1
             mrr += 1.0 / (i + 1)
+    if not n_targets:
+        return (0.0, 0.0, 0.0, 0)    # no post-split target survived; the caller prints n=0
     return (hits10 / n_targets, hits25 / n_targets, mrr / n_targets, n_targets)
 
 
@@ -169,6 +171,8 @@ def main():
     print("wiki edges: %d;  semantic edge sets: %s" % (
         len(wiki), {n: len(e) for n, e in sems.items()}))
 
+    if not events:
+        raise SystemExit("eval_walk_reach: no retrieval event names a memory in the corpus - nothing measured")
     for split in (0.60, 0.70, 0.80):
         T = events[int(split * len(events))][0]
         pre = [e for e in events if e[0] < T]

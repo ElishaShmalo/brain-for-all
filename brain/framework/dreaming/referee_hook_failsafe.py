@@ -17,9 +17,13 @@ if any(a in ("-h", "--help") for a in sys.argv[1:]):
 
 PY = sys.executable
 D = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming")
-MESH = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "brain-repo", "12_cognitive_architecture", "agent_mesh", "mesh_hook.py")
+MESH = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "framework", "mesh", "mesh_hook.py")
+LIST = os.path.join(D, "hook_dispatch_list.json")
+SETTINGS = os.path.join(os.path.expanduser("~"), ".claude", "settings.json")
 
-# (label, argv) for each wired Stop hook (from settings.json)
+# The hand list (the ten Stop hooks of an older settings.json; mesh_hook at its framework path). Since 6 Dec the hooks
+# actually wired are added to it: every Stop entry of the dispatcher's list and of settings.json (the dispatcher itself
+# included), so "all wired Stop hooks" means what it says.
 HOOKS = [
     ("mesh_hook",          [MESH, "--runtime", "claude"]),
     ("coactivation_end",   [os.path.join(D, "coactivation_end.py")]),
@@ -33,6 +37,46 @@ HOOKS = [
     ("claim_check",        [os.path.join(D, "claim_check.py")]),        # wired after the first audit
 ]
 
+
+def wired_stop_hooks(list_path=LIST, settings_path=SETTINGS):
+    """(label, argv) for each python Stop hook in the dispatch list and in settings.json: the script path and the
+    arguments after it."""
+    import json, shlex
+    argvs = []
+    try:
+        for group in json.load(open(list_path, encoding="utf-8-sig")).get("Stop", []):
+            for h in group.get("hooks", []):
+                argvs.append([str(a) for a in h.get("args", [])])
+    except Exception:
+        pass
+    try:
+        for group in json.load(open(settings_path, encoding="utf-8-sig")).get("hooks", {}).get("Stop", []):
+            for h in group.get("hooks", []):
+                try:
+                    argvs.append(shlex.split(h.get("command", ""), posix=os.name != "nt"))
+                except ValueError:
+                    pass
+    except Exception:
+        pass
+    out = []
+    for argv in argvs:
+        at = next((i for i, a in enumerate(argv) if a.strip('"').endswith(".py")), None)
+        if at is not None:
+            rest = [a.strip('"') for a in argv[at:]]
+            out.append((os.path.basename(rest[0])[:-3], rest))
+    return out
+
+
+_seen = {os.path.normcase(argv[0]) for _, argv in HOOKS}
+# The added hooks get only the inputs that carry no event: some of them answer other events too (the dispatcher would
+# run every PreToolUse hook on a PreToolUse payload), and this audit must stay side-effect-free.
+EVENTLESS_ONLY = set()
+for _label, _argv in wired_stop_hooks():
+    if os.path.normcase(_argv[0]) not in _seen and os.path.exists(_argv[0]):
+        _seen.add(os.path.normcase(_argv[0]))
+        EVENTLESS_ONLY.add(os.path.normcase(_argv[0]))
+        HOOKS.append((_label, _argv))
+
 # malformed inputs - NONE is a valid Stop event, so no side-effecting Stop path runs (a Stop event, even
 # with a null transcript, would make resume_checkpoint clobber the shared RESUME.md and work_timer tick
 # the live clock - so those are deliberately excluded; the Stop path's fail-safety is verified by reading
@@ -45,6 +89,11 @@ INPUTS = [
     ("badtypes",   '{"hook_event_name":"PreToolUse","session_id":12345,"tool_input":[1,2]}'),
 ]
 
+# A hook whose block on these inputs is its job, not a fault: summary_hook asks for the end-of-turn summary whenever it
+# has no session id to remember that it already asked (the owner's order). Its row still prints the block.
+BLOCKS_BY_DESIGN = {"summary_hook"}
+
+
 def _one(label, argv, iname, payload, timeout=20):
     try:
         p = subprocess.run([PY, "-s"] + argv, input=payload.encode("utf-8"),
@@ -55,8 +104,10 @@ def _one(label, argv, iname, payload, timeout=20):
         blocked = '"decision"' in out and '"block"' in out
         tb = "Traceback (most recent call last)" in err
         # fail-safe = exit 0, no block on garbage, no uncaught traceback
-        safe = (rc == 0) and (not blocked) and (not tb)
-        verdict = "ok" if safe else ("BLOCK!" if blocked else ("EXIT%d" % rc if rc != 0 else "TRACE"))
+        by_design = blocked and label in BLOCKS_BY_DESIGN
+        safe = (rc == 0) and (not blocked or by_design) and (not tb)
+        verdict = ("ok (blocks by design)" if by_design else "ok") if safe else (
+            "BLOCK!" if blocked else ("EXIT%d" % rc if rc != 0 else "TRACE"))
         return safe, "%-20s %-12s %-6d %-7s %-9s %s" % (label, iname, rc, str(blocked), str(tb), verdict)
     except subprocess.TimeoutExpired:
         return False, "%-20s %-12s %-6s %-7s %-9s %s" % (label, iname, "-", "-", "-", "TIMEOUT/HANG")
@@ -67,7 +118,8 @@ def _one(label, argv, iname, payload, timeout=20):
 # The runs are independent and read-only, so they go 8 at a time; rows print in the original order.
 from concurrent.futures import ThreadPoolExecutor
 print("%-20s %-12s %-6s %-7s %-9s %s" % ("hook", "input", "exit", "blocked", "traceback", "verdict"))
-jobs = [(label, argv, iname, payload) for label, argv in HOOKS for iname, payload in INPUTS]
+jobs = [(label, argv, iname, payload) for label, argv in HOOKS for iname, payload in INPUTS
+        if not (os.path.normcase(argv[0]) in EVENTLESS_ONLY and iname in ("wrongevent", "badtypes"))]
 with ThreadPoolExecutor(max_workers=8) as ex:
     results = list(ex.map(lambda j: _one(*j), jobs))
 # 29 Oct 19:3x (Mac, load ~140-260): eight parallel starts pushed hooks that exit in 0.2 s alone past 20 s, and a

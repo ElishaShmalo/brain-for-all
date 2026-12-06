@@ -483,9 +483,17 @@ def validate(config: Any) -> list[str]:
     return problems
 
 
+def _fixture_python() -> str:
+    """The interpreter token the fixture writes: the running Python, as install.py writes it (a.python =
+    sys.executable), quoted only when its path has a space. A fixed Python314 folder was one machine's, so the known-good
+    fixture failed on every other Windows machine (and hook_liveness and referee invariant 5 with it)."""
+    exe = sys.executable or r"C:\Python314\python.exe"
+    return '"%s"' % exe if " " in exe else exe
+
+
 def _sample_config() -> dict[str, Any]:
     """Small, platform-realistic contract fixture; commands never execute."""
-    python = r"C:\Python314\python.exe"
+    python = _fixture_python()
     # The check compares exact absolute script paths and never expands "~", so the fixture spells the home out the
     # way a real hooks.json does; a literal "~\" here made every core hook read as unapproved.
     home = os.path.expanduser("~")
@@ -603,11 +611,11 @@ def _selftest() -> int:
                   "expected 1 shadow error-graph observer, found 2"))
     missing_exe = copy.deepcopy(good)
     missing_exe["hooks"]["PostToolUse"][0]["hooks"][0]["commandWindows"] = missing_exe["hooks"]["PostToolUse"][0]["hooks"][0]["commandWindows"].replace(
-        r"C:\Python314\python.exe", r"C:\definitely-missing\python.exe")
+        _fixture_python(), r"C:\definitely-missing\python.exe")
     cases.append(("missing executable", missing_exe, "commandWindows executable does not exist"))
     wrong_exe = copy.deepcopy(good)
     wrong_exe["hooks"]["PostToolUse"][0]["hooks"][0]["commandWindows"] = wrong_exe["hooks"]["PostToolUse"][0]["hooks"][0]["commandWindows"].replace(
-        r"C:\Python314\python.exe", r"C:\Windows\System32\cmd.exe")
+        _fixture_python(), r"C:\Windows\System32\cmd.exe")
     cases.append(("wrong executable", wrong_exe, "active trusted Python executable"))
     extra_arg = copy.deepcopy(good)
     extra_arg["hooks"]["PreToolUse"][0]["hooks"][2]["commandWindows"] += " --ignored"
@@ -642,7 +650,7 @@ def _selftest() -> int:
         p for p in (Path.home() / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "runtime" / "dreaming" / "strong_nodes" / "runtime").glob("*/hook.py")
         if _STRONG_NODES_HASH.match(ntpath.normcase(p.parent.name)))
     if live_strong:
-        strong_cmd = (r"C:\Python314\python.exe -B " + str(live_strong[-1])
+        strong_cmd = (_fixture_python() + " -B " + str(live_strong[-1])
                       + " --hook-runtime codex --enabled "
                       + str(Path.home() / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "runtime" / "dreaming" / "strong_nodes" / "ENABLED"))
         staged = copy.deepcopy(good)

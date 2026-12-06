@@ -82,6 +82,21 @@ def test_local_verifier_never_fetches_missing_mathlib(monkeypatch, tmp_path: Pat
         "#eval (1 + 1)",
         "run_cmd IO.println \"side effect\"",
         "unsafe def side_effect : Nat := 0",
+        # a modifier, attribute or doc comment in front of the keyword
+        "private axiom cheat : False\ntheorem t : False := cheat",
+        "protected axiom cheat : False",
+        "@[simp] axiom cheat : 1 = 2",
+        "/-- d -/ axiom cheat : False",
+        "theorem a : True := trivial; axiom cheat : False",
+        "noncomputable unsafe def side_effect : Nat := 0",
+        "open Nat in #eval IO.println 1",
+        "local macro \"x\" : term => `(1)",
+        "scoped syntax \"x\" : term",
+        "@[extern \"c_fn\"] opaque f : Nat",
+        "@[implemented_by foo] def g : Nat := 0",
+        "theorem t : 2 ^ 10 = 1024 := by decide +native",
+        "set_option debug.skipKernelTC true in\ntheorem t : True := trivial",
+        "theorem x : True := trivial #print axioms x",
     ],
 )
 def test_local_verifier_rejects_trust_bypasses_before_launch(
@@ -99,6 +114,25 @@ def test_local_verifier_rejects_trust_bypasses_before_launch(
     assert not result.ok
     assert not launched
     assert "forbidden trust or metaprogramming escape" in result.errors[0]
+    from lean_worker.source_policy import forbidden_source_reason
+
+    assert forbidden_source_reason(source) is not None
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "theorem exact_source : 1 + 1 = 2 := by rfl",
+        "theorem arr : (#[1, 2] : Array Nat).size = 2 := by rfl",
+        "theorem foo_axiom_free (n : Nat) : n + 0 = n := by simp",
+        "set_option maxHeartbeats 400000 in\ntheorem t (n : Nat) : n = n := rfl",
+    ],
+)
+def test_trust_filter_lets_ordinary_sources_through(source: str) -> None:
+    from lean_worker.source_policy import forbidden_source_reason
+
+    assert not lean_module._forbidden_trust(source)
+    assert forbidden_source_reason(source) is None
 
 
 def test_server_composer_also_refuses_to_replace_the_statement() -> None:

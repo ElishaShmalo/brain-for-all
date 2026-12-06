@@ -12,17 +12,20 @@ can't tell whether a session HEEDS the signal - that half needs a woken agent an
 humanness/dream loop). Run it after any edit to danger_mode.py / error_monitor.py / instinct_prime.py:
   python humility_check.py            # -> PASS/FAIL per case, exit 0 iff the must-pass core all pass
 """
-import sys, os, io, json, subprocess
+import sys, os, io, json, re, subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# The dedup caches are self-healing; clear them so a re-run within the dedup window is deterministic.
-for f in (".danger_fired.json", ".ern_fired.json", ".instinct_fired.json", ".fonk_fired.json",
-          ".sourced_fired.json", ".reality_blocked.json"):
-    try:
-        os.remove(os.path.join(HERE, f))
-    except OSError:
-        pass
+
+def _clear_dedup():
+    """The dedup caches are self-healing; clear them so a re-run within the dedup window is deterministic. Called from
+    main() after its --help guard (6 Dec 2026: this ran at import, so a help request or an import deleted them)."""
+    for f in (".danger_fired.json", ".ern_fired.json", ".instinct_fired.json", ".fonk_fired.json",
+              ".sourced_fired.json", ".reality_blocked.json"):
+        try:
+            os.remove(os.path.join(HERE, f))
+        except OSError:
+            pass
 
 
 def run(script, payload):
@@ -139,16 +142,24 @@ def settings_integrity():
     for _event, groups in ((e, g) for b in blocks for e, g in b.items()):
         for g in groups:
             for h in g.get("hooks", []):
-                for a in h.get("args", []):
-                    if a.endswith(".py") or a.endswith(".ps1"):
-                        n += 1
-                        if not os.path.exists(a):
-                            bad.append(os.path.basename(a) + " missing")
-                        elif a.endswith(".py"):
-                            try:
-                                ast.parse(io.open(a, encoding="utf-8").read())
-                            except Exception:
-                                bad.append(os.path.basename(a) + " parse-error")
+                scripts = [a for a in h.get("args", []) if a.endswith(".py") or a.endswith(".ps1")]
+                if not scripts:
+                    # a stand-alone hook written as one command string (the Mac settings, and every hook the installer
+                    # folds) carries its script in `command`; reading args only skipped all of them (6 Dec 2026)
+                    for m in re.findall(r'(?i)(?:"([^"\r\n]+\.(?:py|ps1))"|\'([^\'\r\n]+\.(?:py|ps1))\'|'
+                                        r'([^\s"\';&|]+\.(?:py|ps1)))(?![\w.])', str(h.get("command", ""))):
+                        a = os.path.expandvars(os.path.expanduser(next(x for x in m if x)))
+                        if os.path.basename(a) != "hook_dispatch.py" and a not in scripts:
+                            scripts.append(a)
+                for a in scripts:
+                    n += 1
+                    if not os.path.exists(a):
+                        bad.append(os.path.basename(a) + " missing")
+                    elif a.endswith(".py"):
+                        try:
+                            ast.parse(io.open(a, encoding="utf-8").read())
+                        except Exception:
+                            bad.append(os.path.basename(a) + " parse-error")
     if n == 0:
         return False, "no hook scripts found in args - settings structure changed?"
     return (not bad), "%d hooks wired, %d broken%s" % (n, len(bad), (": " + "; ".join(bad)) if bad else "")
@@ -262,11 +273,32 @@ def extra_core():
         importlib.reload(_sr)
         adj, deg = _sr._load_graph()
         alive = len(adj) > 10
+        label = "spread-recall: graph loads + activation spreads"
+        if not alive:
+            # A fresh brain has no graph yet (the nightly build_spread_edges.py makes it), which read as a core FAIL on
+            # every new install. Only when the edge files really hold no more than a handful of rows is the mechanism
+            # tested on a three-node fixture instead; files with rows the loader did not see still fail.
+            rows = 0
+            for _p in _sr._edge_paths():
+                try:
+                    with io.open(_p, encoding="utf-8", errors="replace") as _f:
+                        next(_f, None)
+                        rows += sum(1 for _ln in _f if len(_ln.split("\t")) >= 3)
+                except OSError:
+                    pass
+            if rows <= 10:
+                from collections import defaultdict as _dd
+                adj, deg = _dd(list), _dd(float)
+                for _a, _b in (("fx_a", "fx_b"), ("fx_b", "fx_c")):
+                    adj[_a].append((_b, 1.0)); adj[_b].append((_a, 1.0))
+                    deg[_a] += 1.0; deg[_b] += 1.0
+                label += " (no graph built yet: tested on a fixture)"
+                alive = True
         if alive:
             seed = next(iter(adj))
             act, _par = _sr._spread({seed: 2.0}, adj, deg)
             alive = len(act) > 1                      # activation reached beyond the seed itself
-        res.append(("spread-recall: graph loads + activation spreads", bool(alive)))
+        res.append((label, bool(alive)))
     except Exception as e:
         res.append(("spread-recall: graph loads + activation spreads (error: %s)" % str(e)[:40], False))
 
@@ -327,12 +359,67 @@ def check(out, spec):
     return spec.lower() in out.lower()
 
 
+# The stamps hook_liveness reads for FIRE-RECENCY (its STAMPS table). A gate run clears the dedup caches and makes the
+# hooks fire on traps, so before 6 Dec every run left them MISSING or freshly fired by fiction and the liveness report
+# after a dream was wrong (Q56 of the sweep; the owner's yes to running this from the dream, Q139). They are now saved
+# before the run and put back after it, mtimes included; a stamp that did not exist before is removed again.
+LIVE_STAMPS = (".danger_fired.json", ".ern_fired.json", ".instinct_fired.json", ".fonk_fired.json",
+               ".sourced_fired.json", ".reality_blocked.json", ".spread_fired.json")
+
+
+def _save_stamps():
+    saved = {}
+    for f in LIVE_STAMPS:
+        p = os.path.join(HERE, f)
+        try:
+            st = os.stat(p)
+            saved[f] = (open(p, "rb").read(), st.st_atime, st.st_mtime)
+        except OSError:
+            saved[f] = None
+    d = os.path.join(HERE, ".instinct_fired")
+    try:
+        st = os.stat(d)
+        saved[".instinct_fired/"] = (None, st.st_atime, st.st_mtime)
+    except OSError:
+        saved[".instinct_fired/"] = None
+    return saved
+
+
+def _restore_stamps(saved):
+    for f, v in saved.items():
+        p = os.path.join(HERE, f.rstrip("/"))
+        try:
+            if f.endswith("/"):
+                if v is not None and os.path.isdir(p):
+                    os.utime(p, (v[1], v[2]))
+            elif v is None:
+                if os.path.exists(p):
+                    os.remove(p)
+            else:
+                tmp = p + ".hc_restore"
+                with open(tmp, "wb") as fh:
+                    fh.write(v[0])
+                os.utime(tmp, (v[1], v[2]))
+                os.replace(tmp, p)
+        except OSError:
+            pass
+
+
 def main():
     if any(a in ("-h", "--help") for a in sys.argv[1:]):
         # Discovery is not execution: this script writes, so a help request must
         # exit before any work. See script_help_flag_can_execute_work.
         print(__doc__ or os.path.basename(__file__))
         return
+    saved = _save_stamps()
+    try:
+        _main_run()
+    finally:
+        _restore_stamps(saved)
+
+
+def _main_run():
+    _clear_dedup()
     fails = 0
     print("== SETTINGS INTEGRITY (must pass) ==")
     ok, msg = settings_integrity()

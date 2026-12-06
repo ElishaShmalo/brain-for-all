@@ -47,7 +47,9 @@ def _below_normal() -> None:
 def _compute_mode() -> tuple[str, str, bool]:
     configured = os.environ.get("PROJECT_MEMORY_COMPUTE_STATE")
     path = (Path(configured).expanduser().resolve() if configured
-            else Path.home() / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "brain-framework" / "compute_state.json")
+            else Path.home() / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "runtime" / "compute" / "compute_state.json")
+    # (the governor's file; until 6 Dec the default named local/brain-framework/compute_state.json, which nothing
+    # writes, so a run without PROJECT_MEMORY_COMPUTE_STATE always deferred with 75)
     try:
         row = json.loads(path.read_text(encoding="utf-8-sig"))
         age = max(0.0, __import__("time").time() - path.stat().st_mtime)

@@ -41,7 +41,7 @@ os.path.isdir(SCRATCH) or os.makedirs(SCRATCH)
 # randomised per process, so hash() would change the name every run and never reuse anything.
 def _fingerprint():
     import hashlib
-    h = hashlib.sha1(",".join(sorted(bm25.DOMAIN2)).encode())
+    h = hashlib.sha1(("arms-v2:" + ",".join(sorted(bm25.DOMAIN2))).encode())   # v2: arms built apart (6 Dec)
     try:
         names = sorted(f for f in os.listdir(bm25.MEM) if f.endswith(".md"))
         h.update(("%d" % len(names)).encode())
@@ -59,7 +59,21 @@ B = os.path.join(SCRATCH, "shadow_fixed_%s.json.gz" % _FP)
 DOMAIN2 = bm25.DOMAIN2
 TOKEN2 = re.compile(r"[a-z0-9_]{2,}")
 _orig = bm25.tokens
+_orig_base = bm25._base_tokens
 SMALL = {"the", "a", "an", "and", "or", "of", "to", "in", "is", "for", "on", "2026", "2025", "2024"}
+
+
+def tokens_current(text):
+    """The {3,} arm: bm25's plain [a-z0-9_]{3,} branch. bm25.tokens itself now keeps DOMAIN2 and digit tokens
+    (BRAIN_TOKENS_V3 is on by default), so it cannot stand for this arm."""
+    return [t for t in bm25.TOKEN.findall((text or "").lower()) if t not in bm25.STOP]
+
+
+def _use(fn):
+    """One tokeniser on both sides: bm25.tokens (queries, attachments) and bm25._base_tokens, which read_doc calls
+    directly for the document body while the date tokens are on. None restores the live pair."""
+    bm25.tokens = fn or _orig
+    bm25._base_tokens = fn or _orig_base
 
 
 def tokens_fixed(text):
@@ -79,25 +93,27 @@ def words_of(slug):
 
 
 def hit10(idx, query, target, fixed):
-    bm25.tokens = tokens_fixed if fixed else _orig
+    _use(tokens_fixed if fixed else tokens_current)
     try:
         got = [s for s, _ in bm25.BM25(idx).score(query, 10)]
     finally:
-        bm25.tokens = _orig
+        _use(None)
     return target in got
 
 
 def ensure_shadows():
     """Build both arms from one corpus at one moment. Never touches the live index - build() writes
     only its out path and out+'.pkl'."""
-    for path, fn, label in ((A, _orig, "current {3,}"), (B, tokens_fixed, "fixed +mv/iv/dd/ib")):
+    for path, fn, label in ((A, tokens_current, "current {3,}"), (B, tokens_fixed, "fixed +mv/iv/dd/ib")):
         if os.path.exists(path):
             continue
-        bm25.tokens = fn
+        _use(fn)
+        bm25._TOKMEMO.clear()     # the token memo is keyed on the text, not the tokeniser: no arm reads the other's
         try:
             n, v = bm25.build(out=path)
         finally:
-            bm25.tokens = _orig
+            _use(None)
+            bm25._TOKMEMO.clear()
         print("  built %-20s %5d docs %7d terms" % (label, n, v))
 
 

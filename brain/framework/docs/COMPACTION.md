@@ -134,7 +134,8 @@ agent that writes a recap after compacting and stops while its tasks are still o
 hook is already active. An agent with nothing left says so in one line and stops. `wake_cached.py`
 answers `SessionStart` with source `compact` by handing back the wake text the session already
 received. Re-running the full wake after every compaction had stalled agents for 160 to 390 seconds
-each time.
+each time. No install wires `wake_cached.py` today (the shipped SessionStart entries carry no matcher and do not
+name it), so every compaction still re-runs the full wake.
 
 Compaction nodes also compete in recall. A summary repeats the user's words exactly, so when a user's
 sentence is quoted back, the summaries that quote it can fill the first eight results above the memory

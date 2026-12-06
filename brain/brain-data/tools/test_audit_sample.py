@@ -302,6 +302,9 @@ class TestLabel(Base):
         os.environ["AUDIT_INTEGRATION_LEDGER"] = LIVE_LEDGER
         os.environ["AUDIT_INBOX"] = LIVE_INBOX
         rows = A.landed_rows(dt.datetime(2026, 11, 26), dt.datetime(2026, 11, 27, 15, 0, 24))
+        rows = [r for r in rows if os.path.exists(os.path.join(LIVE_INBOX, r["draft"]))]
+        if not rows:     # the counts below are the original brain's; another install's ledger has none of these days
+            self.skipTest("the ledger holds no bundle landed 26-27 Nov 2026 that its inbox still has")
         n = 0
         for r in rows:
             b = json.load(open(os.path.join(LIVE_INBOX, r["draft"]), encoding="utf-8"))
@@ -323,6 +326,9 @@ class TestLabel(Base):
         os.environ["AUDIT_INTEGRATION_LEDGER"] = LIVE_LEDGER
         os.environ["AUDIT_INBOX"] = LIVE_INBOX
         rows = A.landed_rows(dt.datetime(2000, 1, 1), dt.datetime(2026, 11, 27, 15, 0, 24))
+        rows = [r for r in rows if os.path.exists(os.path.join(LIVE_INBOX, r["draft"]))]
+        if not rows:     # as above: only the original brain's ledger reaches back before 27 Nov 2026
+            self.skipTest("the ledger holds no bundle landed before 27 Nov 2026 that its inbox still has")
         total = 0
         for r in rows:
             b = json.load(open(os.path.join(LIVE_INBOX, r["draft"]), encoding="utf-8"))
@@ -779,7 +785,11 @@ class TestPermissions(Base):
         for p in (os.path.join(run, "2"), os.path.join(run, "_runner"), os.path.join(run, "SAMPLE.json"),
                   os.path.join(self.root, "2026-W47"), os.path.join(self.root, "ledger.jsonl"),
                   os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/inbox"), os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/prompts"),
-                  os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local"), os.path.expanduser("~/.claude/projects")):
+                  os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local"), os.path.expanduser("~/.claude/projects"),
+                  os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/bundles"),
+                  os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/cards"),
+                  os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/library/digest"),
+                  os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/memory")):
             self.assertIn(p, deny)
         self.assertFalse(any(A._under(card, p) for p in deny))
         self.assertNotIn(os.path.expanduser("~/research"), deny)          # it holds a source folder
@@ -792,6 +802,13 @@ class TestPermissions(Base):
         dis = A.disallowed(card)
         self.assertIn("Agent", dis)
         self.assertIn("Read(/%s/**)" % os.path.join(run, "2"), dis)
+        # the default library sits inside the brain folder: the folder itself is dropped, its parts still denied
+        os.environ.pop("AUDIT_SOURCE_DIRS", None)
+        deny = A.deny_paths(card)
+        brain = os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}")
+        self.assertNotIn(brain, deny)
+        for n in ("brain-data/inbox", "brain-data/bundles", "brain-data/prompts", "brain-data/cards", "memory"):
+            self.assertIn(os.path.join(brain, n), deny)
 
     def test_bash_gate(self):
         lib = os.environ["AUDIT_LIBRARY_PY"]

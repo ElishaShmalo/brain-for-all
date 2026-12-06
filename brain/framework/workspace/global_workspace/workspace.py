@@ -24,8 +24,11 @@ from pathlib import Path
 DEFAULT_DB = Path.home() / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "agents" / "coordination" / "global_workspace.sqlite3"
 # honor the mesh's own override; we read its agents/messages tables read-only
 # (documented schema dependency, feature-detected and fail-open)
+# (agent_mesh.py itself moves with AGENT_MESH_HOME, so that is read too)
 MESH_DB = Path(os.environ.get("AGENT_MESH_DB", "")
-               or (Path.home() / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "agents" / "coordination" / "agent_mesh.sqlite3"))
+               or (Path(os.environ.get("AGENT_MESH_HOME", "")
+                        or (Path.home() / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "agents" / "coordination"))
+                   / "agent_mesh.sqlite3"))
 
 KINDS = ("doing", "found", "decided", "need", "warning", "done")
 BODY_MAX = 300
@@ -348,9 +351,15 @@ def _mesh_rows(want_task: bool):
 
 def mesh_live_agents(now: float) -> dict:
     """agent -> status for live-leased mesh agents. Fail-open: {} on any error."""
+    return _mesh_live(now)[0]
+
+
+def _mesh_live(now: float) -> tuple[dict, bool]:
+    """(mesh_live_agents, known): known is False when the mesh could not be read, so an empty live set from a
+    readable mesh (nobody alive) is told apart from no liveness knowledge at all."""
     rows = _mesh_rows(want_task=False)
     if rows is None:
-        return {}
+        return {}, False
     out = {}
     for agent, status, lease in rows:
         if not _lease_alive(lease, now):
@@ -358,7 +367,7 @@ def mesh_live_agents(now: float) -> dict:
         if str(status).lower() in ("done", "offline"):
             continue
         out[str(agent)] = str(status)
-    return out
+    return out, True
 
 
 # ------------------------------------------------------------- commands
@@ -628,7 +637,7 @@ def live_posts(con, now: float) -> list:
 
 def render_stream(con, now=None) -> str:
     now = now or time.time()
-    alive = mesh_live_agents(now)
+    alive, known = _mesh_live(now)    # an empty live set is knowledge (nobody alive), an unreadable mesh is not
     lines = []
     n_working = sum(1 for s in alive.values() if s == "working")
     head = "[global-workspace] %s" % time.strftime("%Y-%m-%d %H:%MZ", time.gmtime(now))
@@ -643,12 +652,12 @@ def render_stream(con, now=None) -> str:
         for row in intents[:6]:
             iid, _, upd, origin, _, goal, status, served_by, _ = row
             servers = _served_set(served_by)
-            live_servers = [s for s in servers if not alive or s in alive]
+            live_servers = [s for s in servers if not known or s in alive]
             # origin is self-asserted at intent-add: render it as a claim,
             # never as verified authority
             tag = "owner-claimed" if origin == "owner" else "self"
             marker = ""
-            if alive and servers and not live_servers:
+            if known and servers and not live_servers:
                 marker = " [ORPHANED %s - adopt: workspace.py adopt %d --agent <you>]" % (
                     age_str(now - upd), iid)
             elif status == "orphaned":
@@ -692,7 +701,7 @@ def render_stream(con, now=None) -> str:
         lines.append("WE ARE:")
         for p in doing[: max(2, budget - len(knows[:4]) - len(needs[:2]))]:
             _, _, ts, agent, _, body, _, _, _ = p
-            live_mark = "" if (not alive or agent in alive) else " [gone]"
+            live_mark = "" if (not known or agent in alive) else " [gone]"
             lines.append("  - %s %s (%s)%s" % (_aid(agent), _peer(body, STREAM_LINE_MAX),
                                                age_str(now - ts), live_mark))
             budget -= 1
@@ -723,12 +732,12 @@ def cmd_stream(con, args) -> str:
 
 def cmd_intents(con, args) -> dict:
     now = time.time()
-    alive = mesh_live_agents(now)
+    alive, known = _mesh_live(now)
     out = []
     for row in _active_intents(con):
         iid, created, upd, origin, agent, goal, status, served_by, note = row
         servers = _served_set(served_by)
-        orphaned = bool(alive) and bool(servers) and not any(s in alive for s in servers)
+        orphaned = known and bool(servers) and not any(s in alive for s in servers)
         out.append({"id": iid, "goal": goal, "origin": origin, "status": status,
                     "served_by": servers, "orphaned": orphaned,
                     "age": age_str(now - created)})

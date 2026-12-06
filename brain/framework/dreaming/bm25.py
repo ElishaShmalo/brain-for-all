@@ -55,7 +55,12 @@ LIVE_INDEX = os.path.join(DR, "bm25_index.json.gz")
 
 
 def _same_path(a, b):
-    return os.path.normcase(os.path.abspath(os.fspath(a))) == os.path.normcase(os.path.abspath(os.fspath(b)))
+    """One file under two spellings: symlinks resolved, and case folded on the Mac too (its disk is case-blind, but
+    normcase folds nothing there), so ~/brain/... is not taken for a file other than ~/Brain/..."""
+    def key(p):
+        p = os.path.normcase(os.path.realpath(os.fspath(p)))
+        return p.lower() if sys.platform == "darwin" else p
+    return key(a) == key(b)
 
 
 def publishes_live_from_elsewhere(mem_dir=None, out=None):

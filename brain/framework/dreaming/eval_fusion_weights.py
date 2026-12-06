@@ -34,9 +34,16 @@ relevance targets. We reproduce recall()'s exact seeding + spread + semantic + s
 Discipline: don't chase a sharp peak on a non-stationary trace (that's overfit). Ship a change only if a
 weighting beats current on ALL three splits AND sits in a robust plateau; else confirm current is fine.
 Read-only. Usage: python eval_fusion_weights.py [--grid 6]
+
+6 Dec 2026: the numbers above were measured on the live spread graph, which build_spread_edges.py makes from
+coactivation.tsv - every session's co-reads, the held-out ones included - so the graph arm was partly scored on
+edges made from its own targets. Each split now gets its own graph, built the way the reach evals build theirs
+(eval_walk_reach, eval_denoise): wiki links as of now plus the co-reads of PRE-split sessions only. The verdict
+above needs a re-run on this protocol before anyone leans on it.
 """
-import io, os, re, sys
+import io, itertools, os, re, sys
 from collections import defaultdict
+from datetime import datetime
 HOME = os.path.expanduser("~"); DR = os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming")
 MEM = os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "memory")
 sys.path.insert(0, DR)
@@ -44,6 +51,55 @@ import spread_recall as sr
 import brain as B
 DATE = re.compile(r"_\d{4}_\d{2}_\d{2}$")
 MAXSESS = 25
+LINK_RE = re.compile(r"\[\[([^\]]+?)\]\]")
+W_COACT, W_WIKI = 1.6, 1.0      # the reach evals' edge weights
+
+
+def _read_ts(p):
+    """A read's time from the ISO column (sub-second); the epoch column only when it will not parse. The epoch was
+    once rounded to the second, which put same-second reads in slug order (eval_event_boundaries.py says so)."""
+    try:
+        return datetime.fromisoformat(p[2].strip().replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return float(p[1])
+
+
+def wiki_edges():
+    """Wiki links between memories, as of now (the reach evals' 'wiki as-of-now'), keyed by file stem."""
+    tot = defaultdict(float)
+    for fn in os.listdir(MEM):
+        if not fn.endswith(".md"):
+            continue
+        src = fn[:-3]
+        try:
+            text = io.open(os.path.join(MEM, fn), encoding="utf-8", errors="replace").read()
+        except Exception:
+            continue
+        for m in LINK_RE.findall(text):
+            b = m.split("|")[0].strip()
+            b = b[:-3] if b.endswith(".md") else b
+            if b != src and os.path.isfile(os.path.join(MEM, b + ".md")):
+                tot[tuple(sorted((src, b)))] += W_WIKI
+    return tot
+
+
+def causal_graph(pre_rows, wiki):
+    """(adj, deg) for one split: the wiki links plus the co-reads of sessions read before the split, nothing later."""
+    tot = defaultdict(float, wiki)
+    by = defaultdict(set)
+    for _ts, slug, sess in pre_rows:
+        by[sess].add(slug)
+    for ss in by.values():
+        if 2 <= len(ss) <= MAXSESS:
+            for a, b in itertools.combinations(sorted(ss), 2):
+                tot[(a, b)] += W_COACT
+    adj, deg = defaultdict(list), defaultdict(float)
+    for (a, b), w in tot.items():
+        adj[a].append((b, w))
+        adj[b].append((a, w))
+        deg[a] += w
+        deg[b] += w
+    return adj, deg
 
 
 def norm(s):
@@ -147,13 +203,13 @@ def main():
         p = ln.rstrip("\n").split("\t")
         if len(p) >= 4:
             try:
-                rows.append((float(p[1]), p[0], p[3]))   # ts, slug, session (cols: slug,epoch,iso,session)
+                rows.append((_read_ts(p), p[0], p[3]))   # ts, slug, session (cols: slug,epoch,iso,session)
             except Exception:
                 pass
     rows.sort()
     idx = B._archived_index_lines()
     idx.update(sr._index_lines())
-    adj, deg = sr._load_graph()
+    wiki = wiki_edges()     # the graph is built per split below, not read from the live spread_edges.tsv
     sal = sr._load_salience()
     tier = B._tiers()
 
@@ -189,18 +245,22 @@ def main():
 
     splits = (0.60, 0.70, 0.80)
     ts_all = [r[0] for r in rows]
-    per_split_sessions = []
+    if not ts_all:
+        print("eval_fusion_weights: retrievals.tsv holds no reads - nothing measured")
+        return 1
+    per_split_sessions, per_split_graphs = [], []
     for sp in splits:
         T = ts_all[int(sp * len(ts_all))]
         post = [r for r in rows if r[0] >= T]
         per_split_sessions.append(sessions_from_trace(post))
+        per_split_graphs.append(causal_graph([r for r in rows if r[0] < T], wiki))
     print("eval_fusion_weights: sessions per split =", [len(s) for s in per_split_sessions],
           "| current blend =", CUR)
 
     results = {}
     for b in blends:
         per = []
-        for sess in per_split_sessions:
+        for sess, (adj, deg) in zip(per_split_sessions, per_split_graphs):
             per.append(score_blend(sess, idx, adj, deg, sal, tier, *b))
         avg_mrr = sum(p[2] for p in per) / len(per)
         avg_h10 = sum(p[0] for p in per) / len(per)
@@ -229,4 +289,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

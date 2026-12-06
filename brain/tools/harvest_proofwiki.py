@@ -12,6 +12,7 @@ attribution carried per entry.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import time
@@ -21,7 +22,12 @@ import urllib.request
 API = "https://proofwiki.org/w/api.php"
 UA = "math-brain-population/1.0 (research corpus build; contact: local)"
 RATE_S = 1.6
-OUT_DIR = r"~\math-brain-inbox\proofwiki-harvester"
+# the inbox: MATH_BRAIN_INBOX, else brain-data/inbox in this repository, else math-brain-inbox beside it
+_REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_INBOX = os.environ.get("MATH_BRAIN_INBOX") or next(
+    (p for p in (os.path.join(_REPO, "brain-data", "inbox"),) if os.path.isdir(p)),
+    os.path.join(os.path.dirname(_REPO), "math-brain-inbox"))
+OUT_DIR = os.path.join(_INBOX, "proofwiki-harvester")
 MAX_STATEMENT = 1500
 MIN_STATEMENT = 40
 
@@ -207,21 +213,25 @@ def main() -> int:
                     "source_id": f"proofwiki:{title}",
                     "url": "https://proofwiki.org/wiki/"
                     + urllib.parse.quote(title.replace(" ", "_")),
-                    "revision": "api-read-2026-08-02",
-                    "license": "CC-BY-SA-4.0",
+                    "revision": "api-read-%s" % time.strftime("%Y-%m-%d"),
+                    "license": "CC-BY-SA-3.0",    # ProofWiki's terms (RIGHTS.md)
                     "excerpt": None,
                 },
             }
         )
         print(f"OK   {title} -> {kind} ({len(statement)} chars)")
+    # the next free batch number, so a rerun never overwrites an earlier bundle
+    n = 1 + len([p for p in os.listdir(OUT_DIR) if p.startswith("bundle_") and p.endswith((".json", ".part"))])
+    while any(os.path.exists(os.path.join(OUT_DIR, "bundle_%03d%s" % (n, ext))) for ext in (".json", ".part")):
+        n += 1
     draft = {
         "spec": "mathbrain-draft-v1",
         "author_agent": "proofwiki-harvester",
-        "bundle_slug": "proofwiki-harvest-001",
+        "bundle_slug": f"proofwiki-harvest-{n:03d}",
         "entries": entries,
         "relations": [],
     }
-    out_path = f"{OUT_DIR}\\bundle_001.part"
+    out_path = os.path.join(OUT_DIR, f"bundle_{n:03d}.part")
     with open(out_path, "w", encoding="utf-8") as fh:
         json.dump(draft, fh, indent=1)
     print(f"\nwrote {out_path}: {len(entries)} entries, {len(skipped)} skipped")

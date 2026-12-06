@@ -168,7 +168,7 @@ Every feature below ships whole; the MODIFY items inside a feature are listed in
   the defaults, the skill, the push reminder (which names our mirror), the paper-release guard (which requires links
   to the creator's repos) and the graph-release script (which pushes to his repo). The three git pre-push
   guards (secret gate, push-cost guard, paper-release guard) are in the framework and installed nowhere today; the
-  installer sets them up.
+  installer does not set them up either (an open question: which repositories they would guard).
 - **Paper audit.** It launches through a pool of Claude accounts set up on one machine; it becomes a plain
   `claude -p` call.
 - **Backup.** The two-account cloud backup is generic code with every identifier the user's; it ships as an option,

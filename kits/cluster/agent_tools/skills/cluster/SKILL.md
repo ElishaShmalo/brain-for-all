@@ -9,8 +9,9 @@ Everything on the cluster goes through one tool:
 
     python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/tools/cluster.py --agent <your mesh id> --help   # every verb, by stage
 
-Below, `cluster.py X` is short for that command with the verb X (write it out in full in each call: the shell does not
-keep variables between calls).
+On Windows the command is `python`, not `python3` (there `python3` may be another interpreter, and a permission
+rule written for `python` does not match it). Below, `cluster.py X` is short for that command with the verb X (write
+it out in full in each call: the shell does not keep variables between calls).
 
 The cluster itself (its name, host, how the user logs in, the account, the partitions and their longest time limit,
 the job-hour budget, where run folders go, the Julia path, the module lines a submit script needs, where large data
@@ -19,7 +20,7 @@ may land) is in the site file, `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/agents_w
 cluster-specific value from there, never from memory.
 
 If the tool answers "the cluster kit is not set up", stop and tell the user in one line: the kit needs its setup step
-first (`python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain.py kit setup cluster`, which walks through SETUP.md). Do not
+first (`python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain.py kit setup cluster`, which walks through SETUP.md). Do not
 write a site file yourself outside that step.
 
 Raw `ssh <host> sbatch/scancel/srun` is blocked by a hook; the tool does the same with a ledger and the budget.

@@ -55,9 +55,11 @@ def main() -> int:
     real = ED.load_real()
     wiki = ED.wiki_pairs(real)
     idx = B._archived_index_lines(); idx.update(sr._index_lines())
-    emb = sr._load_embeddings()
+    # the deliberate path's own numpy loader: the hook loader returns a packed matrix that cannot be indexed by rows
+    emb = (sr.embedding_artifact.load_verified_embeddings(sr.EMB, sr.EMB_AUTHORITY, sr.MEM, sr.EXPECTED_EMB_MODEL)
+           if sr.embedding_artifact is not None else None)
     if not emb:
-        print("no embedding sidecar; cannot run"); return 1
+        print("no verified embedding sidecar; cannot run"); return 1
     idx_e, mat, _bias = emb
 
     rows = []  # (S, n_eff, rank, is_seed)

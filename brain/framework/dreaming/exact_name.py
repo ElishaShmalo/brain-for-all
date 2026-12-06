@@ -23,10 +23,12 @@ if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:])
     print(__doc__)
     sys.exit(0)
 import hashlib
+import io
 import json
 import os
 import re
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -56,7 +58,7 @@ ROLE_MIN = 15
 def _role_names():
     try:
         import subprocess
-        out = subprocess.run(["git", "-C", REPO, "ls-tree", "-r", "origin/main"], capture_output=True, timeout=120,
+        out = subprocess.run(["git", "-C", REPO, "ls-tree", "-r", "--full-tree", "origin/main"], capture_output=True, timeout=120,
                              creationflags=0x08000000 if os.name == "nt" else 0).stdout.decode("utf-8", "replace")
     except Exception:
         return set()
@@ -119,9 +121,10 @@ def build():
         read += 1
         new[e.name] = [mt] + _parse(txt)
     os.makedirs(LIVE, exist_ok=True)
-    with open(CACHE + ".tmp", "w", encoding="utf-8") as f:
+    fd, tmp = tempfile.mkstemp(dir=LIVE, prefix=".exact_names.", suffix=".tmp")
+    with io.open(fd, "w", encoding="utf-8") as f:
         json.dump(new, f)
-    os.replace(CACHE + ".tmp", CACHE)
+    os.replace(tmp, CACHE)
     role = _role_names()
     by = {}
     for key, (_mt, typ, desc, sup, names) in new.items():
@@ -137,9 +140,10 @@ def build():
         if len(cards) <= MAX_CARDS:
             best = sorted(cards, key=_rank)[0]
             idx[n] = [best[0], best[1][:260], len(cards)]
-    with open(INDEX + ".tmp", "w", encoding="utf-8") as f:
+    fd, tmp = tempfile.mkstemp(dir=LIVE, prefix=".exact_names_index.", suffix=".tmp")
+    with io.open(fd, "w", encoding="utf-8") as f:
         json.dump({"built": time.time(), "cards": len(new), "read": read, "role_names": len(role), "names": idx}, f)
-    os.replace(INDEX + ".tmp", INDEX)
+    os.replace(tmp, INDEX)
     return {"cards": len(new), "read": read, "names": len(idx), "role_names": len(role),
             "seconds": round(time.time() - t0, 1)}
 
@@ -175,6 +179,24 @@ def _index():
             _rebuild_in_background()
             _IDX[0] = {}
     return _IDX[0]
+
+
+STATE_KEEP_S = 7 * 86400
+
+
+def _sweep_state():
+    """Only its own session reads a state file: when a new session starts, drop the files a week old (one per
+    session was kept forever)."""
+    now = time.time()
+    try:
+        for e in os.scandir(STATE_DIR):
+            try:
+                if e.is_file() and now - e.stat().st_mtime > STATE_KEEP_S:
+                    os.remove(e.path)
+            except OSError:
+                continue
+    except OSError:
+        pass
 
 
 def arm(session, slug):
@@ -213,22 +235,26 @@ def line(data, text):
             spent = json.load(open(sp, encoding="utf-8"))
         except Exception:
             spent = {}
+            _sweep_state()
         for _k, n, (slug, desc, k) in hits:
             if slug in spent or slug in text:
                 continue
             a = arm(session, slug)
             spent[slug] = time.time()
-            with open(sp + ".tmp", "w", encoding="utf-8") as f:
+            # a session's subagents share its id and run this at once: a temp name of our own (S072 F6)
+            fd, tmp = tempfile.mkstemp(dir=STATE_DIR, prefix=".spent.", suffix=".tmp")
+            with io.open(fd, "w", encoding="utf-8") as f:
                 json.dump(spent, f)
-            os.replace(sp + ".tmp", sp)
+            os.replace(tmp, sp)
             with open(LOG, "a", encoding="utf-8") as f:
                 f.write("%.0f\t%s\t%s\t%s\t%s\n" % (time.time(), session, n, slug, a))
             if a == "held":
                 return ""
             more = "; %d scar cards are about it" % k if k > 1 else ""
-            return ("[exact-name] `%s` has a scar in the brain: %s (card %s%s; recall: python "
+            return ("[exact-name] `%s` has a scar in the brain: %s (card %s%s; recall: %s "
                     "~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/brain.py recall \"%s\")\n  (hint: exact-name trigger, first trial week - "
-                    "unjudged; a card is a question, not a verdict)" % (n, desc.strip()[:240], slug, more, n))
+                    "unjudged; a card is a question, not a verdict)" % (n, desc.strip()[:240], slug, more,
+                                                                        "python" if os.name == "nt" else "python3", n))
         return ""
     except Exception:
         return ""

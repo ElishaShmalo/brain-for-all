@@ -20,7 +20,7 @@ memory. Only what Claude Code itself reads stays in <HOME>/.claude: commands,
 settings.json, CLAUDE.md and the transcripts. brain_graph/bin/moved_paths.py lists every
 folder that moved there on 29 Nov 2026 and where it went.
 """
-import argparse, io, json, os, re, shutil, sys, time
+import argparse, io, json, os, re, shlex, shutil, sys, time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -151,7 +151,7 @@ def short_path(p):
         return p
 
 
-def portable_hooks(wiring, python, wake, fold=True):
+def portable_hooks(wiring, python, wake, fold=True, keep=()):
     """Make each generated hook command one string this machine can run.
 
     The template is written for Windows: commands start with a bare "python", the wake ritual
@@ -168,6 +168,11 @@ def portable_hooks(wiring, python, wake, fold=True):
     which keeps "args" as a list: there only the interpreter and the path separators change.
     The same install had 66 of its 81 dispatched entries pointing at "dreaming\\x.py", a file
     name that does not exist off Windows, so those hooks never ran either.
+
+    keep holds the expanded token values (the install's paths). The template writes them unquoted
+    ("python -s {{DREAMING}}/hook_dispatch.py"), so a home folder with a space in its name
+    was split into two arguments and the dispatcher and compaction hooks exited 2 on every event.
+    Each value with a space is held as one word while the command is split.
     """
     if not fold:
         win = os.name == "nt"
@@ -191,7 +196,8 @@ def portable_hooks(wiring, python, wake, fold=True):
                     if cmd in ("python", "python3", "py"):
                         cmd = python
                     elif cmd.startswith(("python ", "python3 ")):
-                        cmd = python + cmd[cmd.index(" "):]
+                        # the string form is split again before it runs: an interpreter with a space is quoted
+                        cmd = ('"%s"' % python if " " in python else python) + cmd[cmd.index(" "):]
                     h["command"] = cmd
                     n += json.dumps(h, sort_keys=True) != old
         return n
@@ -202,6 +208,7 @@ def portable_hooks(wiring, python, wake, fold=True):
     def join(argv):
         return subprocess.list2cmdline(argv) if win else " ".join(shlex.quote(x) for x in argv)
 
+    keep = sorted({k for k in keep if k and re.search(r"\s", k)}, key=len, reverse=True)
     n = 0
     for groups in wiring.get("hooks", {}).values():
         for g in groups:
@@ -209,7 +216,14 @@ def portable_hooks(wiring, python, wake, fold=True):
                 cmd = h.get("command", "")
                 args = h.pop("args", None)
                 if args is None:
-                    argv = shlex.split(cmd, posix=not win) if cmd else []
+                    held = cmd
+                    for i, k in enumerate(keep):
+                        held = held.replace(k, "\0%d\0" % i)
+                    argv = shlex.split(held, posix=not win) if held else []
+                    for i, k in enumerate(keep):
+                        argv = [x.replace("\0%d\0" % i, k) for x in argv]
+                    if win:     # posix=False keeps a quoted word's quotes, and list2cmdline would escape them
+                        argv = [x[1:-1] if len(x) > 1 and x[0] == x[-1] == '"' else x for x in argv]
                 else:
                     argv = [cmd] + [str(x) for x in args]
                 if not argv:
@@ -328,6 +342,9 @@ def home_literals(text, home):
     return out, len(edits)
 
 
+TOKEN_BROKEN = []       # installed .py files that stopped compiling when the tokens were expanded
+
+
 def copy_expand(src, dst, tok, apply_):
     n = 0
     for root, rel, f in source_files(src):
@@ -350,6 +367,22 @@ def copy_expand(src, dst, tok, apply_):
                                 out = fixed
                             except (SyntaxError, ValueError):
                                 pass
+                    if ext == ".py" and out != t and any(chr(92) in v for v in tok.values()):
+                        # A path token inside a non-raw string ("{{USERPROFILE}}/x") becomes "C:\Users\..." here, a
+                        # \U escape: the installed copy would not compile, and nothing said so.
+                        import warnings
+                        with warnings.catch_warnings():
+                            warnings.simplefilter("ignore")
+                            try:
+                                compile(out, dp, "exec")
+                            except (SyntaxError, ValueError) as e:
+                                try:
+                                    compile(t, sp, "exec")
+                                    print(f"  WARNING: {dp} does not compile after the install tokens were expanded"
+                                          f" ({e.__class__.__name__}: {e}); a path token sits in a non-raw string")
+                                    TOKEN_BROKEN.append(dp)
+                                except (SyntaxError, ValueError):
+                                    pass
                     io.open(dp, "w", encoding="utf-8", newline="").write(out)
                 except UnicodeDecodeError:
                     shutil.copy2(sp, dp)
@@ -440,32 +473,56 @@ def merge_hooks(settings_path, generated, apply_, absent_keys=None):
     have = cur.setdefault("hooks", {})
 
     def key(h):
-        return (_without_interpreter(h.get("command") or ""), tuple(h.get("args") or ()))
+        # quotes do not count: the Codex template now quotes the script path, and an install made before that must
+        # see its unquoted line as the same hook (rewritten in place below), not wire it a second time
+        return (_without_interpreter(h.get("command") or "").replace('"', ""), tuple(h.get("args") or ()))
+
+    def ungated_error_graph(h):
+        # the error-graph line from before its gate (error_graph\\hook.py run straight, no ERROR_GRAPH_GATE_FLAG check)
+        c, w = h.get("command") or "", h.get("commandWindows") or ""
+        return ("ERROR_GRAPH_RUNTIME_HINT" in c and "ERROR_GRAPH_GATE_FLAG" not in c) or \
+            re.search(r"error_graph[\\\\/]hook\.py", w) is not None
 
     added = 0
     swapped = 0
+    dropped = 0
     for event, groups in generated.get("hooks", {}).items():
         mine = have.setdefault(event, [])
+        if any("ERROR_GRAPH_GATE_FLAG" in (h.get("command") or "") for g in groups for h in g.get("hooks", [])):
+            # the gated error-graph line replaces the ungated one: drop the old line, so a re-run does not wire
+            # the error graph twice (the commands differ, so the key below cannot match them)
+            for g in mine:
+                keep = [h for h in g.get("hooks", []) if not ungated_error_graph(h)]
+                dropped += len(g.get("hooks", [])) - len(keep)
+                g["hooks"] = keep
+            mine[:] = [g for g in mine if g.get("hooks")]
         present = {}
         for g in mine:
             for h in g.get("hooks", []):
                 present.setdefault(key(h), h)
         for g in groups:
-            if all(key(h) in present for h in g.get("hooks", [])):
-                # Already wired. A re-install that picked another interpreter rewrites the command in place;
-                # keying on the full command instead would wire every hook a second time.
-                for h in g.get("hooks", []):
+            # Already wired hooks: a re-install that picked another interpreter rewrites the command in place;
+            # keying on the full command instead would wire every hook a second time.
+            for h in g.get("hooks", []):
+                if key(h) in present:
                     old = present[key(h)]
                     if old.get("command") != h.get("command"):
                         old["command"] = h.get("command")
                         swapped += 1
+            new_hooks = [h for h in g.get("hooks", []) if key(h) not in present]
+            if not new_hooks:
                 continue
+            # a group that holds a wired hook beside a new one adds only the new one (appending the whole group
+            # wired the old hook a second time)
+            g = dict(g, hooks=new_hooks)
             mine.append(g)
             for h in g.get("hooks", []):
                 present.setdefault(key(h), h)
             added += 1
     if swapped:
         print(f"  {swapped} existing hook command(s) moved to the new interpreter")
+    if dropped:
+        print(f"  {dropped} old ungated error-graph hook line(s) replaced by the gated one")
     new_keys = [k for k in (absent_keys or {}) if k not in cur]
     for k in absent_keys or {}:
         if k in new_keys:
@@ -473,7 +530,7 @@ def merge_hooks(settings_path, generated, apply_, absent_keys=None):
             print(f"  {k} {'set' if apply_ else 'would be set'} to {absent_keys[k]} in {settings_path} (it was absent)")
         else:
             print(f"  {k} already set in {settings_path}; left as it is")
-    if apply_ and (added or swapped or new_keys):
+    if apply_ and (added or swapped or dropped or new_keys):
         os.makedirs(os.path.dirname(settings_path), exist_ok=True)
         if os.path.exists(settings_path):
             bak = settings_path + ".bak-" + time.strftime("%Y%m%d-%H%M%S")
@@ -563,6 +620,19 @@ def merge_env(settings_path, values, apply_):
         io.open(tmp, "w", encoding="utf-8", newline="\n").write(json.dumps(cur, indent=2) + "\n")
         os.replace(tmp, settings_path)
     return added
+
+
+def generated_path(home, name):
+    """Where the generated hook wiring for this install goes: beside this installer (bootstrap/) when the checkout
+    belongs to the home being installed, as in a normal install or one run from an installed copy; otherwise under
+    that home's local folder. Writing it into the checkout whatever --home was left a scratch test install's paths in
+    the source tree's bootstrap/ files, the ones its README says to merge, and two installs overwrote each other."""
+    def norm(p):
+        return os.path.normcase(os.path.normpath(os.path.realpath(p)))
+    repo, h = norm(REPO), norm(home)
+    if repo == h or repo.startswith(h.rstrip(os.sep) + os.sep):
+        return os.path.join(REPO, "bootstrap", name)
+    return os.path.join(home, LOCAL, name)
 
 
 def main():
@@ -805,6 +875,8 @@ def main():
         for k, v in (("<BRAIN_HOME>", REPO), ("<MEMORY_DIR>", mem),
                      ("<VIEWS_DIR>", tok["{{VIEWS_DIR}}"]), ("<PARTNER>", a.partner)):
             t = t.replace(k, v)
+        if os.name != "nt":   # a Mac or Linux has no bare `python`: name the interpreter the hooks are wired to
+            t = re.sub(r"(?m)(^|[\s`(])python(?= )", lambda m: m.group(1) + shlex.quote(a.python), t)
         dest = os.path.join(claude, "CLAUDE.md")
         if os.path.exists(dest):
             dest = os.path.join(claude, "CLAUDE.brain.md")
@@ -820,11 +892,12 @@ def main():
     if os.path.exists(hooks_t):
         t = expand(io.open(hooks_t, encoding="utf-8").read(), tok, as_json=True)
         wiring = json.loads(t)
-        nfix = portable_hooks(wiring, a.python, wake_py)
+        nfix = portable_hooks(wiring, a.python, wake_py, keep=tok.values())
         t = json.dumps(wiring, indent=2) + "\n"
         print(f"  hook commands made runnable here: {nfix} rewritten for {a.python}")
-        outp = os.path.join(REPO, "bootstrap", "settings.hooks.generated.json")
+        outp = generated_path(home, "settings.hooks.generated.json")
         if a.apply:
+            os.makedirs(os.path.dirname(outp), exist_ok=True)
             io.open(outp, "w", encoding="utf-8", newline="\n").write(t)
         print(f"  hook wiring -> {outp}")
         sp = os.path.join(claude, "settings.json")
@@ -876,8 +949,9 @@ def main():
                     elif win_py != a.python and h.get("commandWindows", "").startswith(a.python + " "):
                         h["commandWindows"] = win_py + h["commandWindows"][len(a.python):]
                     n += 1
-        ct_out = os.path.join(REPO, "bootstrap", "hooks.codex.generated.json")
+        ct_out = generated_path(home, "hooks.codex.generated.json")
         if a.apply:
+            os.makedirs(os.path.dirname(ct_out), exist_ok=True)
             io.open(ct_out, "w", encoding="utf-8", newline="\n").write(json.dumps(cw, indent=2) + "\n")
         print(f"  codex hook wiring ({n} commands) -> {ct_out}")
         cp = os.path.join(home, ".codex", "hooks.json")
@@ -967,11 +1041,21 @@ def main():
             if m != "1":
                 print(f"  fix: {a.python} {fetch}   (the model, 133 MB), or re-run install with --fetch-models")
             if r != "1":
-                print(f"  fix: {a.python} -m pip install --user onnxruntime tokenizers")
+                # a Homebrew (or distro) Python is externally managed: pip refuses --user without this flag
+                try:
+                    em = subprocess.run([a.python, "-c", "import os, sysconfig; print(int(os.path.exists(os.path.join("
+                                         "sysconfig.get_path('stdlib'), 'EXTERNALLY-MANAGED'))))"],
+                                        capture_output=True, text=True, timeout=60).stdout.strip() == "1"
+                except Exception:
+                    em = False
+                print(f"  fix: {a.python} -m pip install --user {'--break-system-packages ' if em else ''}"
+                      "onnxruntime tokenizers")
 
     if not a.apply:
         print("\ndry-run only; re-run with --apply to write")
-    print(f"done ({total} files{' would be' if not a.apply else ''} installed)")
+    # the last line is the one a calling installer shows, so a broken copy is named here too
+    broken = f"; {len(TOKEN_BROKEN)} installed .py files do not compile (see WARNING above)" if TOKEN_BROKEN else ""
+    print(f"done ({total} files{' would be' if not a.apply else ''} installed){broken}")
 
 
 if __name__ == "__main__":

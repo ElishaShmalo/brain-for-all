@@ -141,15 +141,19 @@ def main():
             return
         if data.get("stop_hook_active"):
             return
-        tp = data.get("transcript_path") or ""
-        if not tp or not os.path.exists(tp):
-            return
-        with open(tp, "rb") as f:
-            f.seek(0, 2)
-            size = f.tell()
-            f.seek(max(0, size - 200000))
-            tail = f.read().decode("utf-8", "replace")
-        last = _last_assistant(tail)
+        # the payload carries the message this turn ends on; at Stop the transcript may not hold it yet, and its
+        # last assistant text is then the previous message
+        last = str(data.get("last_assistant_message") or "")
+        if not last.strip():
+            tp = data.get("transcript_path") or ""
+            if not tp or not os.path.exists(tp):
+                return
+            with open(tp, "rb") as f:
+                f.seek(0, 2)
+                size = f.tell()
+                f.seek(max(0, size - 200000))
+                tail = f.read().decode("utf-8", "replace")
+            last = _last_assistant(tail)
         if not last:
             return
         label = assess(last)

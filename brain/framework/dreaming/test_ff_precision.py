@@ -22,9 +22,10 @@ import sys
 import tempfile
 import types
 
-H = os.path.expanduser("~")
-IP = sys.argv[1] if len(sys.argv) > 1 else os.path.join(H, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming", "instinct_prime.py")
-sys.path.insert(0, os.path.join(H, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming"))
+# the instinct_prime.py beside this file by default, and its own folder for its siblings: the framework copy of this
+# test used to load the runtime copy, so it never checked the source it sits next to
+IP = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "instinct_prime.py")
+sys.path.insert(0, os.path.dirname(IP))
 spec = importlib.util.spec_from_file_location("ip_under_test", IP)
 ip = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ip)

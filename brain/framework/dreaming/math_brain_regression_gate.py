@@ -158,12 +158,15 @@ def _holder_alive(pid):
         return False
     try:
         import ctypes
-        h = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        h = k32.OpenProcess(0x1000, False, pid)
         if not h:
-            return False
+            # only "no such process" (ERROR_INVALID_PARAMETER) proves it gone; access denied (a gate of another user or
+            # an elevated task) is a live holder (6 Dec 2026: any failure read as gone)
+            return ctypes.get_last_error() != 87
         code = ctypes.c_ulong()
-        ctypes.windll.kernel32.GetExitCodeProcess(h, ctypes.byref(code))
-        ctypes.windll.kernel32.CloseHandle(h)
+        k32.GetExitCodeProcess(h, ctypes.byref(code))
+        k32.CloseHandle(h)
         return code.value == 259      # STILL_ACTIVE
     except Exception:
         pass
@@ -205,6 +208,23 @@ def _acquire_gate_lock():
         if _holder_alive(pid) and age < GATE_LOCK_STALE_S:
             return False, "another gate is running (pid %d, started %s, %.0f min ago)" % (
                 pid, time.strftime("%H:%M:%S", time.localtime(started)), age / 60.0)
+    if not held:
+        # No holder on file: take the lock with an exclusive create, so two gates started in the same second cannot
+        # both read "no holder" and both run (6 Dec 2026). A lock file that exists but does not parse is replaced
+        # below once it is a minute old (a creator mid-write is younger than that).
+        try:
+            fd = os.open(GATE_LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            try:
+                fresh = time.time() - os.path.getmtime(GATE_LOCK) < 60
+            except OSError:
+                fresh = True
+            if fresh:
+                return False, "another gate took the lock at the same moment"
+        else:
+            with io.open(fd, "w", encoding="utf-8") as fh:
+                json.dump({"pid": os.getpid(), "started": time.time()}, fh)
+            return True, None
     tmp = "%s.tmp.%d" % (GATE_LOCK, os.getpid())
     with io.open(tmp, "w", encoding="utf-8") as fh:
         json.dump({"pid": os.getpid(), "started": time.time()}, fh)
@@ -652,7 +672,9 @@ def _main_locked():
         import glob as _glob
         import sqlite3 as _sqlite3
         _led = os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/population/integration_ledger.jsonl")
-        _inbox = os.path.join(os.path.expanduser("~"), "math-brain-inbox")
+        # bundles land in brain-data/inbox/<contributor>/ since the 29 Nov move (~/math-brain-inbox is gone, so this
+        # counted 0 whatever was stuck); the ledger names them relative to that folder (masters-brain/bundle_...json)
+        _inbox = os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/inbox")
         _seen = {json.loads(l).get("draft") for l in io.open(_led, encoding="utf-8") if l.strip()} if os.path.exists(_led) else set()
         _bundles = _glob.glob(os.path.join(_inbox, "*", "bundle_*.json"))
         _never = [p for p in _bundles if os.path.relpath(p, _inbox).replace("\\", "/") not in _seen]

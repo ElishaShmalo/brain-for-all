@@ -6,7 +6,7 @@
 # launchctl bootout gui/$(id -u)/local.brain.errorgraphupload.
 set -u
 R=${EGU_STATE:-$HOME/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/agents_work/error-graph-upload}
-PY=${EGU_PY:-/Library/Frameworks/Python.framework/Versions/3.13/bin/python3}
+PY=${EGU_PY:-{{PYTHON}}}
 T=${0:A:h}
 mkdir -p $R/logs
 LOG=$R/logs/error_graph_upload.log

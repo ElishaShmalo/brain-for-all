@@ -12,11 +12,12 @@ Writes an audit report and a flagged-node worklist that becomes QA round 3.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
 
-BUILD = Path(r"~\{{BRAIN_PARENT}}\{{BRAIN_NAME}}")
+BUILD = Path(__file__).resolve().parents[1]    # the repository this tool sits in
 sys.path.insert(0, str(BUILD / "src"))
 sys.path.insert(0, str(BUILD / "tools"))
 
@@ -50,7 +51,10 @@ def store_body_health(body: str) -> str | None:
     return None
 
 STORE = BUILD / "local" / "population" / "brain.sqlite3"
-OUT_DIR = Path(r"~\math-brain-inbox\qa")
+# the inbox: MATH_BRAIN_INBOX, else brain-data/inbox in this repository, else math-brain-inbox beside it
+INBOX = Path(os.environ.get("MATH_BRAIN_INBOX") or next(
+    (p for p in (BUILD / "brain-data" / "inbox",) if p.is_dir()), BUILD.parent / "math-brain-inbox"))
+OUT_DIR = Path(os.environ.get("MATH_BRAIN_QA_DIR") or INBOX / "qa")
 REPORT = BUILD / "local" / "population" / f"corpus_audit_{time.strftime('%Y%m%dT%H%M%S')}.json"
 
 # Referee-cleared false positives (QA round 3 judged these correct as written);
@@ -99,7 +103,7 @@ PROBES = [
 
 
 def main() -> int:
-    with ResearchStore(STORE) as store:
+    with ResearchStore(STORE, read_only=True) as store:
         all_nodes = list(store.iter_nodes())
         edges = list(store.iter_edges())
     superseded = {e.target_id for e in edges if e.kind is EdgeKind.SUPERSEDES}

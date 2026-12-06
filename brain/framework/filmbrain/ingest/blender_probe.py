@@ -17,6 +17,12 @@ if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:])
     print(__doc__ or os.path.basename(__file__))
     raise SystemExit(0)
 
+# Inside Blender sys.argv is Blender's own command line, and the output path is what follows "--".
+# Without one the last argument is this script, which the dump would overwrite.
+_ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+if not _ARGS:
+    print("usage: blender --background --factory-startup --python blender_probe.py -- <out.json>")
+    raise SystemExit(2)
 
 
 def safe(fn, default=None):
@@ -120,7 +126,7 @@ for grp, cls_name in (("cycles", "CyclesRenderSettings"),
                           "desc": (p.description or "")[:250]})
     out.setdefault("settings", {})[grp] = props
 
-path = sys.argv[-1]
+path = _ARGS[0]
 with open(path, "w", encoding="utf-8") as f:
     json.dump(out, f, ensure_ascii=False)
 print("WROTE", path, "operators", len(ops))

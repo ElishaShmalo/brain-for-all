@@ -34,7 +34,11 @@ def main():
             f.write("\n".join(idx) + "\n")
         env = dict(os.environ, HOME=tmp, USERPROFILE=tmp, BRAIN_SLUG="t", BRAIN_BM25_INDEX=os.path.join(tmp, "bm25.json.gz"),
                    BRAIN_RECALL_LOG="0", BRAIN_RECALL_REFRESH="0", BRAIN_RECALL_QUERY_EMBED="0",
-                   BRAIN_RECALL_SERVER="0")
+                   BRAIN_RECALL_SERVER="0",
+                   # the temp HOME makes this memory folder the "live" one: its supersession cache, the recall cache
+                   # and the client log would otherwise be written beside the code, over the live ones
+                   BRAIN_SUPERSESSION_CACHE_DIR=tmp, BRAIN_RECALL_CACHE_DIR=os.path.join(tmp, "recall_cache"),
+                   BRS_CLIENT_LOG="0")
         env.pop("BRAIN_MEM_DIR", None)
         b = subprocess.run([sys.executable, "-c", "import bm25; bm25.build()"], cwd=HERE, env=env,
                            capture_output=True, text=True)

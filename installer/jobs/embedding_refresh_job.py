@@ -18,7 +18,10 @@ LOG = os.path.join(D, "logs", "embedding_refresh.log")
 def dream_running():
     """True when another process holds dream.lock (the dream runs these same steps)."""
     path = os.path.join(D, "dream.lock")
-    f = open(path, "a+")
+    try:
+        f = open(path, "a+")
+    except PermissionError:     # the Windows dream holds dream.lock with FileShare.None while it runs
+        return True
     try:
         if os.name == "nt":
             import msvcrt

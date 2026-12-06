@@ -12,7 +12,7 @@ otherwise. Read-only: it runs ps, lsof (macOS) or /proc (Linux), and git status 
 """
 import argparse, json, os, re, subprocess, sys
 
-PY = re.compile(r"^python[\d.]*(\.exe)?$", re.I)
+PY = re.compile(r"^pythonw?[\d.]*(\.exe)?$", re.I)
 
 
 def _run(cmd, cwd=None, timeout=20):
@@ -90,19 +90,21 @@ def _blob_on_remote(top, path):
 
 def git_state(path):
     """(repo root, state) for a file inside a git working tree, or None. state is one of
-    'modified', 'modified, on remote' (the same bytes are on a remote branch), 'untracked', 'unpushed' (HEAD is on no
-    remote branch), 'clean'."""
+    'modified', 'modified, on remote' (the same bytes are on a remote branch), 'untracked', 'ignored' (a .gitignore
+    rule hides it, so git holds none of it), 'unpushed' (HEAD is on no remote branch), 'clean'."""
     d = os.path.dirname(path)
     rc, top = _run(["git", "-C", d, "rev-parse", "--show-toplevel"])
     if rc != 0 or not top.strip():
         return None
     top = top.strip()
-    rc, st = _run(["git", "-C", top, "status", "--porcelain", "--", path])
+    rc, st = _run(["git", "-C", top, "status", "--porcelain", "--ignored", "--", path])
     if rc != 0:
         return None
     code = st[:2]
     if code == "??":
         return top, "untracked"
+    if code == "!!":
+        return top, "ignored"
     if code.strip():
         return top, ("modified, on remote" if _blob_on_remote(top, path) else "modified")
     rc, rem = _run(["git", "-C", top, "branch", "-r", "--contains", "HEAD"])

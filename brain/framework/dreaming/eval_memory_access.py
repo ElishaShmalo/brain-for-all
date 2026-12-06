@@ -320,6 +320,24 @@ def main():
         assert all(len(r["evidence_sha256"]) == 64 for r in written)
         checks += 1
 
+        # The Mac's shapes (every fixture above is Windows-shaped): a read by absolute POSIX path and by a ~/ path,
+        # with cat and sed -n, is a read_command; ls naming a file is not a read.
+        posix_mem = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "memory")
+        mac = os.path.join(td, "mac.jsonl")
+        _dump(mac, [{"timestamp": TS, "sessionId": CLAUDE_SESSION, "message": {"content": [
+            {"type": "tool_use", "id": "mac-cat", "name": "Bash",
+             "input": {"command": "cat %s/mu_mac_memory.md" % posix_mem}},
+            {"type": "tool_use", "id": "mac-sed", "name": "Bash",
+             "input": {"command": "cd /tmp && sed -n 1,40p ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/memory/nu_mac_memory.md"}},
+            {"type": "tool_use", "id": "mac-ls", "name": "Bash",
+             "input": {"command": "ls -la %s/xi_not_read.md" % posix_mem}},
+        ]}}])
+        mac_rows, _mac_stats = access.scan_claude([mac], cutoff=EPOCH - 60, end=EPOCH + 60)
+        mac_reads = {r["slug"] for r in mac_rows if r["access_kind"] == "read_command"}
+        assert mac_reads == {"mu_mac_memory", "nu_mac_memory"}, mac_reads
+        assert "xi_not_read" not in {r["slug"] for r in mac_rows}
+        checks += 1
+
     print("eval_memory_access: PASS (%d isolated checks; synthetic Claude/Codex/hook fixtures)" % checks)
     return 0
 

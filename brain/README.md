@@ -12,13 +12,15 @@ Nothing in the method is specific to mathematics. To build a brain for a company
 
 The brain lives in this repository, **https://github.com/{{UPSTREAM_OWNER}}/math-brain-public**, branch `main`. It comes with its own network: `export/population/` holds every card (89,410) and every typed link between them (126,854) as plain JSONL, about 470 MB, with counts and SHA-256 digests in `MANIFEST.json`. You do not need the rest of the repository to run it. Most of the 110,000 tracked files are research records under `results/` and `papers/`, so clone only the code and the store:
 
+Commands here are written `python3`; on Windows type `python` instead.
+
 ```bash
 git clone --filter=blob:none --sparse https://github.com/{{UPSTREAM_OWNER}}/math-brain-public
 cd math-brain-public
 git sparse-checkout set src tools agent_tools export config navigation
-python tools/import_store.py --out local/population/brain.sqlite3
-python agent_tools/math_recall.py "spectral gap relaxation time mixing time" --or "absolute spectral gap reversible Markov chain"
-python agent_tools/math_recall.py --id <card id from the output>
+python3 tools/import_store.py --out local/population/brain.sqlite3
+python3 agent_tools/math_recall.py "spectral gap relaxation time mixing time" --or "absolute spectral gap reversible Markov chain"
+python3 agent_tools/math_recall.py --id <card id from the output>
 ```
 
 You need Python 3.11 or newer; macOS ships 3.9 as `/usr/bin/python3`, so install a newer one there first. No `pip install` and no environment variables are needed: the tools find `src/` and the store from the checkout. On 5 November 2026 this ran from a fresh clone with an empty home directory: the import rebuilt 60,977 rows in 49 seconds with no row failing its digest, and the first search took 56 seconds on a busy laptop because it builds the prepared fast-recall state; later searches take a few seconds.
@@ -28,8 +30,8 @@ On Windows the sparse checkout above works as it is. A full checkout does not: a
 The repository has a small brain of its own as well. [navigation/](navigation/) holds one card for every file outside `results/` and `papers/`, one for each directory and README section, and a few concept cards, about 2,170 in all, joined by about 4,050 links. It answers "where is X and what do I open to use it" without walking the tree:
 
 ```bash
-python navigation/nav_query.py --entry
-python navigation/nav_query.py "dreaming" --or "turns repeated mistakes into reflexes"
+python3 navigation/nav_query.py --entry
+python3 navigation/nav_query.py "dreaming" --or "turns repeated mistakes into reflexes"
 ```
 
 Then, in this order:
@@ -49,7 +51,7 @@ repository, which is kept current. [docs/setup-with-brain-framework.md](docs/set
 gives the steps that join the two: install the framework, build the store, set
 `MATHBRAIN_STORE` and `MATHBRAIN_BUILD_SRC` so the framework's math hook finds it, and teach
 the agent the recall workflow. The framework's `docs/MACOS_INSTALL.md` covers a Mac.
-Running `python -m pytest` here tests `tests/` only; the framework's own suites run by
+Running `python3 -m pytest` here tests `tests/` only; the framework's own suites run by
 directory from `framework/`, as its README's "Verifying a copy" section shows.
 Answers to questions people have asked while setting up are in
 [docs/setup-questions-2026-11/](docs/setup-questions-2026-11/).
@@ -90,7 +92,7 @@ The method and the full tables for each are in [TESTS.md](TESTS.md), which start
 After the setup below, make one search call such as:
 
 ```bash
-python agent_tools/math_recall.py "spectral gap relaxation time mixing time" --or "absolute spectral gap reversible Markov chain" --or "relaxation time bounds total variation mixing"
+python3 agent_tools/math_recall.py "spectral gap relaxation time mixing time" --or "absolute spectral gap reversible Markov chain" --or "relaxation time bounds total variation mixing"
 ```
 
 Through MCP, send the same alternatives in the `wordings` array (up to three), then use `ids` to read the relevant cards.
@@ -237,11 +239,11 @@ The conjecture is open. The campaign proved that H ≤ 2(I − Var) + 2U for eve
 
 ```
 pip install -e .
-python tools/import_store.py --out local/population/brain.sqlite3
+python3 tools/import_store.py --out local/population/brain.sqlite3
 export MATHBRAIN_STORE=local/population/brain.sqlite3 MATHBRAIN_BUILD_SRC=src
-python agent_tools/math_recall.py "spectral gap relaxation time mixing time" --or "absolute spectral gap reversible Markov chain"
-python agent_tools/math_recall.py --id <card id>
-python agent_tools/math_walk.py <card id> --toward "mixing time lower bound"
+python3 agent_tools/math_recall.py "spectral gap relaxation time mixing time" --or "absolute spectral gap reversible Markov chain"
+python3 agent_tools/math_recall.py --id <card id>
+python3 agent_tools/math_walk.py <card id> --toward "mixing time lower bound"
 ```
 
 Every row in the store carries a digest of its content, and the reader refuses a row that no longer matches its digest. In this copy a file path on the machine that built the store is replaced by an opaque identifier of the form `urn:mb-local:<hash>`, a link into a private repository by `urn:mb-private:<hash>`, and the name of a private repository by the words "a private repository". The digest of every row changed this way is recomputed, and every row that refers to it by digest is updated to match, so every row in `export/population/` reproduces its digest on any machine. Thirty-four cards and seven links did not match their stored digest in the working store either; their digests are recomputed from their content as it stands. A row's identifier is retained to preserve citations, but sanitization can change its content digest. This is a derived release snapshot and does not demonstrate an append-only revision repair in the private store.

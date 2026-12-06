@@ -213,6 +213,10 @@ def hook():
     ok, why = decide(tail_records(path), sid, state=state)
     if not ok:
         return 0
+    if os.name != "nt":
+        # the helper can only type on Windows (type_into_console); elsewhere it polled for up to 20 minutes and then
+        # typed nothing, after this hook had said the session would compact. The autoCompactWindow compacts there.
+        return 0
     pid = session_process()
     if not pid:
         cp = os.environ.get("CLAUDE_PID", "")

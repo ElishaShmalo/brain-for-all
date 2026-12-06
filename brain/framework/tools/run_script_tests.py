@@ -69,6 +69,10 @@ def is_main_test(path):
     return any(isinstance(n, ast.If) and "__main__" in ast.unparse(n.test) for n in body)
 
 
+# wired hooks whose file name starts with test_, so discover() collects them: run with these arguments, not as a hook
+SELFTEST_ARGS = {"test_rigor_hook.py": ["--selftest"]}
+
+
 def discover():
     out = []
     for d in ("dreaming", os.path.join("brain_graph", "bin")):
@@ -93,7 +97,9 @@ def main():
     for p in paths:
         t = time.time()
         try:
-            r = subprocess.run([sys.executable] + flags + [p], cwd=os.path.dirname(p), capture_output=True, text=True,
+            # stdin=DEVNULL: a test never waits on the runner's terminal; a hook named test_* runs its own selftest
+            r = subprocess.run([sys.executable] + flags + [p] + SELFTEST_ARGS.get(os.path.basename(p), []),
+                               cwd=os.path.dirname(p), capture_output=True, text=True, stdin=subprocess.DEVNULL,
                                timeout=a.timeout, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             last = (r.stdout + r.stderr).strip().splitlines()[-1:]
             if r.returncode == 0:

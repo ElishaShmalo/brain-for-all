@@ -265,7 +265,8 @@ def main() -> int:
     if not args.out:
         ap.error("pass --out PATH or --roundtrip")
     out = args.out.resolve()
-    if out == STORE.resolve() and STORE.exists():
+    # samefile, not a string compare: a path spelled in another case names the same file on a case-blind disk
+    if STORE.exists() and (out == STORE.resolve() or (out.exists() and out.samefile(STORE))):
         raise SystemExit("refusing to overwrite the live store")
     if out.exists() and not args.force:
         raise SystemExit(f"{out} exists; pass --force to overwrite")

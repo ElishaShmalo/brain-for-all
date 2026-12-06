@@ -25,6 +25,7 @@ TERMINAL = {"COMPLETED", "FAILED", "CANCELLED", "TIMEOUT", "OUT_OF_MEMORY", "NOD
 HERE = os.path.dirname(os.path.abspath(__file__))
 BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))           # brain-data/hooks/cluster/ -> brain
 TOOL_PATH = os.path.join(BRAIN, "brain-data", "tools", "cluster.py")
+PY = "python" if os.name == "nt" else "python3"    # the command a printed line names (Windows has no python3)
 
 
 def kit():
@@ -133,7 +134,7 @@ def main():
             except OSError:
                 polled = "no poll yet (`cluster.py status` asks the cluster)"
             out.append(f"status: connection {conn}; {polled}; budget {left:.0f} of {tot:.0f} job-hours left in the last "
-                       f"{win:.0f} h. Tool: python3 {TOOL_PATH} --help (raw ssh sbatch is blocked).")
+                       f"{win:.0f} h. Tool: {PY} {TOOL_PATH} --help (raw ssh sbatch is blocked).")
         if out:
             sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
                                          "additionalContext": "[cluster] " + "\n[cluster] ".join(out)}}))

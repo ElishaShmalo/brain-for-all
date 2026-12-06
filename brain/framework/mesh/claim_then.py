@@ -22,6 +22,7 @@ exit codes:
 The claim is released on the way out whether the command succeeded or not, so a
 failing command cannot strand a lease.
 """
+import json
 import os
 import subprocess
 import sys
@@ -62,24 +63,34 @@ def main(argv):
          "--resource", resource, "--mode", mode, "--purpose", purpose],
         capture_output=True, text=True)
     out = (claim.stdout or "") + (claim.stderr or "")
-    if claim.returncode == 3 or "conflict" in out.lower():
+    # The exit code and the response's acquired list decide. A word scan of the output ("conflict" anywhere) called a
+    # granted claim a conflict when the agent id or resource held the word, and left that claim held.
+    if claim.returncode == 3:
         print("CLAIM CONFLICT on %s - command NOT run." % resource)
         print(out.strip()[:800])
         print("Message the holder, choose a disjoint scope, or wait. "
               "Do not bypass silently.")
         return 3
-    if claim.returncode != 0:
+    try:
+        data, _ = json.JSONDecoder().raw_decode(out[out.index("{"):])
+        acquired = data.get("acquired") or []
+    except (ValueError, IndexError, AttributeError):
+        acquired = []
+    if claim.returncode != 0 or not acquired:
         print("CLAIM FAILED (rc=%d) on %s - command NOT run." % (claim.returncode, resource))
         print(out.strip()[:800])
         return 4
+    # a claim the agent already held before this call (renewed in place) stays held afterwards
+    keep = all(isinstance(a, dict) and a.get("renewed") for a in acquired)
 
     try:
         rc = subprocess.run(cmd).returncode
     finally:
-        subprocess.run(
-            [sys.executable, MESH, "release", "--agent", agent,
-             "--resource", resource],
-            capture_output=True, text=True)
+        if not keep:
+            subprocess.run(
+                [sys.executable, MESH, "release", "--agent", agent,
+                 "--resource", resource],
+                capture_output=True, text=True)
     return rc
 
 

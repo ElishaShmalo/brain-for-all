@@ -706,7 +706,7 @@ def main(argv=None):
     if a.cmd == "rebuild":
         try:
             import psutil
-            psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
+            psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 10)
         except Exception:
             pass
         rebuilt, total, note = rebuild(a.store, out=a.out)
@@ -716,7 +716,7 @@ def main(argv=None):
     if a.cmd == "migrate":
         try:
             import psutil
-            psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
+            psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 10)
         except Exception:
             pass
         from_body, legacy, total, note = migrate(a.store)

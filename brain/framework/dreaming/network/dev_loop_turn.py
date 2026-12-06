@@ -7,7 +7,7 @@ no promotion of anything to live (that stays a deliberate, guarded step).
   python dev_loop_turn.py            # runs against the installed live network
 
 Read-mostly and cheap: grow folds only new events; the audits parse logs; cascade mining
-is a few seconds. Runs at BelowNormal. It never edits the live reflex cortex or settings -
+is a few seconds. Runs at BelowNormal (nice 10 off Windows). It never edits the live reflex cortex or settings -
 it MEASURES and RECORDS, so a human (or a later guarded turn) decides what to wire.
 """
 import io, os, sys, time
@@ -28,6 +28,11 @@ def main(argv=None):
             ctypes.windll.kernel32.GetCurrentProcess(), 0x00004000)
     except Exception:
         pass
+    if os.name != "nt":
+        try:
+            os.nice(max(0, 10 - os.nice(0)))    # the Mac governor lowers no process's priority
+        except OSError:
+            pass
 
     home = os.path.expanduser("~")
     net = os.path.join(home, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming", "network")

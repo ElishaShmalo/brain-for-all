@@ -46,8 +46,15 @@ CD = re.compile(r"(?:^|[;&|]\s*)cd\s+(\"[^\"]+\"|'[^']+'|[^\s;&|]+)")
 ABOUT = re.compile(r"brain\.py\s+(?:remember|recall|dream-about|node)|fleet_board\.py|checklist(?:_hook)?\.py|"
                    r"agent_mesh\.py|send_\w*mail\w*\.py|\bmail\.py|math_recall\.py|problem_recall\.py|"
                    r"citation_hooks[/\\]", re.I)
-# Credit the mathematicians in the development, writing and acknowledgment phases.
-DEVELOP_CMD = re.compile(r"(?:py|python)\S*\s+(?:-\S+\s+)*\S*problem_recall\.py", re.I)
+# The parts of a chained command: ABOUT vetoes only the part it is in, so `agent_mesh.py assert ... && git push` still
+# counts the push.
+SEGMENT = re.compile(r"&&|\|\||[;|\n]")
+QUOTED = re.compile(r'"(?:[^"\\]|\\.)*"|\'[^\']*\'')   # a separator inside quotes is text (a note, a message body)
+_MASK = str.maketrans(";&|\n", "\x01\x02\x03\x04")
+_UNMASK = str.maketrans("\x01\x02\x03\x04", ";&|\n")
+# Credit the mathematicians in the development, writing and acknowledgment phases. The interpreter is a word of its own:
+# the "py" ending another file name (`ls guard.py problem_recall.py`) does not run anything.
+DEVELOP_CMD = re.compile(r"(?<![\w.])(?:py|python)\S*\s+(?:-\S+\s+)*\S*problem_recall\.py", re.I)
 TEX_DEVELOP = re.compile(r"\\begin\{(?:theorem|lemma|proposition|corollary|proof|conjecture)\*?\}", re.I)
 TEX_WRITING = re.compile(r"\\begin\{abstract\}|\\section\*?\{\s*(?:Introduction|Background|Main results|"
                          r"Related work|Prior work)", re.I)
@@ -115,13 +122,23 @@ def channels(p):
         if PROMPT_PUB.search(t) and PROMPT_WHERE.search(t):
             ch.add("prompt")
         return ch, t[:200]
+    if ev == "PostToolUse":
+        # the same call was judged at PreToolUse; judging it again after it ran would show the held checks after the
+        # upload and spend their cool-down, so the next real publish step would skip them
+        return ch, ""
     command = str(ti.get("command") or "")
     if tool in ("Bash", "PowerShell"):
         if DEVELOP_CMD.search(HEREDOC.sub(" ", command)):
             ch.add("develop")  # work on an open problem starts: the credit ledger starts here
             return ch, command[:200]
-        if ABOUT.search(command):
-            return ch, command[:200]
+        # a heredoc or a quoted string stays with the part that holds it (its separators are masked while the command
+        # is split)
+        full = command
+        masked = HEREDOC.sub(lambda m: m.group(0).translate(_MASK), full)
+        masked = QUOTED.sub(lambda m: m.group(0).translate(_MASK), masked)
+        command = " ; ".join(s for s in SEGMENT.split(masked) if not ABOUT.search(s)).translate(_UNMASK)
+        if not command.strip():
+            return ch, full[:200]
         if GIT_PUB.search(command):
             cds = CD.findall(command)
             d = _win(cds[-1]) if cds else str(p.get("cwd") or os.getcwd())
@@ -135,7 +152,7 @@ def channels(p):
         if RG_ACT.search(command):
             ch.add("researchgate")
         return ch, command[:200]
-    if tool.startswith("mcp__claude-in-chrome__") or tool.startswith("mcp__Claude_Browser__"):
+    if tool.startswith(("mcp__claude-in-chrome__", "mcp__Claude_Browser__", "mcp__remote-devices__Claude_Browser__")):
         blob = json.dumps(ti, ensure_ascii=False).lower()
         if "zenodo.org" in blob:
             ch.add("zenodo")

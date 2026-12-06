@@ -32,7 +32,7 @@ from collections.abc import Mapping
 
 FORMAT = 1
 #: the retrieve() / _channel_scores() this module mirrors (math-brain-build src/math_brain/retrieval.py, 12 Oct 2026)
-PIN_RETRIEVAL = "4930c1b233d8f8ad0b90dc131b1fc8712794e2f3c4e0b62bf92a132847464565"
+PIN_RETRIEVAL = "a10fafeddd2989abd704ed6b3cad7e9627536ab79f0a304a56d7ce7763382302"
 #: the query encoder whose ONNX session the Encoder thread builds ahead of time
 PIN_QUERY_EMBED = "855b962e6c462ef151ce9c9417208214bd13750af26ee35bb5c5d6dd3cae57d8"
 KEEP_FILES = 4   # prepared states kept at most; an evaluation arm with other dials is one more
@@ -236,6 +236,20 @@ def _read_store(store_path):
     return nodes, edges, caught
 
 
+def _edge_top(store_path):
+    """The edges table's last rowid, read before the build reads the store, or None when the table is not
+    append-only (max rowid != count) or cannot be read. fastrecall_delta's new-links lane starts after it; without it
+    every extend of a new state scanned the whole links table. Read first, it is at or below what the build saw, and
+    the lane skips a link the state already lists."""
+    try:
+        from math_brain.store import ResearchStore
+        with ResearchStore.open_read_only(store_path) as store:
+            top = store.connection.execute("SELECT max(rowid), count(*) FROM edges").fetchone()
+        return int(top[0]) if top and top[0] is not None and top[0] == top[1] else None
+    except Exception:
+        return None
+
+
 def _heavy_from(nodes, edges, title):
     rows = tuple((e.source_id, e.target_id, e.kind.value, e.rationale, e.weight, json.dumps(e.metadata), e.id,
                   e.schema_version, e.created_at) for e in edges)
@@ -247,6 +261,7 @@ def build(store_path, R, derive):
     """Read the store once through the live readers and prepare everything a search needs. Returns (state, heavy), or
     (None, why) when the fast path must not be used for this store."""
     from math_brain.models import EdgeKind, GraphEdge, GraphNode, NodeKind
+    edge_top = _edge_top(store_path)
     nodes, edges, caught = _read_store(store_path)
     if caught:
         return None, "the store read warned"
@@ -340,6 +355,8 @@ def build(store_path, R, derive):
         "title_weight": title_weight,
         "tool": tool,
     }
+    if edge_top is not None:
+        state["edge_top"] = edge_top
     return state, _heavy_from(nodes, edges, tool["title"])
 
 
@@ -996,7 +1013,10 @@ def open_prepared(store_path, R, derive, caller, stale_s=None):
             if prepared is None:
                 return None
         _MEMO.clear()
-        _MEMO[key] = prepared
+        # only a state that is this store state is kept for the next call: one served behind the store (an extend
+        # refused inside the window) would be found under the current key and served past the window
+        if prepared.key == key:
+            _MEMO[key] = prepared
         STATUS["fast"] = True
         _debug("fast: %s %s%s" % ("built" if STATUS["built"] else "loaded", path,
                                   " (%d s behind the store)" % STATUS["stale_s"] if STATUS["stale_s"] else ""))

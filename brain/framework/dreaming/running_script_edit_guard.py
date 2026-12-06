@@ -24,16 +24,18 @@ RUNNERS = {"bash", "sh", "bash.exe", "sh.exe", "source", ".", "dash", "zsh"}
 
 def norm(p, cwd=None):
     p = p.strip("\"'")
-    # Git Bash spellings: ~ is home, /tmp is the Windows temp folder, /c/... is C:/...
+    # Git Bash spellings (Windows only): ~ is home, /tmp is the Windows temp folder, /c/... is C:/...
     if p.startswith("~"):
         p = os.path.expanduser(p)
-    elif p == "/tmp" or p.startswith("/tmp/"):
+    elif os.name == "nt" and (p == "/tmp" or p.startswith("/tmp/")):
         tmp = os.environ.get("TEMP") or os.path.join(os.path.expanduser("~"), "AppData", "Local", "Temp")
         p = tmp + p[4:]
-    m = re.match(r"^/([a-zA-Z])(/.*)?$", p)
+    m = re.match(r"^/([a-zA-Z])(/.*)?$", p) if os.name == "nt" else None
     if m:
         p = m.group(1).upper() + ":" + (m.group(2) or "/")
-    if not re.match(r"^[a-zA-Z]:[\\/]", p):
+    # absolute: a drive-letter path on Windows, a /-rooted one elsewhere (only drive letters counted, so on macOS
+    # every path came back None and the guard could never deny)
+    if not (re.match(r"^[a-zA-Z]:[\\/]", p) if os.name == "nt" else os.path.isabs(p)):
         if not cwd:
             return None
         p = os.path.join(cwd, p)
@@ -99,7 +101,7 @@ def running_on(target):
     exact, loose = [], []
     for p in psutil.process_iter(["name"]):
         n = (p.info.get("name") or "").lower()
-        if n not in ("bash.exe", "sh.exe", "bash", "sh", "dash.exe") or p.pid in me:
+        if n not in ("bash.exe", "sh.exe", "bash", "sh", "dash.exe", "dash", "zsh") or p.pid in me:
             continue
         try:
             argv = p.cmdline()

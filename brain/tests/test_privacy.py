@@ -116,7 +116,12 @@ def test_alternate_stream_and_device_alias_syntax_is_denied(tmp_path: Path) -> N
 
     assert source_result.code == "unsafe-path-syntax"
     assert output_result.code == "unsafe-path-syntax"
-    assert network_result.code == "unsafe-path-syntax"
+    if os.name == "nt":
+        assert network_result.code == "unsafe-path-syntax"
+    else:
+        # off Windows the string is a relative file name with backslashes, not a network path: it is still refused
+        assert not network_result.allowed
+        assert network_result.code in {"unsafe-path-syntax", "unresolvable"}
 
 
 def test_public_output_must_use_public_prefix(tmp_path: Path) -> None:
@@ -345,11 +350,12 @@ def test_local_derivations_cannot_escape_or_overwrite(tmp_path: Path) -> None:
     destination = derived_root / "finding.json"
 
     created = write_local_derivation(destination, b"{}", manifest=manifest)
+    (tmp_path / "docs").mkdir()   # an existing folder, so the call reaches the containment test
     outside = check_local_derivation_output(tmp_path / "docs" / "finding.json", manifest=manifest)
 
     assert created.read_bytes() == b"{}"
     assert not outside.allowed
-    assert outside.code in {"outside-local-audit", "unresolvable"}
+    assert outside.code == "outside-local-audit"
     with pytest.raises(PrivacyViolation) as error:
         write_local_derivation(destination, b"changed", manifest=manifest)
     assert error.value.code == "output-exists"

@@ -28,6 +28,20 @@ The source worktree and index are never mutated by a backup run.
 
 ## One-time setup
 
+The layer ships not set up. It is written for one deployment, and the setup below cannot succeed until that
+deployment's own values are filled in:
+
+- the two pinned receipt keys: `trust/primary-receipt-signing.pub` and `trust/secondary-receipt-signing.pub` are
+  not shipped. Each is the PEM public key of that account's RSA signing key (KMS GetPublicKey returns DER;
+  convert it to PEM, for example with `openssl pkey -pubin -inform DER`).
+- `backup_brain.py`: the account ids, KMS key ids and key fingerprints in `PINNED_SIGNERS`,
+  `PINNED_SIGNER_SHA256` and `PINNED_ENCRYPTION_KEYS` (each fingerprint is the SHA-256 of the key's DER form,
+  as `trust/README.md` lists them), and the default bucket names, are `<...>` placeholders.
+- `bootstrap_s3.ps1`: the default `-Bucket` is a placeholder too; pass a real name.
+
+Until then `backup_brain.py run` cannot pin or verify a signer. The setup and the scheduled task are
+Windows-only (PowerShell, Task Scheduler, wscript); nothing here schedules it on macOS or Linux.
+
 Use the agent-mesh claims required by the machine-wide instructions. The AWS
 CLI profiles must have access to the already-created encryption/signing KMS
 keys, and the two pinned public-key files under `trust/` must match them.
@@ -56,7 +70,8 @@ The installer pins the current Python executable in local runtime state. The
 hidden wrapper runs BelowNormal and waits (without doing backup work) until the
 compute governor reports `open` or `owner_away_open`; the Python runner checks
 the governor again before capture, bundling, and upload.
-Verify the installed task with `<HOME>\flash_hunt.ps1` at a polling
+Verify the installed task with the framework's `tools\flash_hunt.ps1` (installed at
+`<HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\framework-tree\tools\flash_hunt.ps1`) at a polling
 interval of 50 ms or less before calling it safe.
 
 ## Back up and verify

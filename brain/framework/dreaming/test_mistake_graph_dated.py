@@ -62,6 +62,9 @@ def old_parser_path(tmp):
     repo = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "brain-repo")
     blob = subprocess.run(["git", "-C", repo, "show", "91e123ea40:12_cognitive_architecture/dreaming/mistake_graph.py"],
                           capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    if "def parse_corrections" not in blob:
+        # 91e123ea40 exists only in the Windows history; a Mac brain-repo or a fresh install has no copy of it
+        return None
     p = os.path.join(tmp, "mistake_graph_old.py")
     open(p, "w", encoding="utf-8").write(blob)
     return p
@@ -70,12 +73,20 @@ def old_parser_path(tmp):
 def main():
     tmp = tempfile.mkdtemp(prefix="mg_test_")
     new = load(os.path.join(DR, "mistake_graph.py"), "mg_live")
-    old = load(old_parser_path(tmp), "mg_old")
+    op = old_parser_path(tmp)
     ids = {"a_fix_at_one_site_is_a_note"}
-    ro, _ = old.parse_corrections(ids, raw=TEXT)
     rn, _ = new.parse_corrections(ids, raw=TEXT)
-    so, sn = {r["id"] for r in ro}, {r["id"] for r in rn}
-    check("1 every record the old parser made keeps its id", so <= sn, "missing %d" % len(so - sn))
+    sn = {r["id"] for r in rn}
+    if op is None:
+        # without the old parser, its records are the two bold entries of TEXT (the only form it read)
+        print("SKIP 1 the old parser (brain repository 91e123ea40) is not in this git history; pass its path. "
+              "2-6 take the bold entries as the old records")
+        so = {r["id"] for r in rn if r["header"].startswith(("2026-08-12 morning", "2026-07-11"))}
+    else:
+        old = load(op, "mg_old")
+        ro, _ = old.parse_corrections(ids, raw=TEXT)
+        so = {r["id"] for r in ro}
+        check("1 every record the old parser made keeps its id", so <= sn, "missing %d" % len(so - sn))
     dated = [r for r in rn if r["id"] not in so]
     heads = [r["header"] for r in dated]
     check("2 the three column-0 dated entries become records", len(dated) == 3, str(heads))
@@ -88,7 +99,7 @@ def main():
           str(heads))
     n = [r for r in dated if r["wrong"].startswith("a test wrote into the live table")]
     check("6 an entry without a rule is kept, with an empty lesson", bool(n) and n[0]["lesson"] == "", str(n))
-    print("%d of 6 controls pass" % (6 - len(FAILS)))
+    print("%d of %d controls pass" % ((6 if op else 5) - len(FAILS), 6 if op else 5))
     return 1 if FAILS else 0
 
 

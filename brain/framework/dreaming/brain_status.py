@@ -161,6 +161,10 @@ def identity_health():
     spec = importlib.util.spec_from_file_location("_wake_brain", os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "wake_brain.py"))
     wb = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(wb)
+    if not hasattr(wb, "anchor_problems") or not hasattr(wb, "ANCHORS"):
+        # the Mac's wake_brain.py has no anchor gate; say so instead of dropping the panel without a word
+        print("\nIDENTITY  not checked: this wake_brain.py has no anchor check (anchor_problems / ANCHORS)")
+        return
     bad = wb.anchor_problems()
     n = len(wb.ANCHORS)
     print("\nIDENTITY  %d/%d anchors intact" % (n - len(bad), n) + ("  <-- " + "; ".join(bad[:3]) if bad else ""))
@@ -201,14 +205,19 @@ def dream_health():
     if not os.path.isdir(logs):
         return
     # stamp is date_time (20260710_193002); a REM retry adds a .retryN suffix but shares the base .log
-    pat = re.compile(r"dream_(\d{8}_\d{6})(?:\.retry\d+)?\.out\.json$")
+    # a dream that writes only its .log (the Mac's) counts too: the panel and its STALE alarm were never shown there
+    pat = re.compile(r"dream_(\d{8}_\d{6})(?:\.retry\d+)?\.(?:out\.json|log)$")
     cands = [(f, pat.match(f).group(1)) for f in os.listdir(logs) if pat.match(f)]
     if not cands:
         return
     latest, stamp = max(cands, key=lambda fs: os.path.getmtime(os.path.join(logs, fs[0])))
+    outs = [f for f, s in cands if s == stamp and f.endswith(".out.json")]
     rem = "unknown"
     try:
-        raw = io.open(os.path.join(logs, latest), encoding="utf-8", errors="replace").read()
+        if not outs:
+            raise OSError("no REM result file")
+        raw = io.open(os.path.join(logs, max(outs, key=lambda f: os.path.getmtime(os.path.join(logs, f)))),
+                      encoding="utf-8", errors="replace").read()
         i = raw.find("{")
         if i >= 0:
             j = json.loads(raw[i:])
@@ -321,7 +330,10 @@ def main():
         d = json.load(io.open(os.path.expanduser("~/.claude/settings.json"), encoding="utf-8"))
         rows = []
         for ev, gs in d.get("hooks", {}).items():
-            names = [os.path.basename(a) for g in gs for h in g.get("hooks", []) for a in h.get("args", []) if a.endswith((".py", ".ps1"))]
+            # a hook names its script in args (an args-style entry) or inside its command string (every entry here)
+            names = [os.path.basename(a.strip("\"'")) for g in gs for h in g.get("hooks", [])
+                     for a in list(h.get("args", [])) + re.findall(r"[^\s\"']+\.(?:py|ps1)\b", h.get("command") or "")
+                     if a.strip("\"'").endswith((".py", ".ps1"))]
             rows.append("  %-16s %s" % (ev, ", ".join(names)))
         print("\nHOOKS (%d events)" % len(rows))
         for r in rows:
@@ -379,7 +391,8 @@ def main():
     # debt, and how the gut is doing against real failures (with the ERN's own false-alarm rate).
     print("\nFACULTIES")
     try:
-        cur = io.open(os.path.join(BRAIN, "CURIOSITY.md"), encoding="utf-8").read()
+        _cv = os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "brain-views", "CURIOSITY.md")
+        cur = io.open(_cv if os.path.exists(_cv) else os.path.join(BRAIN, "CURIOSITY.md"), encoding="utf-8").read()
         gaps = [l for l in cur.splitlines() if l.startswith("- **[")]
         if gaps:
             top = re.sub(r"\s*_\(pull [0-9.]+\)_\s*$", "", gaps[0]).replace("**", "").lstrip("- ")

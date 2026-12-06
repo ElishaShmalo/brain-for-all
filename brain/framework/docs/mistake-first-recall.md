@@ -85,8 +85,8 @@ reason the floor is a contract here rather than a tuning choice.
 
 ## Status
 
-Using the readiness vocabulary of `docs/SECURITY-READINESS.md` (Proven,
-Partial, Open, Contradicted):
+Using a four-word readiness vocabulary (Proven, Partial, Open, Contradicted; its
+source document, `docs/SECURITY-READINESS.md`, is not part of this tree):
 
 - **Proven — fail-open identity.** With the artifact absent, corrupt, or
   irrelevant, delivered output is byte-identical to the pre-tilt pipeline.

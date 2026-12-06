@@ -48,7 +48,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 FORMAT = "ghdata-manifest/1"
 API = "https://api.github.com"
@@ -59,7 +59,7 @@ SKIP_NAMES = {".DS_Store", "Thumbs.db"}
 STAMPS = ".ghdata"                 # inside DATA_ROOT: one empty file per extracted shard
 CHUNK = 1 << 20
 BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tools/ghdata/ -> brain
-SETUP = f"python {os.path.join(BRAIN, 'brain.py')} kit setup ghdata"
+SETUP = f"{'python' if os.name == 'nt' else 'python3'} {os.path.join(BRAIN, 'brain.py')} kit setup ghdata"
 NOT_SET_UP = 5
 GATED = {"pack", "publish", "site"}   # the verbs that refuse while the kit is not set up; fetch, verify and status
                                      # read only a manifest, so a copy in a project or on a cluster runs them anywhere
@@ -305,8 +305,9 @@ def token():
     for k in ("GITHUB_TOKEN", "GH_TOKEN"):
         if os.environ.get(k):
             return os.environ[k]
-    if shutil.which("gh"):
-        r = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True)
+    gh = os.environ.get("GHDATA_GH") or "gh"     # the CLI the hooks use too (ghdata_common.GH); the tests point it away
+    if shutil.which(gh):
+        r = subprocess.run([gh, "auth", "token"], capture_output=True, text=True)
         if r.returncode == 0 and r.stdout.strip():
             return r.stdout.strip()
     return None
@@ -502,10 +503,15 @@ def cmd_verify(a):
                 w = want.setdefault(u, [0, 0])
                 w[0] += n
                 w[1] += b
+        match = m.get("match")
         for u, (n, b) in sorted(want.items()):
             d = dest / u
             files = [f for f in (d.iterdir() if d.is_dir() else []) if f.is_file()
                      and f.name not in SKIP_NAMES and not f.name.startswith("._")]
+            if match:
+                # a --match pack holds only the matching files of a directory: count those, as pack chose them
+                rel = PurePosixPath(u).relative_to(m["dataset"]).as_posix()
+                files = [f for f in files if any(t in f"{rel}/{f.name}" for t in match)]
             got_n, got_b = len(files), sum(f.stat().st_size for f in files)
             if (got_n, got_b) != (n, b):
                 bad += 1

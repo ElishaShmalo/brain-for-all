@@ -854,9 +854,9 @@ POSTURE_HEAD = (
 )
 # Lean is installed on the laptop only; elsewhere the hint would send an agent to a checker that is not there.
 _LEAN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lean_check.py").replace("\\", "/")
-_LEAN_HINT = (('Lean on this machine: python %s --stmt "example ... := by ..." (Mathlib; --core for a '
+_LEAN_HINT = (('Lean on this machine: %s %s --stmt "example ... := by ..." (Mathlib; --core for a '
                'Nat/Int/List statement); COMPILED is not a certificate and COMPILE_FAILED is not a '
-               'counterexample. ') % _LEAN
+               'counterexample. ') % ("python" if os.name == "nt" else "python3", _LEAN)
               if os.path.isdir(os.path.expanduser("~/.elan")) or os.environ.get("LEAN_CHECK_FORCE") else
               'No Lean toolchain on this machine (no ~/.elan): do not claim a Lean check here. ')
 POSTURE_REST = (

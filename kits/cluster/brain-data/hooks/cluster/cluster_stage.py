@@ -33,6 +33,7 @@ TOOL_RE = re.compile(r"tools[/\\]cluster\.py\b")
 HERE = os.path.dirname(os.path.abspath(__file__))
 BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))           # brain-data/hooks/cluster/ -> brain
 TOOL_PATH = os.path.join(BRAIN, "brain-data", "tools", "cluster.py")
+PY = "python" if os.name == "nt" else "python3"    # the command a printed line names (Windows has no python3)
 
 
 def kit():
@@ -143,7 +144,7 @@ def after(verb, args, text, login):
     if verb in ("submit", "resubmit") and o == "ok" and "submitted job" in text:
         ids = re.findall(r"submitted job (\d+)", text)
         out.append(f"next: note job {', '.join(ids)} on your checklist task, then start "
-                   f"`python3 {TOOL_PATH} wait {' '.join(ids)}` with run_in_background. "
+                   f"`{PY} {TOOL_PATH} wait {' '.join(ids)}` with run_in_background. "
                    f"About an hour after it starts, check its health (tail, count, errors).")
     elif verb == "wait" and "all ended:" in text:
         out.append("audit before fetching: compare the number of output files with the plan's total "

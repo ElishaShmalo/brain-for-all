@@ -16,8 +16,10 @@ The short version: an agent with the store answers questions about past work fas
 
 After the setup below, make one search call such as:
 
+Commands here are written `python3`; on Windows type `python` instead.
+
 ```bash
-python agent_tools/math_recall.py "spectral gap relaxation time mixing time" --or "absolute spectral gap reversible Markov chain" --or "relaxation time bounds total variation mixing"
+python3 agent_tools/math_recall.py "spectral gap relaxation time mixing time" --or "absolute spectral gap reversible Markov chain" --or "relaxation time bounds total variation mixing"
 ```
 
 Through MCP, send the same alternatives in the `wordings` array (up to three), then use `ids` to read the relevant cards.
@@ -28,9 +30,9 @@ Through MCP, send the same alternatives in the `wordings` array (up to three), t
 
 ```
 pip install -e .
-python tools/import_store.py --out local/population/brain.sqlite3
+python3 tools/import_store.py --out local/population/brain.sqlite3
 export MATHBRAIN_STORE=$PWD/local/population/brain.sqlite3 MATHBRAIN_BUILD_SRC=$PWD/src
-python agent_tools/math_recall.py spectral gap of the random transposition walk
+python3 agent_tools/math_recall.py spectral gap of the random transposition walk
 ```
 
 The import takes about a minute on a laptop and writes a database of well over 100 MB with some 61,000 rows; it ends by reporting how many rows fail their stored digest, which should be none. If the last line prints cards with ids, the store works; the first search takes longer than later ones while the caches fill. The meaning channel needs an ONNX export of the encoder (see [agent_tools/README.md](agent_tools/README.md)); without it recall runs on words and links and is still usable.
@@ -107,7 +109,7 @@ For a single card in your own working copy of the store (the one built by `tools
 
 ```
 export PYTHONPATH=$PWD/src
-python -m math_brain.cli add-claim local/population/brain.sqlite3 \
+python3 -m math_brain.cli add-claim local/population/brain.sqlite3 \
   "The random transposition walk on the symmetric group S_n has spectral gap 2/n." \
   --kind theorem --domain "probability/random walks"
 ```
@@ -115,7 +117,7 @@ python -m math_brain.cli add-claim local/population/brain.sqlite3 \
 It prints the new card's id and digest. The kind is one of `concept`, `definition`, `lemma`, `theorem`, `proof_attempt`, `conjecture`, `computation`, `heuristic`, `example` and `counterexample`. A card added this way enters unverified and carries no links; links and provenance come with a packet. To see the card at once, search with the prepared state switched off for that call:
 
 ```
-MATH_RECALL_FAST_STALE_S=0 python agent_tools/math_recall.py "spectral gap of the random transposition walk"
+MATH_RECALL_FAST_STALE_S=0 python3 agent_tools/math_recall.py "spectral gap of the random transposition walk"
 ```
 
 Without that setting a search may answer from a state up to 45 minutes old and miss the new card ([fast recall](agent_tools/README.md#fast-recall)). Section 7 of the paper ([07_writeback.tex](papers/math-brain-2026-10-24/sections/07_writeback.tex)) describes the gates a packet passes before it joins the shared store; a card added with `add-claim` passes none of them and stays in your copy.
@@ -131,8 +133,8 @@ Everything above is written for the mathematics store, but the workflow does not
 **As a shell command.** The starter's `recall.py` takes the same arguments as `math_recall.py`:
 
 ```
-python examples/field_brain_starter/recall.py "how long should the harbour film be" --or "festival slot length"
-python examples/field_brain_starter/recall.py --id project_harbour_film_cut_to_twelve_minutes_2026_03_10
+python3 examples/field_brain_starter/recall.py "how long should the harbour film be" --or "festival slot length"
+python3 examples/field_brain_starter/recall.py --id project_harbour_film_cut_to_twelve_minutes_2026_03_10
 ```
 
 Point it at your own records with `--dir` or the `BRAIN_MEM_DIR` variable. It needs nothing beyond the Python standard library.
@@ -143,6 +145,6 @@ Point it at your own records with `--dir` or the `BRAIN_MEM_DIR` variable. It ne
 
 > You are connected to the project brain: the store of decisions, results, mistakes and notes from past work. Search it with the recall tool - give two or three wordings in one call, worded the way a record would say it, then pass record ids to read them whole. Stop when a record answers; a WEAK MATCH line means reword. A note from the brain is a hint, not a verdict: weigh it against the question in front of you.
 
-**Hooks.** `python examples/field_brain_starter/hooks/print_wiring.py --runtime claude` (or `--runtime codex`) prints the hook block for the wake, recall, scar, request and write-back hooks with this folder's paths filled in; paste it into the runtime's hook settings and start a new session.
+**Hooks.** `python3 examples/field_brain_starter/hooks/print_wiring.py --runtime claude` (or `--runtime codex`) prints the hook block for the wake, recall, scar, request and write-back hooks with this folder's paths filled in; paste it into the runtime's hook settings and start a new session.
 
 The rules measured on the mathematics store (two or three wordings in one call, whole records with ids, reword on WEAK MATCH, say the store does not have it after a few tries) are the ones the starter's README recommends. They were measured on mathematics; a field with records of a different kind should check them on its own questions with the starter's `three_arm.py`.

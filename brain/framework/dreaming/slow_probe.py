@@ -1193,6 +1193,11 @@ def already_running():
                         p = psutil.Process(other)
                         if "slow_probe" in " ".join(p.cmdline() or []):
                             return True          # a real sibling is mid-run
+                except ImportError:
+                    # psutil is optional (`python -s` hides a user-site copy, and the package installs none):
+                    # standing down on every ImportError kept the probe down for an hour after each run
+                    if _pid_alive(other):
+                        return True              # a live pid is taken for a sibling; a dead one is stale
                 except Exception:
                     return True                  # cannot tell; the safe answer is to stand down
         with open(lock, "w", encoding="utf-8") as f:
@@ -1200,6 +1205,39 @@ def already_running():
     except Exception:
         pass                                     # a lock problem must never stop the probe from running
     return False
+
+
+def _pid_alive(pid):
+    if os.name == "nt":
+        import ctypes
+        k = ctypes.windll.kernel32
+        k.OpenProcess.restype = ctypes.c_void_p
+        h = k.OpenProcess(0x1000, False, int(pid))   # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ok = k.GetExitCodeProcess(ctypes.c_void_p(h), ctypes.byref(code))
+        k.CloseHandle(ctypes.c_void_p(h))
+        return bool(ok) and code.value == 259       # STILL_ACTIVE
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def release_lock():
+    """Remove the pid file when this run holds it, so the next fire does not have to judge a finished run."""
+    lock = os.path.join(STATE_DIR, "slow_probe.lock")
+    try:
+        with open(lock, encoding="utf-8") as f:
+            mine = int(f.read().strip() or 0) == os.getpid()
+        if mine:
+            os.remove(lock)
+    except Exception:
+        pass
 
 
 def main():
@@ -1533,7 +1571,10 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        try:
+            main()
+        finally:
+            release_lock()
     except Exception:
         import traceback
         try:

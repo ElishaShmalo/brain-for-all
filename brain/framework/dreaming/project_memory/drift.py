@@ -215,14 +215,23 @@ def _project_ids(store: ProjectMemoryStore, session_hmac: str) -> list[str]:
     return [str(row[0]) for row in rows] or ["unknown"]
 
 
+# The prohibition's own words ("not", "never", the "don" of "don't") and bare quantifiers name no object. Left in
+# a clause's scope they kept an object-less prohibition ("Do not push.") from ever firing, and the word "not" in an
+# action could match one.
+SCOPE_FREE_WORDS = "not never don must should without any anything everything all".split()
+
+
 def _constraint_scope_match(store: ProjectMemoryStore, clause_features: set[str],
                             action_features: set[str]) -> bool:
     operation_words = ("delete remove erase write edit change modify overwrite push publish release "
                        "deploy launch start run execute invoke send message email upload download")
-    operation_features = {"lexh:" + store.keyed("lexeme", word)[:24]
-                          for word in operation_words.split()}
-    scope = {item for item in clause_features if item.startswith("lexh:")} - operation_features
-    return not scope or bool(scope & action_features)
+    operation_features = {"lexh:" + store.keyed("lexeme", word)[:24] for word in operation_words.split()}
+    free_features = {"lexh:" + store.keyed("lexeme", word)[:24] for word in SCOPE_FREE_WORDS}
+    lexemes = {item for item in clause_features if item.startswith("lexh:")}
+    scope = lexemes - operation_features - free_features
+    # An object-less prohibition applies everywhere only when it names an operation ("Do not push."); a bare
+    # "Don't do that." names nothing an action could be matched on.
+    return bool(scope & action_features) if scope else bool(lexemes & operation_features)
 
 
 def record_action(store: ProjectMemoryStore, *, session: str, tool_name: str, action_text: object,

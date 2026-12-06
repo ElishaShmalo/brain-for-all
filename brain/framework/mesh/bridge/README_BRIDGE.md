@@ -76,7 +76,7 @@ authentication boundary. What the bridge adds on top of the mesh's own checks:
 Author tests are evidence, not authority. Before ANY automatic invocation
 (run_dream.ps1, hooks, global instructions), an independent shell sibling must:
 
-- [ ] Run `python -m pytest bridge/tests/test_mesh_bridge.py -q` (14 tests).
+- [ ] Run `python -m pytest bridge/tests/test_mesh_bridge.py -q` (19 tests).
 - [ ] Adversarial pass: malformed JSON, wrong encodings (cp1252 bytes,
       UTF-16 drops), long/unicode agent ids, symlinked inbox entries,
       concurrent applier runs (two shells applying the same inbox), receipts

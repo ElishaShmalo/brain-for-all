@@ -4,4 +4,7 @@
 Dim sh : Set sh = CreateObject("WScript.Shell")
 Dim home : home = sh.ExpandEnvironmentStrings("%USERPROFILE%")
 sh.CurrentDirectory = home
-sh.Run "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File """ & home & "\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\humanness_check.ps1""", 0, True
+Dim checkExit
+checkExit = sh.Run("C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File """ & home & "\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\humanness_check.ps1""", 0, True)
+' the check's exit code is the task's result, as in launch_dream.vbs
+WScript.Quit checkExit

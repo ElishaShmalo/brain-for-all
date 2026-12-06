@@ -26,7 +26,7 @@ Bounds that keep a topic node meaningful: MIN_MEMBERS (a term matching one memor
 memory, not a topic), MAX_MEMBERS (a term matching half the corpus is a stopword with a job),
 and a specificity weight 1/sqrt(members) so a broad term does not out-shout a sharp one.
 
-Run:     python build_keyword_nodes.py [--min-prompt-count N]
+Run:     python build_keyword_nodes.py [--incremental] [--verify]   (MIN_PROMPT_COUNT below is set in the file)
 Refresh: with the nightly dream, or after a wave of new memories.
 """
 import io
@@ -263,7 +263,7 @@ def _graph_artifacts(rows):
     # keyword <-> keyword by shared membership
     member_index = defaultdict(list)
     for term, group in topics.items():
-        for slug in group:
+        for slug in sorted(group):   # a set iterates in hash order: identical inputs wrote rows in another order (S075 F4)
             member_index[slug].append(term)
     pair_counts = defaultdict(int)
     for slug, terms in member_index.items():

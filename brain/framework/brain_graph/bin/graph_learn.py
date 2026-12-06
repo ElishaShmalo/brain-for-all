@@ -470,13 +470,7 @@ def main():
     for e in evs:
         if e.get("kind") in OUT_KINDS:
             recent.append([e["ts"], e["session"], e["kind"], e["id"]])
-    # an event read twice (a replaced log read again) is one event
-    recent = [list(r) for r in dict.fromkeys(tuple(r) for r in recent if r[0] > now - 6 * 3600)]
-    st["recent"] = recent
     st["last_event_ts"] = max(st.get("last_event_ts", 0.0), newest_ev)
-    by_s = collections.defaultdict(list)
-    for ts, s, kd, nid in recent:
-        by_s[s].append((ts, kd, nid))
     # which sessions are test workers (27 Sep): the benches' headless workers are judged and reported, never learned from
     st.pop("session_kinds", None)          # the learner's own kinds cache, retired 29 Sep (session_kind)
 
@@ -498,6 +492,15 @@ def main():
         fires = [f for f in fires if fire_obs(f) not in seen]
     for f in fires:
         st["pending"].append(f)
+    # an event read twice (a replaced log read again) is one event. Events are kept 6 hours, and longer while an
+    # evaluation still waiting to be judged could need them (pending ones are kept 3 days): a window judged more than
+    # 6 hours late (the Mac asleep overnight) had lost its reads and learned them as ignored.
+    keep_from = min([now - 6 * 3600] + [f["t"] for f in st["pending"]])
+    recent = [list(r) for r in dict.fromkeys(tuple(r) for r in recent if r[0] > keep_from)]
+    st["recent"] = recent
+    by_s = collections.defaultdict(list)
+    for ts, s, kd, nid in recent:
+        by_s[s].append((ts, kd, nid))
     # a window is closed when the capture has seen past its end (the capture lags the transcripts by up to an hour)
     horizon_end = st["last_event_ts"] - 60.0
     emitted = emitted_eids() if any(f.get("eid") for f in st["pending"]) else set()

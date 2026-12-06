@@ -49,29 +49,45 @@ def claim_is_live(out, rc, resource):
     before the release, so each false refusal LEAKED a live claim and deadlocked the
     resource against other agents. Positive evidence is now structural: a non-empty
     `acquired` list in the parsed JSON, which cannot be faked by a conflict response.
+
+    BUG FIXED 2026-12-06: the word scan ran before the exit code and the JSON, so a granted claim whose agent id or
+    resource held "conflict", "refused", "held by" and the like (echoed back in the response) was called refused and
+    leaked. The exit code and the acquired list decide; the word scan is left only for a response with no JSON.
     """
+    if rc != 0:
+        return False, "claim exited %d" % rc
+    data = _claim_json(out)
+    if data is not None:
+        if data.get("acquired"):
+            return True, "held"
+        return False, "claim response has no acquired entry"
     bad = ("not live", "would resolve against", "exit code 3",
            "refused", "held by", "conflict")
     low = out.lower()
     for b in bad:
         if b in low:
             return False, "mesh said: %s" % b
-    if rc != 0:
-        return False, "claim exited %d" % rc
-    # positive evidence: a non-empty "acquired" list in the response
-    try:
-        start = out.index("{")
-        data = json.loads(out[start:])
-        if data.get("acquired"):
-            return True, "held"
-        return False, "claim response has no acquired entry"
-    except Exception:
-        pass
     # fallback for a non-JSON response: compare on a normalised resource
     norm = resource.split(":", 1)[-1].lower().replace("\\", "/")
     if norm and norm in low.replace("\\\\", "/").replace("\\", "/"):
         return True, "held (normalised match)"
     return False, "no positive evidence of a held claim"
+
+
+def _claim_json(out):
+    """The claim response's JSON object, or None. stderr text after it is ignored."""
+    try:
+        data, _ = json.JSONDecoder().raw_decode(out[out.index("{"):])
+    except (ValueError, IndexError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def held_before(out):
+    """True when every acquired entry renewed a claim the agent already held: the wrapper must not release it."""
+    data = _claim_json(out) or {}
+    acquired = data.get("acquired") or []
+    return bool(acquired) and all(isinstance(a, dict) and a.get("renewed") for a in acquired)
 
 
 def main():
@@ -99,12 +115,16 @@ def main():
         return 3
 
     print("claimed_run: claim held on %s - running" % a.resource, file=sys.stderr)
+    keep = held_before(out)
     try:
         return subprocess.run(cmd).returncode
     finally:
-        rrc, rout = _mesh(["release", "--agent", a.agent, "--resource", a.resource])
-        print("claimed_run: released (%s)" % ("ok" if rrc == 0 else "rc=%d" % rrc),
-              file=sys.stderr)
+        if keep:
+            print("claimed_run: the agent held this claim before the run; left held", file=sys.stderr)
+        else:
+            rrc, rout = _mesh(["release", "--agent", a.agent, "--resource", a.resource])
+            print("claimed_run: released (%s)" % ("ok" if rrc == 0 else "rc=%d" % rrc),
+                  file=sys.stderr)
 
 
 if __name__ == "__main__":

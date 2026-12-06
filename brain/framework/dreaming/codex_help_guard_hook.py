@@ -23,22 +23,26 @@ def main() -> None:
             return
         # Owner's 2026-09-19 standing order. Keep the no-subagents decision in
         # this already-installed synchronous gate, before advisory brain work.
+        # A machine without one of these policy files skips it; before, the missing file raised inside this try and
+        # the hook returned before the help guard below ever ran.
         policy = Path.home() / '.codex' / 'no_subagents_hook.py'
-        spec = importlib.util.spec_from_file_location('codex_no_subagents', policy)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        blocked = module.decide(payload)
-        if blocked:
-            sys.stdout.write(json.dumps(blocked, ensure_ascii=False))
-            return
+        if policy.is_file():
+            spec = importlib.util.spec_from_file_location('codex_no_subagents', policy)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            blocked = module.decide(payload)
+            if blocked:
+                sys.stdout.write(json.dumps(blocked, ensure_ascii=False))
+                return
         visual_policy = Path.home() / '.codex' / 'film_visual_policy_hook.py'
-        visual_spec = importlib.util.spec_from_file_location('codex_film_visual_policy', visual_policy)
-        visual_module = importlib.util.module_from_spec(visual_spec)
-        visual_spec.loader.exec_module(visual_module)
-        visual_block = visual_module.decide(payload)
-        if visual_block:
-            sys.stdout.write(json.dumps(visual_block, ensure_ascii=False))
-            return
+        if visual_policy.is_file():
+            visual_spec = importlib.util.spec_from_file_location('codex_film_visual_policy', visual_policy)
+            visual_module = importlib.util.module_from_spec(visual_spec)
+            visual_spec.loader.exec_module(visual_module)
+            visual_block = visual_module.decide(payload)
+            if visual_block:
+                sys.stdout.write(json.dumps(visual_block, ensure_ascii=False))
+                return
         import codex_reflex_hook
         decision = codex_reflex_hook._help_guard(payload)
         if decision:

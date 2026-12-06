@@ -70,6 +70,19 @@ def windows_of(evs):
     return out
 
 
+# A crowded window keeps at most MAX_WINDOW_NODES ids, so the pair loop stays bounded. The kinds the network exists
+# to retrieve go first: a plain sorted() cut kept the alphabetically first ids (file:, kw:) and dropped mem: and
+# prompt: ones.
+MAX_WINDOW_NODES = 80
+_CAP_ORDER = {"mem": 0, "prompt": 1, "reflex": 2, "tool": 3, "file": 4, "kw": 5}
+
+
+def cap_window(ids, limit=MAX_WINDOW_NODES):
+    if len(ids) <= limit:
+        return ids
+    return set(sorted(ids, key=lambda nid: (_CAP_ORDER.get(nid.split(":", 1)[0], 9), nid))[:limit])
+
+
 def nodes_in_window(win, kw_whitelist=None):
     ids = set()
     for e in win:
@@ -112,8 +125,7 @@ def main(argv=None):
     for w in wins:
         ids = nodes_in_window(w, kw_whitelist)
         # cap pathological windows so the pair loop stays bounded
-        if len(ids) > 80:
-            ids = set(sorted(ids)[:80])
+        ids = cap_window(ids)
         win_nodes.append(ids)
         node_df.update(ids)
     for nid, df in node_df.items():

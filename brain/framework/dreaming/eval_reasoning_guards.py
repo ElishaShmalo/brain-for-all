@@ -23,7 +23,8 @@ import claim_check                     # dreaming/claim_check.py
 import retraction_guard                # dreaming/retraction_guard.py
 import pre_report                      # graph_fire/pre_report.py (the live check)
 
-PROJ = os.path.join(os.path.expanduser("~"), ".claude", "projects", os.environ.get("BRAIN_SLUG", "default"))
+# every project folder: sessions start in many working folders (and BRAIN_SLUG is unset outside a session)
+PROJ = os.path.join(os.path.expanduser("~"), ".claude", "projects")
 
 
 def _ascii(s):
@@ -37,7 +38,7 @@ def _ascii(s):
 def iter_assistant_texts(max_files, max_msgs):
     """Yield (session8, text) for assistant prose messages from the most-recent transcripts. Skips tiny
     tool-only messages; caps total so this stays light on the laptop."""
-    files = sorted(glob.glob(os.path.join(PROJ, "*.jsonl")), key=os.path.getmtime, reverse=True)[:max_files]
+    files = sorted(glob.glob(os.path.join(PROJ, "*", "*.jsonl")), key=os.path.getmtime, reverse=True)[:max_files]
     n = 0
     for fp in files:
         try:
@@ -97,6 +98,8 @@ def main():
             rg_fires.append((sess, txt))
             rg_add += 0 if pr else 1
 
+    if not total:
+        sys.exit("eval_reasoning_guards: no assistant messages found in the transcripts - nothing measured")
     print("=" * 74)
     print(" REASONING-GUARD SHADOW EVAL  (real assistant-message corpus)")
     print("=" * 74)

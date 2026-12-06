@@ -69,9 +69,11 @@ def test_a_demoted_stub_cannot_carry_the_floor() -> None:
 
 def test_search_and_retrieve_agree_at_their_own_limits() -> None:
     nodes, edges = _fixture()
-    small = search(QUERY, nodes=nodes, edges=edges, limit=1)
+    # search() returns a bare hit list and never abstains, so the verdicts compared are retrieve's at both limits,
+    # and search's one hit must be retrieve's first
+    small = retrieve(QUERY, nodes=nodes, edges=edges, limit=1)
     large = retrieve(QUERY, nodes=nodes, edges=edges, limit=100000)
-    small_abstained = getattr(small, "abstained", None)
-    if small_abstained is not None:
-        assert small_abstained == large.abstained
+    assert small.abstained == large.abstained
     assert not large.abstained
+    hits = search(QUERY, nodes=nodes, edges=edges, limit=1)
+    assert [h.node.id for h in hits] == [h.node.id for h in large.hits[:1]]

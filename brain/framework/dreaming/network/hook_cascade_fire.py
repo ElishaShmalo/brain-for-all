@@ -55,7 +55,7 @@ def main(argv=None):
         import re as _re
         def clean(x):
             return "".join(_re.findall(r"[a-z0-9_]+", x.lower()))
-        fired = [clean(x) for x in (argv or [])]
+        fired = [clean(x) for x in (argv if argv is not None else sys.argv[1:])]    # names from the command line
         fired = [x for x in fired if x]
         if not fired and not sys.stdin.isatty():
             fired = [clean(x) for x in sys.stdin.read().split(",")]

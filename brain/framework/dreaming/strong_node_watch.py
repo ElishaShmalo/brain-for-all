@@ -73,6 +73,10 @@ def _below_normal() -> None:
         import ctypes
 
         kernel32 = ctypes.windll.kernel32
+        # HANDLE types: without them the -1 pseudo-handle is truncated and the call silently fails (spread_server.py
+        # records the same idiom never took effect there)
+        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel32.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
         kernel32.SetPriorityClass(kernel32.GetCurrentProcess(), 0x00004000)
     except Exception:
         pass
@@ -383,6 +387,10 @@ def run_watch_with_timeout(live_root: Path) -> tuple[dict, int]:
     started = time.time()
     command = [sys.executable, "-B", os.path.abspath(__file__), "--child", "--live-root", str(live_root)]
     flags = 0x08000000 if os.name == "nt" else 0   # CREATE_NO_WINDOW: never a console flash
+    try:   # the report the child must replace: one it left untouched is the previous run's, not this one's
+        prior = (live_root / LATEST_NAME).stat().st_mtime_ns
+    except OSError:
+        prior = None
     try:
         proc = subprocess.run(command, capture_output=True, timeout=SCAN_TIMEOUT_SECONDS, creationflags=flags)
     except subprocess.TimeoutExpired:
@@ -402,6 +410,8 @@ def run_watch_with_timeout(live_root: Path) -> tuple[dict, int]:
     if err:
         print(err[-2000:], file=sys.stderr)
     try:
+        if prior is not None and (live_root / LATEST_NAME).stat().st_mtime_ns == prior:
+            raise ValueError("the child left the previous report in place")
         report = json.loads((live_root / LATEST_NAME).read_bytes().decode("utf-8"))
     except Exception as exc:
         report = degraded_report(

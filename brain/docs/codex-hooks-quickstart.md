@@ -70,6 +70,8 @@ look there first.
 
 ## A recall hook you can copy
 
+The commands in this section run in the field-brain starter (`examples/field_brain_starter/` in the math repository, [math-brain-public](https://github.com/{{UPSTREAM_OWNER}}/math-brain-public/tree/main/examples/field_brain_starter); a brain-for-all install does not include it).
+
 `examples/field_brain_starter/hooks/recall_hook.py` searches the starter brain's records with `recall.py` and hands
 the top matches to the model before it answers.
 

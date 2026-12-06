@@ -186,6 +186,66 @@ def check_switched_hooks(brain, env):
     print("switched hook sets: citation, common sense and paper writing wired and gated, run, switch both ways")
 
 
+def check_jobs(brain, home):
+    """installer/jobs.json names every scheduler file of both systems once; the choice follows the answers (a "jobs"
+    map, where a job left out takes its core default, else the older install_jobs rule), for either system; an unknown
+    job is refused; and this install wrote the jobs it chose where the scheduler reads them and every other job's file
+    into local/scheduler/off."""
+    sys.path.insert(0, os.path.join(PKG, "installer"))
+    import install
+    print("\n== scheduled jobs", flush=True)
+    man = install.jobs_manifest()
+    sched = os.path.join(PKG, "installer", "schedulers")
+    have = {"mac": sorted(f for f in os.listdir(os.path.join(sched, "launchd")) if f.endswith(".plist")),
+            "windows": sorted(f for f in os.listdir(os.path.join(sched, "windows")) if f.endswith(".xml"))}
+    for s in have:
+        listed = sorted(f for j in man for f in j.get(s, []))
+        if listed != have[s]:
+            print("FAILED: installer/jobs.json lists %s files %s; the scheduler folder has %s" % (s, listed, have[s]))
+            sys.exit(1)
+    core = {j["id"] for j in man if j.get("core")}
+    if core != {"dream", "governor", "recall_keeper"} or not all(j.get("what") for j in man):
+        print("FAILED: the core jobs are %s, or a job has no description" % sorted(core))
+        sys.exit(1)
+    for s in have:
+        runs = {j["id"] for j in man if j.get(s)}
+        for a, want in (({}, set()), ({"install_jobs": False}, set()), ({"install_jobs": True}, runs),
+                        ({"jobs": {}}, core), ({"jobs": {}, "install_jobs": True}, core),
+                        ({"jobs": {"dream": "off", "doc_expand": "on"}}, (core - {"dream"}) | {"doc_expand"})):
+            got = set(install.chosen_jobs(a, s, man)[0])
+            if got != want & runs:
+                print("FAILED: %s answers %s choose %s, not %s" % (s, a, sorted(got), sorted(want & runs)))
+                sys.exit(1)
+    bad = os.path.join(home, "answers_bad_job.json")
+    with open(bad, "w", encoding="utf-8") as fh:
+        json.dump({"system": "mac", "brain_parent": "B", "brain_name": "b", "project_dir": "~", "timezone": "UTC",
+                   "jobs": {"dreem": "on"}}, fh)
+    try:
+        install.load_answers(bad)
+        print("FAILED: an answers file naming an unknown job was accepted")
+        sys.exit(1)
+    except SystemExit as e:
+        if "dreem" not in str(e):
+            raise
+    os.remove(bad)
+    with open(os.path.join(brain, "answers.json"), encoding="utf-8") as fh:
+        answers = json.load(fh)
+    system = answers["system"]
+    on, files, off = install.chosen_jobs(answers, system, man)
+    where = (os.path.join(home, "Library", "LaunchAgents") if system == "mac"
+             else os.path.join(brain, "local", "scheduler"))
+    off_dir = os.path.join(brain, "local", "scheduler", "off")
+    wrong = [f for f in files if not os.path.isfile(os.path.join(where, f)) or os.path.exists(os.path.join(off_dir, f))]
+    wrong += [f for f in off if not os.path.isfile(os.path.join(off_dir, f)) or os.path.exists(os.path.join(where, f))]
+    wrong += [f for f in files | off for p in (os.path.join(where, f), os.path.join(off_dir, f))
+              if os.path.isfile(p) and "{{" in open(p, encoding="utf-16" if p.endswith(".xml") else "utf-8").read()]
+    if wrong:
+        print("FAILED: jobs not where the answers put them, or holding a token: %s" % wrong)
+        sys.exit(1)
+    print("jobs.json covers every scheduler file; the choice follows the answers on both systems; installed here: "
+          "on %s, off %d" % (", ".join(on) or "none", len(off)))
+
+
 def check_retire_old_task(install):
     """An upgrade removes the task an earlier install gave the same job, whether the new task was just created or
     was already there, and only when the old task runs from this brain (another brain on the machine may own the
@@ -739,8 +799,12 @@ def main():
                "partner_name": "the tester", "gh_owner": "example", "merge_settings": False}
     # Windows: the task XML files are written into the brain folder. Never load_jobs here: HOME points at the
     # scratch folder, so the installer would take it for the real home.
+    # On the Mac, the interview's suggestion (an empty "jobs" map: the core three on, the rest off): their plists land
+    # in the scratch home's LaunchAgents and are never loaded, the rest in the brain's local/scheduler/off.
     if os.name == "nt":
         answers["install_jobs"] = True
+    else:
+        answers["jobs"] = {}
     ans = os.path.join(home, "answers.json")
     json.dump(answers, open(ans, "w", encoding="utf-8"))
     # the caller's own brain settings (MATHBRAIN_*, BRAIN_*) would point the installed copy at a live store
@@ -765,6 +829,7 @@ def main():
     check_new_switches(brain, env)
     check_cards(brain, env)
     check_landing(brain, env)
+    check_jobs(brain, home)
     check_task_xml(brain, home, env)
     check_windows_ps_tests(brain, home, env)
     check_cluster_kit(brain, home, env)
@@ -803,11 +868,27 @@ def main():
     check_fleet_kit(brain, home, env)
     check_wired_scripts(brain, home, "after the kit setups")
     step("doctor", [sys.executable, os.path.join(brain, "brain.py"), "doctor"], env)
+    import hashlib
+    import shutil
+    rec_path = os.path.join(brain, "install_record.json")
+    with open(rec_path, encoding="utf-8") as fh:
+        recorded = json.load(fh)["files"]
     step("uninstall", [sys.executable, INSTALL, "--uninstall", brain, "--apply"], env)
     left = [os.path.join(r, f) for r, _, fs in os.walk(brain) for f in fs if "__pycache__" not in r]
     print("\nfiles left in the brain folder after uninstall: %d" % len(left))
     for p in left[:20]:
         print("  " + os.path.relpath(p, brain))
+    # what the uninstall must take: every file the install recorded and nothing has changed since, and the record.
+    # Files a run wrote after the install (logs, indexes, kit state) and files changed since may stay.
+    missed = [p for p, h in recorded.items()
+              if os.path.isfile(p) and hashlib.sha256(open(p, "rb").read()).hexdigest() == h]
+    if missed or os.path.exists(rec_path):
+        print("FAILED: the uninstall left %d unchanged installed files%s, e.g. %s" % (
+            len(missed), " and its record" if os.path.exists(rec_path) else "", missed[:5]))
+        print("the scratch install stays for a look: %s" % home)
+        sys.exit(1)
+    print("uninstall: all %d recorded files that were unchanged are gone" % len(recorded))
+    shutil.rmtree(home, ignore_errors=True)    # the scratch home is this test's own (mkdtemp above)
     return 0
 
 

@@ -140,6 +140,24 @@ def tail_records(path, nbytes=1500000):
     return out
 
 
+def records_since(path, start):
+    """The records appended after byte `start` (the transcript only grows): a new prompt is found however much the turn
+    wrote, where a count over a sliding tail can lose an old prompt off its far end as a new one comes in."""
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(start)
+            lines = fh.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in lines:
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+    return out
+
+
 def is_prompt(r):
     """A prompt typed or queued by the person: not a task notification, not the Stop hooks' own feedback, and none of
     the three records a compaction leaves (the summary, the /compact command, its output)."""
@@ -523,7 +541,10 @@ def inject(tty, path, sid, pid):
     reads = 0
     seen = None        # what the last read found, so that a read is logged only when that changes
     held = ""          # what the box held at the last read that found it not empty
-    prompts0 = sum(1 for r in tail_records(path) if is_prompt(r))
+    try:
+        size0 = os.path.getsize(path)
+    except OSError:
+        size0 = 0
     while time.time() - t0 < WAIT_S:
         if off():
             log("%s: switched off (COMPACT_OFF or MAC_COMPACT=off) while waiting; nothing typed" % sid[:8])
@@ -540,7 +561,7 @@ def inject(tty, path, sid, pid):
             return 0
         if compaction_running(sid):
             return 0
-        if sum(1 for r in recs if is_prompt(r)) > prompts0:
+        if any(is_prompt(r) for r in records_since(path, size0)):
             set_pending(sid, True)
             log("%s: a new prompt arrived while waiting (%d reads); nothing typed, the compaction is owed at the "
                 "next turn end" % (sid[:8], reads))

@@ -21,6 +21,7 @@ once the half hour is up. Fail-safe: any error -> silent exit 0.
 import io
 import json
 import os
+import random
 import sys
 import time
 
@@ -46,7 +47,10 @@ def _routing_text():
             with io.open(ROUTING_FILE, encoding="utf-8", errors="replace") as fh:
                 text = fh.read().strip()
             if text:
-                return text if "%s" in text else text + "\nFull table: %s"
+                # The file is plain text: every % in it is literal ("100%" raised in the formatting below, after the
+                # interval was already spent, so no reminder showed at all); only its first %s takes the table path.
+                text = text.replace("%", "%%")
+                return text.replace("%%s", "%s", 1) if "%%s" in text else text + "\nFull table: %s"
         except OSError:
             pass
     return ROUTING_DEFAULT
@@ -110,6 +114,17 @@ def decide(payload, now=None, state_dir=None):
         try:
             if os.path.exists(tmp):
                 os.remove(tmp)
+        except Exception:
+            pass
+    # Nothing else removes a session's file, so the folder grew by one per session for good. Now and then
+    # (one call in a hundred) remove other sessions' files that have not been written for seven days.
+    if random.random() < 0.01:
+        try:
+            for name in os.listdir(state_dir):
+                p = os.path.join(state_dir, name)
+                if (name.endswith(".json") and name != session + ".json"
+                        and now - os.path.getmtime(p) > 7 * 86400):
+                    os.remove(p)
         except Exception:
             pass
     if not fire:

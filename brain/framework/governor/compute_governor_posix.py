@@ -12,7 +12,7 @@ work on its own - it reports instead. Agents read `mode` and size their own work
 usage: compute_governor_posix.py --once            one cycle
        compute_governor_posix.py --every 60        loop (writes governor.pid; stop with ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/compute/STOP_GOVERNOR)
 """
-import argparse, json, os, re, shutil, socket, subprocess, sys, time
+import argparse, json, os, re, shutil, socket, subprocess, sys, tempfile, time
 
 HOME = os.path.expanduser("~")
 STATE_DIR = os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "compute")
@@ -170,10 +170,20 @@ def cycle():
         "governor": "compute_governor_posix.py (observe only)", "cycle_ms": int((time.time() - t0) * 1000),
     }
     os.makedirs(STATE_DIR, exist_ok=True)
-    tmp = STATE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(state, f, indent=1)
-    os.replace(tmp, STATE)
+    # a temp name of its own: a manual --once beside the --every loop shared "compute_state.json.tmp" and could
+    # publish the two writes interleaved
+    fd, tmp = tempfile.mkstemp(prefix="compute_state.", suffix=".tmp", dir=STATE_DIR)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(state, f, indent=1)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, STATE)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
     return state
 
 
@@ -188,13 +198,47 @@ def main():
     os.makedirs(STATE_DIR, exist_ok=True)
     with open(os.path.join(STATE_DIR, "governor.pid"), "w") as f:
         f.write(str(os.getpid()))
+    _start_wedge_watch(a.every)
     while not os.path.exists(STOP):
         try:
             cycle()
         except Exception as e:
             sys.stderr.write("governor cycle failed: %s\n" % e)
+        _LAST_TICK[0] = time.monotonic()
         time.sleep(max(5, a.every))
     return 0
+
+
+# A WEDGED GOVERNOR IS REPLACED (6 Dec 2026, the owner's yes, Q107 of the sweep). launchd restarts the governor only when
+# it exits, so one that hung inside a cycle (a probe that never returned) stayed alive with a stale heartbeat and every
+# session read an old compute state. A watch thread ends the process with exit code 3 when no cycle has finished for
+# GOVERNOR_WEDGE_S seconds (600); launchd's KeepAlive (SuccessfulExit false) then starts a fresh one. The clock is
+# time.monotonic, which stands still while the Mac sleeps, so a night's sleep is not a wedge. GOVERNOR_WEDGE_S=0: off.
+_LAST_TICK = [0.0]
+
+
+def _start_wedge_watch(every):
+    import threading
+    try:
+        limit = float(os.environ.get("GOVERNOR_WEDGE_S", "600"))
+    except ValueError:
+        limit = 600.0
+    if limit <= 0:
+        return
+    limit = max(limit, 3 * max(5, every))
+    _LAST_TICK[0] = time.monotonic()
+
+    def watch():
+        while True:
+            time.sleep(min(30.0, limit / 4))
+            stale = time.monotonic() - _LAST_TICK[0]
+            if stale > limit:
+                sys.stderr.write("%s governor wedged: no cycle finished for %d s; exiting so launchd restarts it\n"
+                                 % (time.strftime("%Y-%m-%d %H:%M:%S"), stale))
+                sys.stderr.flush()
+                os._exit(3)
+
+    threading.Thread(target=watch, name="wedge-watch", daemon=True).start()
 
 
 if __name__ == "__main__":

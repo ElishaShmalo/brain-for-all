@@ -178,7 +178,7 @@ What the code actually computes today (verified against source, 2026-07-23):
 brain.py deliberate recall. Lexical seeding (2-word index-line overlap, rarity-weighted
 fallback) plus a BM25 full-text arm; spreading activation over spread_edges.tsv;
 semantic scoring = cosine of each embedded memory to the UNWEIGHTED MEAN of the seed
-vectors, recentred by the corpus random-pair baseline ((cos - bias)/(1 - bias), bias ~
+vectors (since section 7's change the default is the strength-weighted mean), recentred by the corpus random-pair baseline ((cos - bias)/(1 - bias), bias ~
 0.68 for bge); ranking is bm25-first (measured better than the old 0.625/0.25/0.125
 blend on both deliberate ground truths, eval_bm25first 2026-07-15), then a graph tail,
 then a semantic tail; supersession chains collapsed onto their endpoints before
@@ -572,7 +572,7 @@ itself (dream age-ladder); the salience recency arm is done.
 
 ## 7. The first measured change (this iteration)
 
-The semantic scorer is the brain's readout map, and today it computes the tau -> infty
+The semantic scorer is the brain's readout map, and before this change it computed the tau -> infty
 limit: cosine to the unweighted mean of the seed vectors. The paper's exact object at
 finite temperature is the softmax readout, and its scalar form for scoring a candidate
 memory m against seeds s_1..s_k with strengths p_nu is the weighted log-partition
@@ -850,7 +850,9 @@ candidate-spread-S verdict (verdict_from_rows.py on eval_S_rows.npy - n=1607 non
 +0.008, bootstrap CI [-0.011,+0.027], corr(S,n_eff)=-0.08); the conditioning guard (26/26 act-recall,
 0/22 benign decoys, 5.2% on 2500 acts); the shadow rate (57.9% raw, 24.1% corrected, git-push 53% of
 residual); the green-claim guard (0/14, 7/14, 8/14); the recency kernel and TYPE_PERSIST 12.9x; the
-tau_* algebra. Every named script exists - no phantom citations.
+tau_* algebra. Every named script exists - no phantom citations. Three data files it cites are not in this
+tree: dreaming/MISS_BUDGETS.md, RECENCY_KERNEL.md and graph_fire/green_claim_corpus.jsonl, so
+eval_guard_against_green_corpus.py has no default corpus here and stops at load_corpus until one is supplied.
 
 FIXED inline from this review:
 - The 8.2 replay-band "END-TO-END confirmed" line overstated: the dual run was verified from the

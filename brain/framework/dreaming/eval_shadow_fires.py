@@ -47,8 +47,12 @@ def main():
                 ts = time.mktime(time.strptime(p[0], "%Y-%m-%dT%H:%M:%S"))
             except Exception:
                 ts = None
+            try:
+                top, second, ratio = float(p[3]), float(p[4]), float(p[5])
+            except ValueError:
+                continue    # a torn or malformed row is skipped, not fatal
             shadows.append({"ts": ts, "iso": p[0], "sess": p[1], "slug": p[2],
-                            "top": float(p[3]), "second": float(p[4]), "ratio": float(p[5])})
+                            "top": top, "second": second, "ratio": ratio})
     # trace: which slugs were read in which session, at what time
     reads_by_sess = defaultdict(list)   # session-prefix -> [(epoch, slug)]
     for i, ln in enumerate(io.open(TRACE, encoding="utf-8", errors="replace")):

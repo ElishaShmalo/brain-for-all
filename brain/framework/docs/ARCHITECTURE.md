@@ -137,8 +137,10 @@ workspace databases), `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_off
 
 The sections above say what the brain knows; this one says when it speaks. A hook is a short program
 the runtime runs at a fixed moment and whose output is injected into the model's context: the model
-reads it, the user never sees it. The shipped wiring is 49 entries for Claude Code and 18 for Codex,
-each with a 600-second budget. The budget is load-bearing. When a hook exceeds it the runtime stops
+reads it, the user never sees it. The shipped wiring is 14 entries for Claude Code (most of them run
+`hook_dispatch.py`, which runs the 56 hooks in `dreaming/hook_dispatch_list.json`) and 38 for Codex, with
+budgets from 20 to 600 seconds (`hooks/settings.hooks.template.json`, `hooks/hooks.codex.template.json`).
+The budget is load-bearing. When a hook exceeds it the runtime stops
 waiting but does not kill the process, so a tight budget on a busy machine leaves orphaned hook
 processes behind, and each orphan slows the next hook until the plumbing starves the brain it serves.
 `dreaming/hook_reaper.py` closes that loop: every fifteen minutes, as a windowless scheduled task, it

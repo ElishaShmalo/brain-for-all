@@ -66,7 +66,12 @@ def publish(cache: dict, dest: Path, tries: int = 20) -> None:
 
 def main() -> int:
     t0 = time.perf_counter()
-    with ResearchStore(str(STORE)) as store:
+    # read only, and never a new store: a writable open of a missing path made an empty store (and a stray
+    # local/population folder) and published an empty cache as success
+    if not STORE.is_file():
+        print(f"  no store at {STORE}; set MATHBRAIN_STORE. Nothing was built", file=sys.stderr)
+        return 2
+    with ResearchStore.open_read_only(str(STORE)) as store:
         nodes = list(store.iter_nodes())
 
     # Index exactly the text retrieve() indexes: `node.title + " " + node.body` per node

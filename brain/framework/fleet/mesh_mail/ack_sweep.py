@@ -19,6 +19,7 @@ import os, sys, re, json, subprocess, argparse
 MESH = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "brain-repo",
                     "12_cognitive_architecture", "agent_mesh", "agent_mesh.py")
 NO_WIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+PY = "python" if os.name == "nt" else "python3"     # in the commands printed for the agent to run
 CAP = 4000
 REDACT = re.compile(
     r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_\-]{20,}|"
@@ -28,7 +29,7 @@ REDACT = re.compile(
 
 def _mesh(args, as_json=False):
     pre = ["--json"] if as_json else []
-    r = subprocess.run(["python", MESH] + pre + args, capture_output=True, text=True,
+    r = subprocess.run([sys.executable, MESH] + pre + args, capture_output=True, text=True,
                        timeout=30, creationflags=NO_WIN)
     if as_json:
         try:
@@ -73,7 +74,7 @@ def main():
     data = _mesh(inbox_args, as_json=True)
     if data is None:
         print("ERROR: could not read %s's inbox (mesh call failed or non-JSON) - this is NOT a clean 'empty'. "
-              "Check the agent id and that `python` resolves to the real interpreter." % a.agent)
+              "Check the agent id and that the mesh script is at %s." % (a.agent, MESH))
         return 2
     if isinstance(data, dict) and data.get("error"):
         print("ERROR reading inbox for %s: %s" % (a.agent, data.get("error")))
@@ -97,8 +98,8 @@ def main():
         for m in handoffs:
             mid = m.get("message_id")
             print("- %s from %s topic=%s" % (mid, m.get("sender_agent"), m.get("topic")))
-            print("    accept: python \"%s\" handoff-accept --agent %s %s --reason '...'" % (MESH, a.agent, mid))
-            print("    reject: python \"%s\" handoff-reject --agent %s %s --reason '...'" % (MESH, a.agent, mid))
+            print("    accept: %s \"%s\" handoff-accept --agent %s %s --reason '...'" % (PY, MESH, a.agent, mid))
+            print("    reject: %s \"%s\" handoff-reject --agent %s %s --reason '...'" % (PY, MESH, a.agent, mid))
 
     if a.dry_run:
         print("\n[dry-run] would ack %d non-handoff message(s) (nothing marked delivered)." % len(plain))

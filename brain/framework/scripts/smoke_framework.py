@@ -78,11 +78,14 @@ def make_corpus(path: str) -> None:
 def check_memory(work: str, tmp: str, base_env: dict) -> None:
     mem = os.path.join(tmp, "memory")
     make_corpus(mem)
-    env = dict(base_env, BRAIN_MEM_DIR=mem)
+    # a shadow index beside the corpus: without it bm25 refuses to build the live index from another folder (and
+    # exits 0, so rc alone proves nothing)
+    index = os.path.join(tmp, "bm25_index.json.gz")
+    env = dict(base_env, BRAIN_MEM_DIR=mem, BRAIN_BM25_INDEX=index)
     dreaming = os.path.join(work, "dreaming")
 
     rc, _ = run(["bm25.py", "build"], dreaming, env)
-    record("memory: index builds", rc == 0)
+    record("memory: index builds", rc == 0 and os.path.isfile(index) and os.path.getsize(index) > 0)
 
     rc, out = run(["brain.py", "recall", "gradient descent convergence"], dreaming, env)
     found = "alpha_2026_01_01" in out or "beta_2026_01_02" in out
@@ -391,7 +394,9 @@ def main(argv=None) -> int:
                         ignore=shutil.ignore_patterns("__pycache__", ".git", ".pytest_cache"))
         kind = "source_tree"
     tested_sha = tree_sha256(work)
-    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    home = os.path.join(tmp, "home")    # a sandbox home, so HOME-keyed logs and caches stay out of the live one
+    os.makedirs(home, exist_ok=True)
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", HOME=home, USERPROFILE=home)
 
     placed, left_out = installer_coverage()
     print("framework smoke test")

@@ -36,6 +36,33 @@ _FORBIDDEN_TRUST_RE = re.compile(
     r"elab_rules\b|macro\b|macro_rules\b|syntax\b|run_cmd\b)|"
     r"\b(?:sorry|admit|native_decide|unsafeCast|ofReduceBool|run_tac)\b"
 )
+# The same escapes anywhere in the source, not only at the start of a line: a modifier, attribute or doc comment in
+# front (`private axiom`, `@[simp] axiom`, `open Nat in #eval`, `@[implemented_by f]`) passed the line-start pattern
+# above. Tokens as in math_brain's lean.py scan; one inside a comment or string is refused too (fails closed).
+_FORBIDDEN_TOKEN_RE = re.compile(
+    r"(?<![A-Za-z0-9_'])(?:"
+    r"sorry|admit|sorryAx|axiom|axioms|constant|constants|opaque|unsafe|partial|"
+    r"extern|foreign|initialize|builtin_initialize|run_tac|run_cmd|run_elab|run_meta|"
+    r"elab|elab_rules|syntax|macro|macro_rules|native|native_decide|bv_decide|"
+    r"ofReduceBool|unsafeCast|implemented_by|include_str|include_bytes|skipKernelTC"
+    r")(?![A-Za-z0-9_'])|#[A-Za-z_]"
+)
+# set_option can switch the kernel check off (debug.skipKernelTC); only these options may be set
+_SET_OPTION_RE = re.compile(r"(?<![A-Za-z0-9_'])set_option\s+([^\s]+)")
+_ALLOWED_OPTION_RE = re.compile(
+    r"(?:maxHeartbeats|maxRecDepth|synthInstance\.maxHeartbeats|synthInstance\.maxSize|"
+    r"autoImplicit|relaxedAutoImplicit|linter\.[A-Za-z0-9_.]+|pp\.[A-Za-z0-9_.]+)\Z"
+)
+
+
+def _forbidden_trust(source: str) -> bool:
+    return bool(
+        _FORBIDDEN_TRUST_RE.search(source)
+        or _FORBIDDEN_TOKEN_RE.search(source)
+        or any(_ALLOWED_OPTION_RE.match(m.group(1)) is None for m in _SET_OPTION_RE.finditer(source))
+    )
+
+
 _ERROR_RE = re.compile(r"^.*?:(?:\d+:\d+:\s*)?error:\s*(.+)$", re.MULTILINE)
 
 
@@ -150,6 +177,10 @@ def _run_guarded_lean(
         creationflags |= int(getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
     else:
         popen_kwargs["start_new_session"] = True
+        # the creation flags above lower Lean's priority on Windows only; elsewhere it runs under nice
+        nice = shutil.which("nice")
+        if nice:
+            command = [nice, "-n", "10", *command]
     proc = subprocess.Popen(
         command,
         cwd=str(cwd),
@@ -246,7 +277,7 @@ def lean_verify(
             started=started,
             source_sha256=source_sha256,
         )
-    if _FORBIDDEN_TRUST_RE.search(source):
+    if _forbidden_trust(source):
         return _failure(
             "submission contains a forbidden trust or metaprogramming escape",
             started=started,

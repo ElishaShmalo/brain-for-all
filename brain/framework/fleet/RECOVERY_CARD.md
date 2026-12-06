@@ -24,3 +24,19 @@ Never run bare `claude --resume <id>` by hand - that is the unguarded path that 
 
 To turn auto-recovery off: delete fleet\AUTORECOVER_ON. To silence the mailbox channel:
 create fleet\mailbox\DISABLED. Both are single files, no code.
+
+## On a Mac
+
+The same steps, with `fleet_mac.py` in place of the .ps1 scripts (`python3`; macOS has no `python`). Auto-recovery
+is the launchd job `local.brain.fleet.autorecover`: at login, only when the flag file `AUTORECOVER_ON` is in the fleet
+folder and the boot was unclean (a panic report or crash cause), it runs `relaunch --faithful` once per boot.
+
+    cd ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/fleet
+    python3 health.py                         # should say: no duplicates, full coverage
+    python3 nudge.py status
+    python3 fleet_mac.py status
+    python3 fleet_mac.py relaunch --faithful --dry-run    # preview
+    python3 fleet_mac.py relaunch --faithful              # bring them back (same pass lock)
+
+One agent: `python3 nudge.py wake <8-char-sid>` (it calls `fleet_mac.py launch-one`, same guards). Auto-recovery
+off: `rm ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/fleet/AUTORECOVER_ON`. Its log: `watch/autorecover.log`.

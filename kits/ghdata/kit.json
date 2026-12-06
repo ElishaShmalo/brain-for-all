@@ -65,7 +65,7 @@
     }
   ],
   "jobs": {},
-  "allow": "Bash(python3 <brain>/tools/ghdata/ghdata.py:*) - optional, asked at setup; without it every call asks. The audit hook still checks every publish.",
+  "allow": "Bash(python3 <brain>/tools/ghdata/ghdata.py:*), on Windows Bash(python <brain>/tools/ghdata/ghdata.py:*) - optional, asked at setup; without it every call asks. The audit hook still checks every publish.",
   "off": {
     "log": "<state>/LOG_OFF",
     "audit (the publish guard)": "<state>/AUDIT_OFF",

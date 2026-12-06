@@ -41,7 +41,7 @@ NO_WIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 def _mesh(cmd_args, timeout=30):
     try:
-        r = subprocess.run(["python", MESH] + cmd_args, capture_output=True, text=True,
+        r = subprocess.run([sys.executable, MESH] + cmd_args, capture_output=True, text=True,
                            timeout=timeout, creationflags=NO_WIN)
         return ((r.stdout or "") + (r.stderr or "")).strip()
     except Exception as e:

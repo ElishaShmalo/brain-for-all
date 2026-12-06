@@ -925,7 +925,8 @@ class Supervisor:
         self.state_path = base / "state.json"
         self.events_path = base / "events.jsonl"
         self.locks = base / "locks"
-        self.rollouts = Path.home() / ".codex" / "sessions"
+        # the child gets CODEX_HOME (safe_child_env), so its rollouts are written under it when it is set
+        self.rollouts = Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex")) / "sessions"
         self.rollout_paths: dict[str, Path] = {}
         self.children: dict[str, subprocess.Popen[str]] = {}
         self.pending_events: list[dict[str, Any]] = []

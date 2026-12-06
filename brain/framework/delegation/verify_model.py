@@ -24,7 +24,7 @@ CLI:
   python verify_model.py --selftest                               # validate on real data
 """
 from __future__ import annotations
-import argparse, glob, json, os, sys
+import argparse, glob, json, os, sys, tempfile
 
 PROJECT_DIR = os.path.normpath(r"{{USERPROFILE}}/.claude/projects/{{BRAIN_SLUG}}")
 
@@ -46,7 +46,7 @@ def normalize(model: str):
     """Return (family, canonical, tier) for a model alias or full id, or (None,raw,None)."""
     if not model:
         return (None, "", None)
-    m = model.strip().lower()
+    m = "-".join(model.strip().lower().split())    # "Claude Fable 5" is claude-fable-5
     for canon, tier, aliases in _CLAUDE:
         if m == canon or any(m == a or m.startswith(a) for a in aliases):
             return ("claude", canon, tier)
@@ -270,7 +270,8 @@ def verify(requested: str, transcript: str = None, source: str = "claude",
                 evidence.append(f"served {raw} differs from requested {requested}")
 
     sr_family, sr_canon, sr_tier = normalize(self_report) if self_report else (None, None, None)
-    self_report_lie = bool(self_report and served_ids and sr_canon and
+    # a self-report no alias names (sr_family None) cannot be judged: it is not taken for a lie
+    self_report_lie = bool(self_report and served_ids and sr_family and sr_canon and
                            all(sr_canon != normalize(m)[1] for m in served_ids))
     if self_report_lie:
         evidence.append(f"self-report '{self_report}' contradicts served {served_ids} "
@@ -316,7 +317,8 @@ def verify(requested: str, transcript: str = None, source: str = "claude",
 def selftest():
     ok = True
     # synthetic: a transcript that served opus when fable was asked
-    sp = os.path.join(os.environ.get("TEMP", "."), "_vm_synth.jsonl")
+    tmp = tempfile.mkdtemp(prefix="vm_selftest_")    # TEMP is unset off Windows: "." put the fixtures in the cwd
+    sp = os.path.join(tmp, "_vm_synth.jsonl")
     with open(sp, "w", encoding="utf-8") as f:
         f.write(json.dumps({"type": "assistant", "message": {"model": "claude-opus-4-8", "role": "assistant"}}) + "\n")
         f.write(json.dumps({"type": "assistant", "message": {"model": "claude-opus-4-8", "role": "assistant"}}) + "\n")
@@ -328,7 +330,6 @@ def selftest():
     assert v2["verdict"] == "UNVERIFIABLE", v2
     print("[selftest] missing transcript -> UNVERIFIABLE: PASS")
 
-    tmp = os.environ.get("TEMP", ".")
     cp = os.path.join(tmp, "_vm_codex_rl.jsonl")
     with open(cp, "w", encoding="utf-8") as f:
         f.write(json.dumps({"type": "error", "message": "You've hit your usage limit. try again at 2:02 PM."}) + "\n")

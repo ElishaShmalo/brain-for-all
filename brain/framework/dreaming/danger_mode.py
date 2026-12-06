@@ -264,7 +264,9 @@ def _runs_sender(cmd):
 SECRET_VALUE = re.compile(
     r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----"  # PEM private key
     r"|gh[pousr]_[A-Za-z0-9]{30,}|github" r"_pat_[A-Za-z0-9_]{22,}"    # github token / fine-grained PAT
-    r"|sk-(?:ant-)?[A-Za-z0-9_\-]{20,}"                            # openai / anthropic key
+    # openai / anthropic key, with scan_secrets' left boundary and word-slug exclusion (case-sensitive there too):
+    # without them disk-space-monitoring-script and task-management-overview-notes read as keys
+    r"|(?<![A-Za-z0-9])sk-(?:ant-)?(?-i:(?![a-z]+(?:-[a-z]+){1,}(?![A-Za-z0-9_\-])))[A-Za-z0-9_\-]{20,}"
     r"|AKIA[0-9A-Z]{16}"                                           # aws access key id
     r"|\b\d{8,10}:[A-Za-z0-9_-]{35}\b"                            # telegram bot token
     r"|xox[baprs]-[A-Za-z0-9-]{10,}"                              # slack token
@@ -343,15 +345,22 @@ def _piped_gate(cmd):
     # --body or a python string quoting the shape); "$(...)" in double quotes still runs, so it is kept
     cmd = re.sub(r"\"(?:\\.|[^\"\\])*\"|'[^']*'",
                  lambda m: m.group(0) if m.group(0).startswith('"$(') else "''", cmd)
+    # Three shapes that run the push on the last stage's exit just as && does: a && or | that ends a line (the newline
+    # cleared the gate), `if GATE | tail; then PUSH`, and `set -e` (which does not see a pipe's first stage).
+    errexit = bool(re.search(r"\bset\s+(?:-[a-zA-Z]*e[a-zA-Z]*|-o\s+errexit)\b", cmd))
+    cmd = re.sub(r"\\\n", " ", cmd)
+    cmd = re.sub(r"(?:;|\n)\s*then\b", " && ", cmd)
+    cmd = re.sub(r"(&&|\|\||\|)[ \t]*\n", r"\1 ", cmd)
     pending = ""
     for part in re.split(r"(&&|\|\||;|\n)", cmd):
-        if part in ("&&",):
+        if part in ("&&",) or (errexit and part in (";", "\n")):
             continue
         if part in ("||", ";", "\n"):
             pending = ""
             continue
         if pending and _MUTATE.search(part):
             return pending.strip()[:160]
+        part = re.sub(r"^\s*(?:if|elif)\s+", "", part)          # the condition of an if is the pipeline itself
         stages = [s.strip() for s in re.split(r"(?<![|>&])\|(?![|&])", part)]
         if part.split()[:1] in (["["], ["[["], ["test"]):      # [ "$(scan | tail -1)" = "clean" ] is itself the gate,
             continue                                             # and a test later in the chain keeps an earlier one

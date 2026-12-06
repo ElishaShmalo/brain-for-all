@@ -46,7 +46,7 @@ for the first six and leaves the rest to the code or to you.
 | `CONSCIENCE.md` | yes | `conscience.py` and the dream | debts and patterns where recent work fell short of the values |
 | `OPEN_QUESTIONS.md` | yes | the dream, or you | checkbox list of what the brain is carrying |
 | `STATE_OF_MIND.md` | yes | the dream | Focus / Worry / Satisfaction lines |
-| `MODEL_OF_PARTNER.md` | yes | the dream; seed it by hand | what your partner is in the middle of; read at wake |
+| `MODEL_OF_PARTNER.md` | yes | the dream; seed it by hand | what your partner is in the middle of; the wake prints it only under a `**What he's in the middle of:**` heading followed by a blank line (the seeded `they're` heading is not matched) |
 | `AUTOBIOGRAPHY.md` | yes | you, at first, then the dream | the story so far, read first at wake |
 | `SALIENCE.md` | no | `salience.py` (generated) | what is vivid right now |
 | `GROWTH.md` | no | `growth.py` (generated) | where the brain changed its mind |

@@ -39,6 +39,7 @@ def _firehose_line():
                 f.readline()  # drop the partial first line after the seek
             blob = f.read().decode("utf-8", "replace")
         parsed, last_ts = [], 0
+        ceiling = time.time() + 86400     # a stamp from the future is a broken row; a fixed ceiling expired in 2027
         for ln in blob.splitlines():
             parts = ln.split("\t")
             if len(parts) < 4:
@@ -47,7 +48,7 @@ def _firehose_line():
                 ts = int(parts[0])
             except ValueError:
                 continue
-            if not (1700000000 < ts < 1830000000):
+            if not (1700000000 < ts < ceiling):
                 continue
             parsed.append((ts, parts[3]))
             if ts > last_ts:
@@ -76,7 +77,12 @@ def agenda_section():
     """Markdown section or '' - never raises (agenda generation must not break)."""
     try:
         out = []
-        rows = _heed_tail()
+        # one row a day, the day's last run: each run covers the 24 h before it, so two runs on one day overlap and
+        # the same fires were shown twice under one date (the Mac's dream runs more than once a night)
+        by_day = {}
+        for r in _heed_tail(12):
+            by_day[time.strftime("%m-%d", time.localtime(r.get("until", 0)))] = r
+        rows = list(by_day.values())[-4:]
         if rows:
             out.append("## T. Reflex telemetry - is the gut getting MORE load-bearing? (reader added 07-16)")
             out.append("")

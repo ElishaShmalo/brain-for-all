@@ -117,8 +117,11 @@ def hook(prompt, session_id):
 
 
 def silence_log_path():
-    """Where math_sense.py writes one line per silent exit for a test (non-uuid) session id."""
-    d = os.path.join(os.path.expanduser("~"), ".claude", "dreaming")
+    """Where math_sense.py writes one line per silent exit for a test (non-uuid) session id.
+
+    The hook writes into the brain's runtime dreaming folder (agent_tools/math_sense.py, _silence_note), not into
+    ~/.claude/dreaming as before the brain moved under one home folder; read where it writes."""
+    d = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming")
     os.makedirs(d, exist_ok=True)   # the hook writes nothing if the folder is missing
     return os.path.join(d, "mathbrain_silence_harness.tsv")
 

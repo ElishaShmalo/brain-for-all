@@ -35,7 +35,8 @@ function Wait-RemWorkingTime {
         [Parameter(Mandatory = $true)] [string]$Mark,
         [double]$BirthMin = 45,
         [double]$CapMin = 90,
-        [string]$TranscriptDir = (Join-Path $env:USERPROFILE '.claude\projects\{{BRAIN_SLUG}}'),
+        # the REM session runs in USERPROFILE, so its transcript is under USERPROFILE's slug
+        [string]$TranscriptDir = (Join-Path $env:USERPROFILE ('.claude\projects\' + ($env:USERPROFILE -replace '[^A-Za-z0-9-]', '-'))),
         [double]$PollSec = 15,
         [scriptblock]$OnFirstTurn = $null
     )

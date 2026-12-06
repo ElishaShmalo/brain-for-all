@@ -8,7 +8,7 @@ returns nothing useful passes an exit-code check and fails a person.
 
   python selftest.py
 """
-import os, subprocess, sys, time
+import os, re, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fb_store import Store
@@ -125,12 +125,14 @@ def main():
     # ---- node view shows craft AND the command that implements it ----
     checks += 1
     rc, out = run(["filmbrain.py", "node", "craft.grain"])
-    if rc != 0 or "noise" not in out.lower():
+    # the edge line, not the word: craft.grain's own body says "noise"
+    if rc != 0 or not re.search(r"implemented_by\s+noise\b", out):
         fails.append("node craft.grain does not name the ffmpeg filter")
 
     # ---- the recorder round-trips ----
     checks += 1
-    rc, out = run(["fbrun.py", "--kind", "test", "--tool", "selftest", "--node", "tool.ffmpeg",
+    # recorded on its own node (tool.selftest), not as measurements of a real tool
+    rc, out = run(["fbrun.py", "--kind", "test", "--tool", "selftest",
                    "--quiet", "--", PY, "-c",
                    "print('FBMETRIC selftest_value=1.0')"])
     if rc != 0 or "selftest" not in out:
@@ -138,8 +140,11 @@ def main():
 
     # ---- tools inventory is current ----
     checks += 1
+    # a tool counts while its LATEST availability reading says so (verify_tools records 0.0 after
+    # an uninstall)
     avail = list(s.db.execute(
-        "SELECT node_id FROM obs WHERE metric='available' AND num=1.0 GROUP BY node_id"))
+        "SELECT o.node_id FROM obs o WHERE o.metric='available' AND o.num=1.0 AND o.id="
+        "(SELECT MAX(id) FROM obs WHERE node_id=o.node_id AND metric='available')"))
     if len(avail) < 10:
         fails.append("only {} tools verified available - run tools/verify_tools.py".format(
             len(avail)))

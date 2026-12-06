@@ -25,6 +25,7 @@ import hashlib
 import io
 import json
 import os
+import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,12 +43,14 @@ except Exception:
 
 
 def _append(path, row):
+    """Append one row; False when it was not written. A queue row is not telemetry, so the
+    lock gets a longer wait than append_text's default."""
     line = json.dumps(row, ensure_ascii=False) + "\n"
     if _append_text is not None:
-        _append_text(path, line)
-    else:
-        with io.open(path, "a", encoding="utf-8") as f:
-            f.write(line)
+        return bool(_append_text(path, line, timeout=5.0))
+    with io.open(path, "a", encoding="utf-8") as f:
+        f.write(line)
+    return True
 
 
 def _rows(path):
@@ -73,7 +76,8 @@ def add(topic, why="", requested_by=""):
     rid = hashlib.sha256(("%s|%.0f" % (topic, time.time())).encode("utf-8")).hexdigest()[:12]
     row = {"id": rid, "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "topic": topic[:400],
            "why": (why or "").strip()[:400], "from": (requested_by or "").strip()[:60]}
-    _append(REQ, row)
+    if not _append(REQ, row):
+        raise OSError("dream request not written (lock busy or the folder is not writable): %s" % REQ)
     return row
 
 
@@ -170,5 +174,4 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    import sys
     sys.exit(main(sys.argv[1:]))

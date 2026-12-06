@@ -261,7 +261,8 @@ class Diffusion:
             return None
         g = cls(store, co_w=co_w, cap=cap, alpha=alpha, iters=iters)
         try:
-            tmp = path + ".tmp.npz"
+            tmp = "%s.%d.tmp.npz" % (path, os.getpid())   # per process, like the order file: a shared name let two
+            # rebuilds truncate each other's half-written zip and publish a mixed one
             np.savez(tmp, indptr=g.PT.indptr, indices=g.PT.indices, data=g.PT.data, dangling=g.dangling, p0=g.p0,
                      out_sum=g.out_sum, mn=g._mn, ms=g._ms, nnz=np.array([g.nnz]), src_id=np.array(src_id))
             os.replace(tmp, path)

@@ -240,6 +240,9 @@ def t_round_trip(tmp):
     mm = json.loads((tmp / "stage_m" / "toy" / "manifest.json").read_text())
     check("pack --match: part of a dataset", mm["files"] == 40 + 5 and mm["match"] == ["L32/p0p2", "sample1.json"],
           mm["files"])
+    # verify counts only the matching files: the source tree holds the unmatched ones beside them
+    rc, lines = tool_main(["verify", str(tmp / "stage_m" / "toy" / "manifest.json"), "--dest", str(root)])
+    check("verify of a --match pack against the source tree", rc == 0 and lines[-1] == "all directories match", lines)
     link = root / "toy" / "L16" / "link.json"
     try:
         os.symlink(root / "toy" / "L16" / "p0p1" / "sample0.json", link)

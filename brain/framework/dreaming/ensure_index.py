@@ -57,15 +57,12 @@ def desc_of(path):
     return line
 
 
-def main():
-    if any(a in ("-h", "--help") for a in sys.argv[1:]):
-        # Discovery is not execution: this script writes, so a help request must
-        # exit before any work. See script_help_flag_can_execute_work.
-        print(__doc__ or os.path.basename(__file__))
-        return
-    write = "--write" in sys.argv[1:]
-    idx = io.open(INDEX, encoding="utf-8", errors="replace").read()
-    arc = io.open(ARCHIVE, encoding="utf-8", errors="replace").read()
+def find_missing(names=None):
+    """Memory files named in neither MEMORY.md nor INDEX_ARCHIVE.md (of `names`, else of the memory folder)."""
+    # A new brain has no INDEX_ARCHIVE.md until the first index compaction or this pass writes
+    # one; a missing page reads as empty, and --write creates the archive when it appends.
+    idx = io.open(INDEX, encoding="utf-8", errors="replace").read() if os.path.exists(INDEX) else ""
+    arc = io.open(ARCHIVE, encoding="utf-8", errors="replace").read() if os.path.exists(ARCHIVE) else ""
     both = idx + arc
     # 8 Nov 2026 (an agent, T-20261103-049): `fn in both` scans the 14.7 MB index text once per memory file,
     # about 12 ms each on a quiet laptop, so 57k files took 700 s quiet and the dream killed this step at its 2700 s cap
@@ -73,12 +70,25 @@ def main():
     # only the names the set does not hold (a few thousand) get the old substring test, so the result is unchanged.
     linked = set(_NAME_TOKEN.findall(both))
     missing = []
-    for fn in sorted(os.listdir(MEM)):
+    for fn in sorted(os.listdir(MEM)) if names is None else names:
         if not fn.endswith(".md") or fn[:-3] in VIEWS:
             continue
-        if fn in linked or fn in both:
+        # the fallback finds a name inside a longer token (a path, a link with a folder); it must start the name, so
+        # "a.md" is not counted as linked by "xa.md"
+        if fn in linked or (fn in both and re.search(r"(?<![A-Za-z0-9_.-])" + re.escape(fn), both)):
             continue
         missing.append(fn)
+    return missing
+
+
+def main():
+    if any(a in ("-h", "--help") for a in sys.argv[1:]):
+        # Discovery is not execution: this script writes, so a help request must
+        # exit before any work. See script_help_flag_can_execute_work.
+        print(__doc__ or os.path.basename(__file__))
+        return
+    write = "--write" in sys.argv[1:]
+    missing = find_missing()
     print("ensure_index: %d un-indexed memory file(s)" % len(missing))
     if not missing:
         return 0
@@ -87,13 +97,19 @@ def main():
             print("  e.g. %s - %s" % (fn, desc_of(os.path.join(MEM, fn))[:80]))
         print("(dry run - pass --write to append archive lines)")
         return 0
-    lines = ["", "<!-- ensure_index backfill %s: %d un-indexed memories given archive lines -->"
-             % (time.strftime("%Y-%m-%d"), len(missing))]
-    for fn in missing:
-        d = shorten_index_text(desc_of(os.path.join(MEM, fn)), 220)
-        lines.append("- [%s](%s) - %s" % (fn, fn, d or "(no description)"))
+    descs = {fn: shorten_index_text(desc_of(os.path.join(MEM, fn)), 220) for fn in missing}   # read before the lock
     with B._memory_write_lock():
-        with io.open(ARCHIVE, "a", encoding="utf-8") as f:
+        # the candidates checked again under the lock: a concurrent run or a `remember` that has just written its
+        # index line must not get a second (archive) line
+        missing = find_missing(missing)
+        if not missing:
+            print("ensure_index: nothing left to append under the lock")
+            return 0
+        lines = ["", "<!-- ensure_index backfill %s: %d un-indexed memories given archive lines -->"
+                 % (time.strftime("%Y-%m-%d"), len(missing))]
+        for fn in missing:
+            lines.append("- [%s](%s) - %s" % (fn, fn, descs[fn] or "(no description)"))
+        with io.open(ARCHIVE, "a", encoding="utf-8", newline="\n") as f:    # LF on Windows too
             f.write("\n".join(lines) + "\n")
     print("appended %d lines to INDEX_ARCHIVE.md (under the shared write lock)" % len(missing))
     return 0

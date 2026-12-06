@@ -554,8 +554,18 @@ def _save_seen(seen):
     try:
         if len(seen) > 400:
             seen = dict(sorted(seen.items(), key=lambda kv: kv[1])[-200:])
-        with io.open(SEEN_FILE, "w", encoding="utf-8") as f:
-            json.dump(seen, f)
+        # a unique temp beside the file and a replace: a racing _load_seen of a half-written file read {} and reset every
+        # session's dedup
+        import tempfile
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(SEEN_FILE)), prefix=".compute_sense_seen.",
+                                   suffix=".tmp")
+        try:
+            with io.open(fd, "w", encoding="utf-8") as f:
+                json.dump(seen, f)
+            os.replace(tmp, SEEN_FILE)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
     except Exception:
         pass
 

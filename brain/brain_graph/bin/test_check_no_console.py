@@ -76,7 +76,12 @@ def main():
                 print("SKIP - could not register a task: " + (r.stderr or r.stdout)[-200:])
                 return 0
             tasks.append(name)
+        # the checker sits beside this file in framework/brain_graph/bin; this copy at <brain>/brain_graph/bin has
+        # only the test, so it uses the framework's checker
         checker = os.path.join(HERE, "check_no_console.ps1")
+        if not os.path.exists(checker):
+            checker = os.path.join(os.path.dirname(os.path.dirname(HERE)), "framework", "brain_graph", "bin",
+                                   "check_no_console.ps1")
 
         def run(k, match, secs="180"):
             return subprocess.run([PS, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", checker,

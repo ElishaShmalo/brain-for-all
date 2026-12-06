@@ -190,6 +190,8 @@ def main():
     tpath = data.get("transcript_path") or ""
     if not sid or not tpath or data.get("hook_event_name") not in ("SessionStart", "Stop"):
         return
+    if os.path.exists(os.path.join(STATE_DIR, "OFF")):
+        return                    # off switch (wired on the Mac 6 Dec 2026): touch compact_hooks/loop_rewake/OFF
     if headless(tpath):
         return                    # claude -p waits for this watcher before it exits: a finished worker sat 100 min
     only = os.path.join(STATE_DIR, "ONLY_SESSIONS.txt")       # while it exists, only the sessions it lists are watched
@@ -218,6 +220,10 @@ def main():
             wait = float(fh.read().strip() or 0)
         os.remove(force)
         time.sleep(max(0.0, wait))
+        try:
+            os.remove(alive)          # as the loop below does: fire() ends this watcher, and a fresh .alive kept the
+        except OSError:               # next Stop from starting one (6 Dec 2026)
+            pass
         fire(sid, st, "forced:%d" % born, "[loop-keeper wake] Forced test wake, %d s after the %s event. Nothing is wrong; "
              "note the time it reached you and carry on." % (wait, data.get("hook_event_name")))
     except (OSError, ValueError):

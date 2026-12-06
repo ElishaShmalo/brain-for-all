@@ -17,7 +17,7 @@ import os
 import subprocess
 import sys
 
-NW = 0x08000000
+NW = 0x08000000 if os.name == "nt" else 0   # CREATE_NO_WINDOW; POSIX refuses any nonzero creationflags
 HIST = 60
 
 
@@ -53,6 +53,9 @@ def single_id(new, oid):
 
 def main():
     global HOOKS
+    if os.name != "nt":
+        print("SKIP - drives dream_git_sync.ps1 through powershell.exe (Windows only)")
+        return 0
     script_dir, work = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
     if os.path.exists(work):
         raise SystemExit("work dir exists; give a fresh one")

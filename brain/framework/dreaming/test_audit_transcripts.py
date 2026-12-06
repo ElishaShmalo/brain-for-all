@@ -70,13 +70,18 @@ def setup(root):
     os.makedirs(os.path.join(b, SID_OK, "subagents"))
     transcript(os.path.join(b, SID_OK + ".jsonl"), t0, ["git push", "scan_secrets now", "ls", "forward_ok"])
     transcript(os.path.join(b, SID_OK, "subagents", "agent-1.jsonl"), t0, ["cat ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/x.py"] * 3)
-    os.symlink(os.path.join(root, "nowhere.jsonl"), os.path.join(a, SID_DEAD + ".jsonl"))     # dangling link
+    try:
+        os.symlink(os.path.join(root, "nowhere.jsonl"), os.path.join(a, SID_DEAD + ".jsonl"))     # dangling link
+    except (OSError, NotImplementedError) as e:
+        # Windows without Developer Mode or admin rights cannot make a link: run on, said, instead of dying in setup
+        print("NOTE  no dangling link (%s): controls 1 and 3 run without it" % type(e).__name__)
     transcript(os.path.join(a, SID_GONE + ".jsonl"), t0, ["git push"])
     return home, dr
 
 
 def run(dr, home, argv):
-    env = dict(os.environ, HOME=home, BRAIN_SLUG="-folder-a", PYTHONUTF8="1")
+    # USERPROFILE too: on Windows expanduser reads it, not HOME, and the audits would read the real transcripts
+    env = dict(os.environ, HOME=home, USERPROFILE=home, BRAIN_SLUG="-folder-a", PYTHONUTF8="1")
     env.pop("INSTINCTS_OFF_PATH", None)
     env.pop("HEED_PATTERNS_PATH", None)
     p = subprocess.run([sys.executable, "-s"] + argv, cwd=dr, env=env, capture_output=True, text=True, timeout=120)
@@ -105,6 +110,7 @@ def main():
     # in-process: the index lists only regular files, a file that vanishes after the listing reads as no transcript,
     # and the exposure sample includes a sampled session's subagent transcripts
     os.environ["HOME"] = home
+    os.environ["USERPROFILE"] = home
     sys.path.insert(0, dr)
     try:
         import live_reflexes as lr

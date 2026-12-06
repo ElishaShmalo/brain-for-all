@@ -155,7 +155,9 @@ class GraphGate(unittest.TestCase):
 
     def test_graph_gate_fails_open(self):
         self.assertFalse(instinct_prime._graph_gated("r3", {"r3": {"paths": {"graph": "junk"}}}))
-        self.assertFalse(instinct_prime._graph_gated(None, None) if False else False)
+        # an unreadable table and an unreadable precision fail open too (a table is passed: None would read the live one)
+        self.assertFalse(instinct_prime._graph_gated("r3", "not a precision table"))
+        self.assertFalse(instinct_prime._graph_gated("r3", {"r3": {"paths": {"graph": {"judged": True, "p": "x"}}}}))
 
     def test_prime_floor_is_a_conscious_deposit(self):
         # a spread_recall deposit of 1.0 gives prime 0.6 fresh; the gut's own single deposit at most ~0.36

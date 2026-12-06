@@ -86,7 +86,10 @@ def main():
     if not __debug__:
         raise RuntimeError("eval_embedding_refresh requires assertions; do not run with python -O")
     checks = 0
-    with tempfile.TemporaryDirectory(prefix="embedding-refresh-eval-") as td:
+    with tempfile.TemporaryDirectory(prefix="embedding-refresh-eval-") as td, \
+            mock.patch.object(builder, "PERSIST_DEFAULT", os.path.join(td, "read_cache.pkl.z")):
+        # coverage_report turns on the builder's read cache with PERSIST_DEFAULT: kept inside the temp folder, so a
+        # run never replaces the live cache with these fixture rows
         mem = os.path.join(td, "memory")
         os.mkdir(mem)
         prod = os.path.join(td, "memory_embeddings.npz")
@@ -234,7 +237,9 @@ def main():
                 raise PermissionError("intentional unreadable corpus fixture")
             return real_io_open(path, *args, **kwargs)
 
-        with mock.patch.object(builder.io, "open", side_effect=deny_one):
+        # a cold in-process read cache: a cached stable.md row would never reach the denied open
+        with mock.patch.object(builder.io, "open", side_effect=deny_one), \
+                mock.patch.object(builder, "_READ_CACHE", None):
             unreadable = coverage.coverage_report(mem, complete, MODEL)
             assert not unreadable["corpus_readable"]
             assert "corpus unreadable" in unreadable["problems"][0]

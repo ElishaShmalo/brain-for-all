@@ -18,7 +18,7 @@ import shutil
 import subprocess
 import sys
 
-NW = 0x08000000
+NW = 0x08000000 if os.name == "nt" else 0   # CREATE_NO_WINDOW; POSIX refuses any nonzero creationflags
 V1, V2 = b"one\n", b"two\n"
 LATE, EDIT = b"late, local\n", b"an edit nobody committed\n"
 
@@ -100,6 +100,9 @@ Add-Content -LiteralPath $LogFile -Value ('RESULT ' + $r) -Encoding UTF8
 
 def main():
     global HOOKS
+    if os.name != "nt":
+        print("SKIP - drives dream_git_sync.ps1 through powershell.exe (Windows only)")
+        return 0
     script_dir, work, case = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), sys.argv[3]
     if os.path.isdir(work):
         shutil.rmtree(work, ignore_errors=True)

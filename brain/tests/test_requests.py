@@ -67,7 +67,7 @@ def test_bad_input_is_refused(tmp_path):
 
 def test_redaction_drops_addresses_and_home_paths():
     text = redact(r"see C:\Users\username\notes.tex and /home/username/x, mail a.b@example.org")
-    assert "someone" not in text and "example.org" not in text
+    assert "username" not in text and "example.org" not in text
     assert normalize(text).count("home") == 2
     shouted = redact("SEE /USERS/SOMEONE/NOTES.TEX AND /Home/username/x")  # a path typed in capitals is a path
     assert "someone" not in shouted.lower() and shouted.count("<home>") == 2

@@ -7,12 +7,12 @@
 \newtheorem{example}[theorem]{Example}
 \title{Balanced colourings of finite sets}
 \author{A. Writer}
+\begin{document}
 \begin{abstract}
 We prove that every finite set of real numbers can be split into two halves whose sums differ by at most the largest
 element, and we show that this bound cannot be improved in general. The proof is a greedy argument, and the paper ends
 with two open questions about the same problem for vectors in the plane.
 \end{abstract}
-\begin{document}
 \maketitle
 
 \section{Introduction}\label{sec:intro}

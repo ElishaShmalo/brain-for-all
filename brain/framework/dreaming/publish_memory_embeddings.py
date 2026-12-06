@@ -198,6 +198,13 @@ def _json_bytes(value):
     return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
 
 
+def _loaded_rows(embedded, active):
+    """How many rows the real consumer returns: the eager loader only the active ones (a stale row is masked by
+    row_safe), the lazy one (BRAIN_EMB_LAZY=1) every row, judged later by the caller. Comparing the eager count with
+    every row refused each generation that carried a stale row, which _missing_or_stale_only_newer lets through."""
+    return embedded if os.environ.get("BRAIN_EMB_LAZY") == "1" else active
+
+
 def _stamp_activation(staged_blob, report):
     """Bind publication-host row stats and safety decisions inside immutable NPZ bytes."""
     import io
@@ -387,7 +394,7 @@ def publish(staged, production=builder.OUT, authority_path=coverage.DEFAULT_AUTH
                 if fault == "verify":
                     raise RuntimeError("injected consumer verification failure")
                 preflight_loaded = verifier(production, preflight, mem_dir, expected_model)
-                if preflight_loaded is None or len(preflight_loaded[0]) != report["embedded"]:
+                if preflight_loaded is None or len(preflight_loaded[0]) != _loaded_rows(report["embedded"], expected_active):
                     raise RuntimeError("real semantic consumer rejected the candidate authority")
                 if fault == "status":
                     raise RuntimeError("injected authority publication failure")
@@ -497,7 +504,7 @@ def adopt_current(production=builder.OUT, authority_path=coverage.DEFAULT_AUTHOR
                 os.close(fd)
                 artifact.atomic_replace_bytes(preflight, payload)
                 loaded = verifier(production, preflight, mem_dir, expected_model)
-                if loaded is None or len(loaded[0]) != expected_active:
+                if loaded is None or len(loaded[0]) != _loaded_rows(report["embedded"], expected_active):
                     raise RuntimeError("real semantic consumer rejected one-time authority adoption")
                 outcome["commit_call_returned"] = _commit_authority(authority_path, payload)
                 if preflight:

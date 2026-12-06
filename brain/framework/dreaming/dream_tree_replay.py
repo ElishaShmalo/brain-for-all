@@ -201,6 +201,13 @@ def _entry(repo, rev, path):
     return None
 
 
+def _keep_mode(repo, rev, path, modes):
+    """Record the mode the chosen blob has at rev:path (an executable script stays 100755)."""
+    e = _entry(repo, rev, path)
+    if e is not None:
+        modes[path] = e[0]
+
+
 def _upstream_blobs(repo, paths):
     """{path: set of blob ids main wrote at that path since the merge base}; one tree walk per 40 paths, cached."""
     cache = _UPSTREAM["cache"]
@@ -317,6 +324,7 @@ def resolve_from_live(repo, tree, paths, memory_dir, prefix, sides=(), other=Non
                     if blob is None:
                         return None
                     blobs[p] = blob
+                    _keep_mode(repo, sides[1], p, modes)
                     if rules is not None:
                         rules[p] = "generated"
                     continue
@@ -326,6 +334,7 @@ def resolve_from_live(repo, tree, paths, memory_dir, prefix, sides=(), other=Non
                     rc, sha, _ = git(repo, "hash-object", "--path", p, "--", cc)
                     if rc == 0 and sha.decode("ascii", "replace").strip() == base_blob:
                         blobs[p] = base_blob
+                        _keep_mode(repo, sides[0], p, modes)
                         if rules is not None:
                             rules[p] = "checkout"
                         continue
@@ -347,6 +356,7 @@ def resolve_from_live(repo, tree, paths, memory_dir, prefix, sides=(), other=Non
                 if base_blob is None:
                     return None
                 blobs[p] = base_blob
+                _keep_mode(repo, sides[0], p, modes)
                 if rules is not None:
                     rules[p] = "mirrorbase"
                 continue

@@ -42,9 +42,9 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
   # A retry rebuilds on a tip a peer just pushed. If that push touched a path we are about to write whole, our copy
   # would overwrite their change (24 Oct 22:3x: a README rebuilt on a peer's commit put back two test rows they had
   # just updated; ALLOW_REMOVALS was set for an intended one-line edit, so the removal check let it through).
-  [ -z "${P0:-}" ] && P0="$P"
+  [ -z "${P0:-}" ] && P0="${PUSH_PATHS_BASE:-$P}"
   if [ "$P" != "$P0" ]; then
-    MOVED=$(git diff --name-only "$P0" "$P" -- "$@")
+    MOVED=$(git -c core.quotePath=false diff --name-only "$P0" "$P" -- "$@")
     if [ -n "$MOVED" ]; then echo "REFUSED: a peer changed $MOVED since this push began ($P0 -> $P); merge their change into your copy first"; exit 3; fi
   fi
   # Fast retry (28 Oct): a rejection used to redo the index, the removal check and the full scan - minutes on a busy
@@ -91,7 +91,9 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
   # remote one by one - 15+ min (a mirror push sat here 1.5 h); every blob here comes from origin/main or hash-object -w
   T=$(git write-tree --missing-ok) || exit 3
   unset GIT_INDEX_FILE; rm -f "$IDX"
-  CHANGED=$(git diff-tree -r --name-only "$P^{tree}" "$T" | sort)
+  # core.quotePath=false: by default git C-quotes a non-ASCII name ("d/caf\303\251.txt"), which then never equals the
+  # raw name in WANT, so such a path was refused as "not named"
+  CHANGED=$(git -c core.quotePath=false diff-tree -r --name-only "$P^{tree}" "$T" | sort)
   WANT=$(printf '%s\n' "$@" | sort)
   if [ -z "$CHANGED" ]; then echo "nothing to push: every path already matches origin/main ($P)"; exit 0; fi
   EXTRA=$(comm -23 <(echo "$CHANGED") <(echo "$WANT"))
@@ -179,10 +181,13 @@ sys.stdout.buffer.write((chr(10).join(m.get(p, '-') for p in ps) + chr(10)).enco
     i=$((i+1))
     OLD=$(git rev-parse -q --verify "$PB:$p" 2>/dev/null || true)
     if [ -n "$OLD" ] && [ "$OLD" = "${CH[$i]}" ]; then continue; fi
+    # The scanned blob's own bytes go up, not the file on disk: under core.autocrlf the disk copy is CRLF while the
+    # blob (and the hash compared above, which applies the clean filter) is LF.
     "$PY" -c "
-import os, sys, json, base64, urllib.request, urllib.parse, urllib.error
-slug, path, old, msg = sys.argv[1:5]
-body = {'message': msg, 'content': base64.b64encode(open(path, 'rb').read()).decode(), 'branch': 'main'}
+import os, sys, json, base64, subprocess, urllib.request, urllib.parse, urllib.error
+slug, path, old, msg, blob = sys.argv[1:6]
+data = subprocess.run(['git', 'cat-file', 'blob', blob], capture_output=True, check=True).stdout
+body = {'message': msg, 'content': base64.b64encode(data).decode(), 'branch': 'main'}
 if old: body['sha'] = old
 url = 'https://api.github.com/repos/%s/contents/%s' % (slug, urllib.parse.quote(path))
 q = urllib.request.Request(url, data=json.dumps(body).encode(), method='PUT',
@@ -190,9 +195,11 @@ q = urllib.request.Request(url, data=json.dumps(body).encode(), method='PUT',
 try:
     d = json.load(urllib.request.urlopen(q, timeout=180))
     print('pushed %s by the contents API: commit %s blob %s' % (path, d['commit']['sha'], d['content']['sha']))
+    if d['content']['sha'] != blob:
+        print('API fallback: GitHub stored %s for %s, not the scanned blob %s' % (d['content']['sha'], path, blob)); sys.exit(3)
 except urllib.error.HTTPError as e:
     print('API fallback REFUSED for %s: http %s %s' % (path, e.code, e.read()[:200].decode('utf-8', 'replace'))); sys.exit(3)
-" "$SLUG" "$p" "$OLD" "$MSG" || { unset PP_TOK; exit 3; }
+" "$SLUG" "$p" "$OLD" "$MSG" "${CH[$i]}" || { unset PP_TOK; exit 3; }
   done
   unset PP_TOK
   exit 0

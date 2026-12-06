@@ -198,6 +198,20 @@ def run_constant_calculator(agent_text: str) -> list[dict]:
     return out
 
 
+def _review_ticket_id(claim: PaperClaim, problem_id: str) -> str:
+    """The ticket id for a claim: its LaTeX label, unless that id already holds another claim (another paper's
+    `thm:main`, or another problem). Then the label with a digest of the problem and the statement, so a second paper
+    neither inherits the first one's verdict nor stops on its open ticket, and a rerun finds its own ticket again."""
+    if not claim.label:
+        return f"unlabeled_{int(time.time()*1000)%1_000_000}"
+    existing = load_ticket(claim.label)
+    if existing is None or (existing.problem_id == problem_id
+                            and existing.statement_informal == claim.statement):
+        return claim.label
+    digest = hashlib.sha256(f"{problem_id}\n{claim.statement}".encode("utf-8")).hexdigest()[:12]
+    return f"{claim.label}#{digest}"
+
+
 def _load_or_seed_review_ticket(
     ticket_id: str, problem_id: str, statement: str, *, detail: str
 ) -> ProofTicket:
@@ -254,7 +268,7 @@ def review_claim(claim: PaperClaim, problem_id: str,
       Pass 6: referee (synthesizes everything)
     """
     require_surface_calibration("paper_review")
-    tid = claim.label or f"unlabeled_{int(time.time()*1000)%1_000_000}"
+    tid = _review_ticket_id(claim, problem_id)
     t = _load_or_seed_review_ticket(
         tid,
         problem_id,
@@ -311,8 +325,10 @@ def review_claim(claim: PaperClaim, problem_id: str,
                                  for k, v in findings.items()}, indent=2)[:12000])
     text, cost = _agent_call_v2("referee", referee_msg)
     total_cost += cost
-    parsed = _try_parse_json(text) or {}
-    verdict_str = parsed.get("verdict", "open")
+    parsed = _try_parse_json(text)
+    if not isinstance(parsed, dict):    # a JSON list or nothing: no verdict, and no .get on a list
+        parsed = {}
+    verdict_str = str(parsed.get("verdict") or "open")
     try:
         v = Verdict(verdict_str)
     except ValueError:
@@ -365,9 +381,9 @@ def run(paper_path: str, problem_id: str, max_claims: int | None = None,
 
         # Skip if already completed
         if skip_completed and c.label:
-            from proofswarm.tools.ticket_store import load_ticket
-            existing = load_ticket(c.label)
-            if existing is not None and existing.verdict.value not in ("open",):
+            existing = load_ticket(_review_ticket_id(c, problem_id))
+            if (existing is not None and existing.verdict.value not in ("open",)
+                    and existing.problem_id == problem_id and existing.statement_informal == c.statement):
                 print(f"\n=== SKIP {c.kind} {c.label} — already has verdict={existing.verdict.value} ===")
                 summary["claims_reviewed"].append(existing.ticket_id)
                 summary["verdicts"][existing.ticket_id] = existing.verdict.value
@@ -398,7 +414,7 @@ def review_claim_with_full_paper(claim: PaperClaim, problem_id: str,
     """
     if parallel_workers != 1:
         raise LocalPolicyError("parallel local review workers are disabled until reservations exist")
-    tid = (claim.label or f"unlabeled_{int(time.time()*1000)%1_000_000}")
+    tid = _review_ticket_id(claim, problem_id)
     t = _load_or_seed_review_ticket(
         tid,
         problem_id,
@@ -459,8 +475,10 @@ def review_claim_with_full_paper(claim: PaperClaim, problem_id: str,
                                  for k, v in findings.items()}, indent=2)[:12000])
     text, cost = _agent_call_v2("referee", referee_msg)
     total_cost += cost
-    parsed = _try_parse_json(text) or {}
-    verdict_str = parsed.get("verdict", "open")
+    parsed = _try_parse_json(text)
+    if not isinstance(parsed, dict):    # a JSON list or nothing: no verdict, and no .get on a list
+        parsed = {}
+    verdict_str = str(parsed.get("verdict") or "open")
     try:
         v = Verdict(verdict_str)
     except ValueError:

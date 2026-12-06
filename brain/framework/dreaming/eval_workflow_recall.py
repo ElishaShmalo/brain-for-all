@@ -35,6 +35,9 @@ def is_procedure(slug):
 
 
 def main():
+    for need in (TRACE, LEDGER):
+        if not os.path.exists(need):
+            raise SystemExit("eval_workflow_recall: %s does not exist yet - nothing measured" % need)
     # session -> read slugs
     reads = defaultdict(set)
     for i, ln in enumerate(io.open(TRACE, encoding="utf-8", errors="replace")):

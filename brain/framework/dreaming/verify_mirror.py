@@ -8,7 +8,7 @@ copy what they remember to copy, forget the rest, and sometimes edit the repo si
 The memory corpus already syncs mechanically every dream; this does the same for the machinery.
 
   python verify_mirror.py                  # report drift, change nothing (exit 0 always)
-  python verify_mirror.py --sync-to-repo   # copy live -> repo for drifted/missing machinery
+  python verify_mirror.py --sync-to-repo   # copy live -> repo for drifted/missing machinery (exit 1 if a copy failed)
 
 Scope: code + prompts only (*.py, *.ps1, *.vbs, dream_prompt*.md + the two wake singletons).
 Runtime state (tsv/npz/jsonl/logs/agenda/views) is deliberately out of scope - the corpus
@@ -33,6 +33,8 @@ _NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 SINGLETONS = [
     (os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "wake_brain.ps1"), os.path.join(REPO, "wake_brain.ps1")),
+    # the Mac's wake hook; a singleton whose live file is absent is skipped, so each system mirrors its own
+    (os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "wake_brain.py"), os.path.join(REPO, "wake_brain.py")),
     (os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "brain_startup.md"), os.path.join(REPO, "brain_startup.md")),
 ]
 
@@ -139,19 +141,21 @@ def main():
     pairs = [(os.path.join(LIVE_DR, fn), os.path.join(REPO_DR, fn)) for fn in _machinery(LIVE_DR)]
     pairs += SINGLETONS
     same = synced = 0
-    drift, repo_newer, missing_repo = [], [], []
+    drift, repo_newer, missing_repo, failed = [], [], [], []
     for live, repo in pairs:
         fn = os.path.basename(repo)
         if not os.path.exists(live):
             continue
         if not os.path.exists(repo):
-            missing_repo.append(fn)
             if sync:
                 try:
                     shutil.copyfile(live, repo)
                     synced += 1
                 except Exception as e:
                     print("verify_mirror: copy FAILED for %s: %s" % (fn, e))
+                    failed.append(fn)
+                    continue
+            missing_repo.append(fn)   # with --sync-to-repo: only the files whose copy succeeded
             continue
         if _sha(live) == _sha(repo):
             same += 1
@@ -159,13 +163,15 @@ def main():
         if _repo_side_newer(repo, live):
             repo_newer.append(fn)   # repo side edited directly - do NOT clobber, a human reconciles
             continue
-        drift.append(fn)
         if sync:
             try:
                 shutil.copyfile(live, repo)
                 synced += 1
             except Exception as e:
                 print("verify_mirror: copy FAILED for %s: %s" % (fn, e))
+                failed.append(fn)
+                continue
+        drift.append(fn)
 
     bits = ["verify_mirror: %d in sync" % same]
     if drift:
@@ -174,6 +180,8 @@ def main():
         bits.append(("added to repo: " if sync else "missing in repo: ") + ", ".join(missing_repo))
     if repo_newer:
         bits.append("REPO-SIDE NEWER (left alone - reconcile by hand): " + ", ".join(repo_newer))
+    if failed:
+        bits.append("NOT SYNCED (copy failed): " + ", ".join(failed))
     print("; ".join(bits))
     # an orphan on the repo side (machinery retired live) is information, not an action
     orphans = [fn for fn in _machinery(REPO_DR) if not os.path.exists(os.path.join(LIVE_DR, fn))]
@@ -192,7 +200,7 @@ def main():
               % (total, len(subs),
                  ", ".join("%s(%d%s)" % (rel, n, "" if mirrored else ", no repo dir")
                            for rel, (n, mirrored) in worst)))
-    return 0
+    return 1 if failed else 0   # a sync that could not copy is not a clean run
 
 
 if __name__ == "__main__":

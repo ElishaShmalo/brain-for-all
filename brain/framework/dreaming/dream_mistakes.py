@@ -32,8 +32,11 @@ WATCH_STATUS = os.path.join(DR, ".mistake_graph_status.json")
 # one "child said:" line, and that line can quote a correction that merely mentions these words.
 WATCH_HEAD = re.compile(r"(?m)^ RECURRENCE WATCH  \(change since last snapshot\)[ \t]*$")
 WATCH_FAIL = re.compile(r"(?m)^\s*\*\* (?:WATCH|CORRECTION|ARGUMENT|ARTIFACT) [A-Z ]*FAILED[^\n]*"
-                        r"|^\d\d:\d\d:\d\d mistake graph watch failed[^\n]*")
-WATCH_END = re.compile(r"^\d\d:\d\d:\d\d |^\[")       # the runner's next log line ends the block
+                        r"|^\d\d:\d\d:\d\d mistake graph watch failed[^\n]*"
+                        # the Mac runner (run_dream.py) stamps the date too and names the step
+                        r"|^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d +STEP (?:FAILED|CAPPED): mistake_graph watch\b[^\n]*")
+# the runner's next log line ends the block: Windows "HH:MM:SS msg", the Mac "YYYY-MM-DD HH:MM:SS  msg"
+WATCH_END = re.compile(r"^(?:\d{4}-\d\d-\d\d )?\d\d:\d\d:\d\d |^\[")
 WATCH_LOG_BYTES = 8 * 1024 * 1024
 WATCH_BLOCK_LINES = 14
 WATCH_LINE_CHARS = 420

@@ -20,6 +20,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -462,13 +463,20 @@ def _json_load(p, default):
 
 def _json_dump(p, obj):
     _ensure(os.path.dirname(p))
+    tmp = None
     try:
-        tmp = p + ".tmp"
-        with io.open(tmp, "w", encoding="utf-8") as f:
+        # a temp name of this writer's own: two sessions' Stop hooks shared p + ".tmp" and could publish each other's
+        # half-written JSON (6 Dec 2026)
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(p) or ".", prefix=os.path.basename(p) + ".", suffix=".tmp")
+        with io.open(fd, "w", encoding="utf-8") as f:
             json.dump(obj, f)
         os.replace(tmp, p)
     except Exception:
-        pass
+        try:
+            if tmp:
+                os.remove(tmp)
+        except OSError:
+            pass
 
 
 def block_count(key):

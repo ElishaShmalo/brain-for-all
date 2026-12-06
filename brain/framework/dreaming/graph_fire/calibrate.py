@@ -61,10 +61,17 @@ def main():
             typical = a.split("=", 1)[1]
             if not os.path.isabs(typical):
                 typical = os.path.join(HERE, typical)
+    # a fresh install has neither input: say which step builds it instead of a traceback (or a division by zero)
+    if not os.path.exists(model_path):
+        sys.exit("no anchor model at %s: run build_anchors.py first" % model_path)
+    if not os.path.exists(typical):
+        sys.exit("no typical actions at %s: run sample_actions.py first" % typical)
     d = json.load(io.open(model_path, encoding="utf-8"))
     model = d.get("reflexes", {})
     allrows = [json.loads(l) for l in io.open(typical, encoding="utf-8") if l.strip()]
     typ = allrows[::2]   # calibrate on the EVEN half; eval measures nag on the ODD half (no peeking)
+    if not typ:
+        sys.exit("typical actions file is empty: %s (run sample_actions.py)" % typical)
     typ_tok = [set(toks(r["text"])) for r in typ]
     N = len(typ)
     grid = [round(0.6 + 0.1 * i, 2) for i in range(45)]   # 0.6 .. 5.0

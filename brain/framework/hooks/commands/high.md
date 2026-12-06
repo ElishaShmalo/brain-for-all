@@ -5,14 +5,14 @@ description: Broadcast the High method (verified Fable/GPT-5.6 worker delegation
 The **High method** is our delegation methodology: do the expensive thinking through lean,
 disposable Fable/GPT-5.6 workers, verify they were not silently downgraded, then check and
 implement their work as the parent. Full guide:
-`<HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\brain-repo\12_cognitive_architecture\delegation\DELEGATION.md`.
+`{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo/12_cognitive_architecture/delegation/DELEGATION.md`.
 
 When the owner runs `/high`:
 
 1. **Broadcast to every agent** — run
-   `python <HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\brain-repo\12_cognitive_architecture\delegation\high_broadcast.py`
+   `"{{PYTHON}}" "{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo/12_cognitive_architecture/delegation/high_broadcast.py"`
    and report the fanout count (how many mailboxes got it). This is the same reminder the
-   hourly `HighMethodBroadcast` task sends.
+   hourly job sends (`HighMethodBroadcast` on Windows, `local.brain.highbroadcast` on macOS).
 
 2. **Print the deploy guide** to the owner:
    - **Route** — `route.py --recommend <task_type>` picks the worker from learned data.

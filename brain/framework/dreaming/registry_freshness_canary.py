@@ -11,13 +11,18 @@ doing long compute between stops has a recent mtime (a tool write) but an old la
 is legitimately old (idle), which the naive transcript-mtime check false-flagged. The real failure is a Stop
 (assistant turn) that landed well AFTER the checkpoint last updated - refresh ran and didn't take.
 
-Read-only. Also verifies the BOM fix took fleet-wide. Usage: python registry_freshness_canary.py
+Read-only, except that a 0-byte registry stub older than a day is moved to .quarantine/ (see check()). Also
+verifies the BOM fix took fleet-wide. Usage: python registry_freshness_canary.py
 """
 import os, io, json, glob, time, calendar, sys
 
 HOME = os.path.expanduser("~")
 REG = os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "fleet", "registry")
-PROJ = os.path.join(HOME, ".claude", "projects", os.environ.get("BRAIN_SLUG", "default"))
+# Claude Code writes a session's transcript under the folder of the session's own working directory, so a session's
+# transcript is looked for in every project folder. Until 6 Dec only <BRAIN_SLUG or "default"> was read: sessions
+# started in a project folder came out "no transcript" and were never judged, and with BRAIN_SLUG unset (the dream)
+# nothing was, so the canary said CLEAN while it could not see what it guards.
+PROJECTS = os.path.join(HOME, ".claude", "projects")
 
 RECENT_S = 2 * 3600     # only judge sessions whose last TURN is within 2h (else dead/long-idle, not a live failure)
 LAG_S = 900             # a Stop landed >15min after the checkpoint last updated = refresh falling behind
@@ -69,10 +74,20 @@ def _last_turn_ts(tp):
     return last
 
 
+def _transcript(sid, proj_dir=None):
+    """The session's transcript: in proj_dir when given (the test seam), else the newest <sid>.jsonl in any project
+    folder; None when there is none."""
+    if proj_dir:
+        tf = os.path.join(proj_dir, sid + ".jsonl")
+        return tf if os.path.exists(tf) else None
+    found = glob.glob(os.path.join(PROJECTS, "*", glob.escape(sid) + ".jsonl"))
+    return max(found, key=lambda p: os.path.getmtime(p)) if found else None
+
+
 def check(reg_dir=None, proj_dir=None):
     """Return (rows, flags). flags = problem strings (empty = clean). Importable by hook_liveness.
     reg_dir/proj_dir are test seams (default the live dirs)."""
-    reg_dir, proj_dir = reg_dir or REG, proj_dir or PROJ
+    reg_dir = reg_dir or REG
     now = time.time()
     rows, flags = [], []
     for f in sorted(glob.glob(os.path.join(reg_dir, "*.json"))):
@@ -105,8 +120,8 @@ def check(reg_dir=None, proj_dir=None):
         sid = d.get("id", os.path.basename(f)[:-5])
         if d.get("disabled"):
             continue
-        tf = os.path.join(proj_dir, sid + ".jsonl")
-        if not os.path.exists(tf):
+        tf = _transcript(sid, proj_dir)
+        if not tf:
             rows.append((sid[:8], "no transcript (codex/off-project)", len(d.get("checkpoint") or "")))
             continue
         upd = _epoch(d.get("updated"))

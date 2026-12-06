@@ -184,7 +184,10 @@ def main():
             except Exception:
                 pass
     seen, order, files = harvest()
-    new = [k for k in order if k not in existing]
+    # the ledger keeps the redacted text, and the harvest key is taken before redaction: a prompt that carried a
+    # secret is matched by its redacted text's key too, or it was appended again on every run
+    _hk = lambda s: hashlib.sha1(re.sub(r"\s+", " ", s.lower()).encode("utf-8", "replace")).hexdigest()
+    new = [k for k in order if k not in existing and not (seen[k]["redacted"] and _hk(seen[k]["text"]) in existing)]
     new.sort(key=lambda k: seen[k]["ts"] or "9999")
     kinds = {}
     for k in new:

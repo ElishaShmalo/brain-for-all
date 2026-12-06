@@ -39,6 +39,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -752,16 +753,28 @@ def _state():
         return {}
 
 
-def _save_state(st):
+def _save_state(st, sess=None):
     now = time.time()
+    if sess is not None and sess in st:
+        # Stops of other sessions save too: re-read just before writing and change only this session's entry, so one
+        # Stop does not write back another session's older loop guard (6 Dec: 16 concurrent savers kept 1-2 of 16 keys)
+        cur = _state()
+        cur[sess] = st[sess]
+        st = cur
     st = {k: v for k, v in st.items() if isinstance(v, dict) and now - v.get("t", 0) < 3 * 86400}
+    tmp = None
     try:
-        tmp = STATE + ".tmp"
-        with io.open(tmp, "w", encoding="utf-8") as fh:
+        # a temp name of its own: one fixed ".tmp" let two writers interleave their bytes into an unreadable state
+        fd, tmp = tempfile.mkstemp(prefix=".verify_gate_state.", suffix=".tmp", dir=os.path.dirname(STATE) or ".")
+        with io.open(fd, "w", encoding="utf-8") as fh:
             json.dump(st, fh)
         os.replace(tmp, STATE)
     except Exception:
-        pass
+        try:
+            if tmp:
+                os.remove(tmp)
+        except OSError:
+            pass
 
 
 def _log(rec):
@@ -804,7 +817,7 @@ def decide(data, runtime):
                         return None
                     _seen(sess, runtime)
                     st[sess] = st.get(sess) or {"t": time.time(), "rules": {}}
-                    _save_state(st)
+                    _save_state(st, sess)
                     return None
         if tp and os.path.exists(tp) and os.environ.get("VERIFY_GATE_TURN_CACHE", "1") != "0":
             try:
@@ -837,7 +850,7 @@ def decide(data, runtime):
         mine.pop("pending", None)
     if not hit:
         st[sess] = mine
-        _save_state(st)
+        _save_state(st, sess)
         return None
     rule, claim, detail = hit
     shadow = os.path.exists(SHADOW)
@@ -857,7 +870,7 @@ def decide(data, runtime):
         mine["pending"] = {"rule": rule, "t": now, "n_checks": ev["n_checks"], "n_lean": ev["n_lean"], "turn": turn}
     mine["t"] = time.time()
     st[sess] = mine
-    _save_state(st)
+    _save_state(st, sess)
     if not block:
         return None
     reason = ("[verify-gate %s] Your report says \"%s\" but %s, so nothing in this turn could have shown it wrong. %s "

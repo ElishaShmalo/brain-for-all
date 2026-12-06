@@ -1082,11 +1082,24 @@ def cmd_landed(a):
     """After a run: append the file's ledger line (status ingested) to bundles/masters-brain/landed.jsonl, the landing
     order a replay follows (one new bundle per run)."""
     name = "%s/%s" % (CONTRIBUTOR, os.path.basename(a.file))
-    hits = [l for l in open(a.ledger, encoding="utf-8") if json.loads(l).get("draft") == name]
+    if not os.path.exists(a.ledger):
+        raise Refused("no ledger at %s" % a.ledger)
+
+    def rows(path):     # a blank or half-written line (an integrator stopped mid-append) is passed over, as spent_names does
+        out = []
+        for l in open(path, encoding="utf-8"):
+            try:
+                o = json.loads(l)
+            except ValueError:
+                continue
+            if isinstance(o, dict):
+                out.append(l)
+        return out
+    hits = [l for l in rows(a.ledger) if json.loads(l).get("draft") == name]
     if not hits or json.loads(hits[-1]).get("status") != "ingested":
-        raise Refused("%s has no 'ingested' line in %s (%s)" % (name, a.ledger, json.loads(hits[-1])["status"] if hits else "no line"))
+        raise Refused("%s has no 'ingested' line in %s (%s)" % (name, a.ledger, json.loads(hits[-1]).get("status") if hits else "no line"))
     out = os.path.join(a.bundles, "landed.jsonl")
-    done = [json.loads(l).get("draft") for l in open(out, encoding="utf-8")] if os.path.exists(out) else []
+    done = [json.loads(l).get("draft") for l in rows(out)] if os.path.exists(out) else []
     if name in done:
         raise Refused("%s is in landed.jsonl already" % name)
     line = json.loads(hits[-1])

@@ -67,6 +67,11 @@ WINDOWS_FILE_RE = re.compile(
 POSIX_WINDOWS_FILE_RE = re.compile(
     rf"(?i)(/[a-z]/users/[^/\"'\t\r\n<>|;&]+/[^\"'\t\r\n<>|;&]*?\.(?:{FILE_EXTENSIONS}))"
 )
+# A macOS or Linux home path (/Users/<name>/..., /home/<name>/...); no spaces, so a command's next word is not
+# read as part of the path.
+POSIX_HOME_FILE_RE = re.compile(
+    rf"(?<![\w./~-])(/(?:Users|home)/[^/\s\"'<>|;&]+/[^\s\"'<>|;&]*?\.(?:{FILE_EXTENSIONS}))(?![\w])"
+)
 SAFE_SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 
@@ -123,6 +128,8 @@ def normalize_observed_path(raw: str) -> str | None:
     if re.match(r"(?i)^/[a-z]/users/", candidate):
         drive = candidate[1].upper()
         candidate = drive + ":\\" + candidate[3:].replace("/", os.sep)
+    elif os.name != "nt" and re.match(r"^/(?:Users|home)/", candidate):
+        return str(Path(candidate))    # a home path on macOS or Linux
     if not re.match(r"(?i)^[a-z]:\\", candidate):
         return None
     try:
@@ -138,6 +145,10 @@ def extract_file_paths(text: str) -> list[str]:
         if path:
             found.append(path)
     for match in POSIX_WINDOWS_FILE_RE.finditer(text):
+        path = normalize_observed_path(match.group(1))
+        if path:
+            found.append(path)
+    for match in POSIX_HOME_FILE_RE.finditer(text):
         path = normalize_observed_path(match.group(1))
         if path:
             found.append(path)
@@ -1498,7 +1509,17 @@ class BrainRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _host_is_local(self) -> bool:
+        """The server binds 127.0.0.1, but a page on another domain that re-points its name at 127.0.0.1 (DNS
+        rebinding) reaches it too and sends its own name as Host; only this machine's own names are served."""
+        host = (self.headers.get("Host") or "").strip().lower()
+        name = host if host.endswith("]") else host.rsplit(":", 1)[0]
+        return name in ("127.0.0.1", "localhost", "[::1]")
+
     def do_GET(self) -> None:
+        if not self._host_is_local():
+            self.send_error(HTTPStatus.FORBIDDEN)
+            return
         self.server.last_request_at = time.time()
         parsed = urllib.parse.urlsplit(self.path)
         if parsed.path in STATIC_FILES:

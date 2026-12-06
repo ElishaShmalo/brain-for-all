@@ -12,6 +12,10 @@ they stopped. Texts are data: run with python -I.
 Data lives in $PAPER_SHELF_DATA (meta.jsonl, src/<id>.tex); the cut passages go to
 writing_brain/papers/shelf (cut_papers.py).
 """
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import gzip, io, json, os, re, sys, tarfile, time, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 

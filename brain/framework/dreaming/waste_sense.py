@@ -478,7 +478,8 @@ def orphan_fragments(rows):
     running right now is never flagged."""
     out = []
     for pid, (ppid, name, age, cmd) in rows.items():
-        if name.lower() not in FRAGMENTS:
+        # POSIX names carry no .exe (head, sort, sleep on the Mac): the same fragments by their bare name
+        if name.lower() not in FRAGMENTS and name.lower() + ".exe" not in FRAGMENTS:
             continue
         if ppid in rows:
             continue
@@ -515,6 +516,7 @@ def _spare_live_msys(cands):
 
 def box_totals(rows):
     names = [v[1].lower() for v in rows.values()]
+    names = [n if n.endswith(".exe") else n + ".exe" for n in names]   # POSIX names carry no .exe: node counts as node.exe
     mode = "?"
     try:
         d = json.load(io.open(COMPUTE, encoding="utf-8"))
@@ -560,8 +562,11 @@ def render(event, desc, totals, orphans=()):
         lines.append("  - pid %d %s, %d min: %s" % (pid, name, age, (cmd or "")[:110]))
     if len(work) > 12:
         lines.append("  - ... %d more" % (len(work) - 12))
-    lines.append("  Not shown: anything you launched DETACHED (start /b, Start-Process, a VBS launcher, a scheduled task, a background "
-                 "server) - those are orphans by design and only you know their operands; judge them too.")
+    # the launch forms of this system (the Windows ones read as noise on a Mac)
+    lines.append("  Not shown: anything you launched DETACHED (%s, a background "
+                 "server) - those are orphans by design and only you know their operands; judge them too."
+                 % ("start /b, Start-Process, a VBS launcher, a scheduled task" if os.name == "nt"
+                    else "nohup, a trailing &, setsid, a launchd job"))
     if orphans:
         mins = max(d[2] for d in orphans)
         lines.append("  ORPHANED SHELL FRAGMENTS, owned by no session (%d, oldest %d min): %s. A dead parent removes a "
@@ -574,8 +579,9 @@ def render(event, desc, totals, orphans=()):
                  "left open = waste. DO NOT STOP IT TO FREE RESOURCES (standing rule since 2026-09-18: shedding load "
                  "makes everyone start over, so running work is reported, not stopped). Killing work means he starts over, which costs "
                  "him more than the RAM is worth. You may still reap YOUR OWN finished shell fragment that provably owns no work (a "
-                 "grep or head blocked on a dead pipe); everything else stays up and we power through. Report it, do not shed it. "
-                 "Hook invocations are swept every 20 min (BrainWasteSweeper20m).")
+                 "grep or head blocked on a dead pipe); everything else stays up and we power through. Report it, do not shed it."
+                 # the sweeper is a Windows scheduled task; the Mac has no such job
+                 + (" Hook invocations are swept every 20 min (BrainWasteSweeper20m)." if os.name == "nt" else ""))
     lines.append("  This census is for YOUR judgment - never recite it to the owner (his order, 13:1x 09-07). When the task is done, end your "
                  "final message with a short REPORT: what you did, what you stopped, and what you left running and why - one line each, "
                  "no PID lists. If a turn did no new work, say so in one line and stop; do not re-judge the same processes every turn.")

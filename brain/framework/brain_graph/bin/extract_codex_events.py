@@ -94,7 +94,9 @@ COLLAB = {"spawn_agent", "send_message", "wait_agent", "update_plan", "list_agen
 def file_path(u):
     u = u or ""
     if u.startswith("file:///"):
-        u = u[8:]
+        u = u[7:]                          # "/Users/me/x" keeps its slash; "/C:/x" drops it below
+        if re.match(r"/[A-Za-z]:", u):
+            u = u[1:]
     return u.replace("%20", " ")
 
 
@@ -106,6 +108,11 @@ def shell_string(cmd):
             if flag in low:
                 i = low.index(flag)
                 return " ".join(str(x) for x in cmd[i + 1:])
+        shell = os.path.basename(low[0]) if low else ""
+        if shell in ("sh", "bash", "zsh", "dash", "ksh", "fish"):     # a POSIX shell's flag cluster ending in c:
+            for i, x in enumerate(low[1:], 1):                      # Codex on the Mac runs zsh -lc
+                if re.fullmatch(r"-[a-z]{1,3}c", x):
+                    return " ".join(str(x) for x in cmd[i + 1:])
         return " ".join(str(x) for x in cmd)
     return str(cmd or "")
 

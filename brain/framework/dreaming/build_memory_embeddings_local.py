@@ -116,6 +116,8 @@ def main():
             try: limit = int(args[i + 1])
             except Exception: pass
     mem = next((a for i, a in enumerate(args) if not a.startswith("--") and i not in flag_values), MEM_DEFAULT)
+    if not out.endswith(".npz"):
+        out += ".npz"        # np.savez_compressed adds it: the guard must judge the file that will be written
     if builder.same_file_target(out, LIVE_OUT):
         print("build_memory_embeddings_local: refusing direct live output; this legacy LSA artifact "
               "is diagnostic-only and cannot become production authority.")

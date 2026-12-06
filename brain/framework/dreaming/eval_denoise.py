@@ -26,6 +26,7 @@ spends effort de-noising recall on the false belief it helps. See brain_graph_li
 """
 import io, itertools, os, re, sys
 from collections import defaultdict
+from datetime import datetime
 
 HOME = os.path.expanduser("~")
 DR = os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming")
@@ -61,8 +62,12 @@ def load_events():
                 continue
             p = ln.rstrip("\n").split("\t")
             if len(p) >= 4:
+                try:    # the ISO column keeps sub-second order; the epoch was once rounded (same-second reads by slug)
+                    ts = datetime.fromisoformat(p[2].strip().replace("Z", "+00:00")).timestamp()
+                except Exception:
+                    ts = None
                 try:
-                    ev.append((float(p[1]), p[0], p[3]))
+                    ev.append((ts if ts is not None else float(p[1]), p[0], p[3]))
                 except Exception:
                     pass
     ev.sort()

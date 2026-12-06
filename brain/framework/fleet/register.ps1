@@ -7,10 +7,10 @@
 #       -Checkpoint "finished firing layer; next: wire conscious/subconscious bridge"
 param(
   [Parameter(Mandatory)][string]$Id,
-  [ValidateSet('claude','codex')][string]$Runtime = 'claude',
+  [ValidateSet('claude','codex')][string]$Runtime = '',   # default: keep what was registered, else 'claude'
   [string]$Title = '',
   [string]$Task = '',            # the crash-resume prompt: what this agent should keep doing
-  [string]$Cwd = "$env:USERPROFILE",   # the agent's session cwd - NOT (Get-Location) which captures the caller's dir and corrupts the registry (07-11 bug)
+  [string]$Cwd = '',             # the agent's session cwd - NOT (Get-Location) which captures the caller's dir and corrupts the registry (07-11 bug); default: keep what was registered, else $env:USERPROFILE
   [string]$Model = '',
   [string]$Checkpoint = '',      # last-good on-disk state + the very next step
   [ValidateSet('interactive','gentle')][string]$Mode = '',  # HOW to bring it back: 'interactive' = persistent TUI, pre-filled, owner presses Enter (no injection); 'gentle' = headless -p, auto-runs one turn. Default gentle.
@@ -33,10 +33,10 @@ $modeVal = if ($Mode) { $Mode } elseif ($prev.ContainsKey('mode') -and $prev['mo
 $disabledVal = if ($Disable) { $true } elseif ($Enable) { $false } elseif ($prev.ContainsKey('disabled')) { [bool]$prev['disabled'] } else { $false }
 $obj = [ordered]@{
   id         = $Id
-  runtime    = if ($Runtime) { $Runtime } else { pick '' 'runtime' }
+  runtime    = if ($Runtime) { $Runtime } elseif ($prev['runtime']) { [string]$prev['runtime'] } else { 'claude' }
   title      = pick $Title 'title'
   task       = pick $Task 'task'
-  cwd        = pick $Cwd 'cwd'
+  cwd        = if ($Cwd) { $Cwd } elseif ($prev['cwd']) { [string]$prev['cwd'] } else { "$env:USERPROFILE" }
   model      = pick $Model 'model'
   mode       = $modeVal
   checkpoint = pick $Checkpoint 'checkpoint'

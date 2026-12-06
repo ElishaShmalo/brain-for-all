@@ -57,7 +57,8 @@ _INCOMPLETE = re.compile(
 _TOTAL_WORDS = re.compile(r"\b(?:total|sum|p\s*&\s*l|pnl|net|overall|combined|in all|altogether)\b", re.I)
 
 INVARIANTS = [
-    # (code, compiled regex or None for a coded check, reason, persistent)
+    # (code, compiled regex or None for a coded check, reason) triples, as the docstring says; a code listed in
+    # PERSISTENT_CODES is persistent
 ]
 PERSISTENT_CODES = frozenset({"financial_scope_incomplete"})
 
@@ -73,14 +74,13 @@ def _sidecar_invariants():
                 line = line.strip()
                 if not line or line.startswith("#"):
                     continue
-                row = json.loads(line)
                 try:
-                    pat = re.compile(str(row["pattern"]), re.I)
-                except re.error as exc:
-                    sys.stderr.write("owner_report_contract: skipped %r (%s)\n" % (row.get("code"), exc))
-                    continue
-                out.append((str(row["code"]), pat, str(row.get("reason") or row["code"]),
-                            bool(row.get("persistent"))))
+                    row = json.loads(line)
+                    out.append((str(row["code"]), re.compile(str(row["pattern"]), re.I),
+                                str(row.get("reason") or row["code"]), bool(row.get("persistent"))))
+                except (ValueError, KeyError, TypeError, AttributeError, re.error) as exc:
+                    # one bad line is skipped; the invariants after it still load
+                    sys.stderr.write("owner_report_contract: skipped %r (%s)\n" % (line[:80], exc))
     except Exception as exc:
         sys.stderr.write("owner_report_contract: sidecar unreadable (%s)\n" % exc)
     return out

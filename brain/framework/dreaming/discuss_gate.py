@@ -39,7 +39,8 @@ _DISCUSS = re.compile(
     # a money figure sitting INSIDE a quoted span is a CITATION/example ("...'demo-account +$23,456 last month'..."),
     # not a fresh claim - the residual claim_check false-alarm class (agents quoting example phrasings while
     # building the money-guards). Figure closely followed by a close-quote.
-    r"|[+-]?\$\d[\d,.]* ?(?:k|m|mm|million)?[^\"'\n]{0,25}[\"']"
+    # A close-quote, not a contraction's apostrophe: "it's" / "we're" after a figure is a fresh claim.
+    r"|[+-]?\$\d[\d,.]* ?(?:k|m|mm|million)?[^\"'\n]{0,25}(?:\"|'(?![A-Za-z]))"
     r"|(?:phrasing|phrasings|his actual) [^\n]{0,30}[\"']",
     re.I)
 

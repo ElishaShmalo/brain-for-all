@@ -254,7 +254,9 @@ if __name__ == "__main__":
         print(ORDERS + "\n")
         for i, t, x in CARDS:
             print("%2d. %s" % (i, x))
-    elif "--selftest" in sys.argv:
+    elif "--selftest" in sys.argv or sys.stdin is None or sys.stdin.isatty():
+        # a terminal brings no hook payload: run by hand, or collected by tools/run_script_tests.py for its test_ name,
+        # the hook waited on stdin forever; there the selftest is what can be checked
         selftest()
     else:
         try:

@@ -233,6 +233,9 @@ def save_memory(agent, m):
 # ---------------------------------------------------------------- shelf
 
 def load_index():
+    if not os.path.exists(INDEX):
+        raise SystemExit("the shelf's passage index is not at %s: set WRITING_BRAIN_DIR to a writing brain that has "
+                         "method/passage_index.jsonl.gz" % INDEX)
     with gzip.open(INDEX, "rt", encoding="utf-8") as f:
         return [json.loads(l) for l in f if l.strip()]
 
@@ -353,8 +356,9 @@ P_MARK = re.compile(r"\bp\s*=\s*([0-9]*\.?[0-9]+)\s*$")
 def typical_pick(options, probs, rng):
     p = np.array(probs, dtype=float)
     p = p / p.sum()
-    s = -np.log(p)
-    H = float(np.sum(p * s))
+    with np.errstate(divide="ignore"):
+        s = -np.log(p)                     # an option marked p=0 has infinite surprisal and is never the typical one
+    H = float(np.sum(p[p > 0] * s[p > 0]))
     d = np.abs(s - H)
     best = np.flatnonzero(d <= d.min() + 1e-12)
     i = int(rng.choice(list(best)))
@@ -381,6 +385,10 @@ def cmd_pick(a):
         # the shelf's count for each option's commonest word pairing replaces the writer's own guess, which is
         # weakest exactly on its cliches (the move it has read most feels natural, not stale)
         import phrase_df
+        if phrase_df._TABLE is None and not os.path.exists(phrase_df.OUT):
+            print("pick --shelf needs %s (python phrase_df.py build, which reads the shelf's passage index)"
+                  % phrase_df.OUT)
+            return 1
         scored = [phrase_df.shelf_score(o) for o in opts]
         N = phrase_df.table()["passages"]
         med = sorted(probs)[len(probs) // 2]

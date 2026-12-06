@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .clauses import feature_digests
 from .classify import CLASSIFIER_VERSION, classification_digest
-from .drift import DRIFT_THRESHOLD, RESIDUAL_THRESHOLD, operation_for
+from .drift import DRIFT_THRESHOLD, RESIDUAL_THRESHOLD, SCOPE_FREE_WORDS, operation_for
 from .store import AUTHORITATIVE_EVENT_SQL, ProjectMemoryStore, utc_now
 
 CACHE_SCHEMA = "project-contract-hot-cache-v3"
@@ -189,8 +189,12 @@ def _scope_match(keyed, clause_features: set[str], action_features: set[str]) ->
     operation_words = ("delete remove erase write edit change modify overwrite push publish release "
                        "deploy launch start run execute invoke send message email upload download")
     op_features = {"lexh:" + keyed("lexeme", word)[:24] for word in operation_words.split()}
-    scope = {item for item in clause_features if item.startswith("lexh:")} - op_features
-    return not scope or bool(scope & action_features)
+    free_features = {"lexh:" + keyed("lexeme", word)[:24] for word in SCOPE_FREE_WORDS}
+    lexemes = {item for item in clause_features if item.startswith("lexh:")}
+    scope = lexemes - op_features - free_features
+    # An object-less prohibition applies everywhere only when it names an operation ("Do not push."); a bare
+    # "Don't do that." names nothing an action could be matched on.
+    return bool(scope & action_features) if scope else bool(lexemes & op_features)
 
 
 def evaluate_hot(cache: dict, key: bytes, *, session: str, tool_name: str,

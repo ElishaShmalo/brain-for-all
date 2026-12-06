@@ -1051,8 +1051,9 @@ def render(fired, ch, ctx, total):
         if len(text) > 14:
             lines.append("  ... and %d more hooks with findings: %s" % (len(text) - 14, ", ".join(h["id"] for h, _ in text[14:])))
         if names:
-            lines.append("  every finding with its line: python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/paper_writing_hooks/"
-                         "paper_lint.py \"%s\"" % ctx["docs"][0].path)
+            # python3 on the Mac (it has no `python`), and the full path (cmd.exe leaves a ~ unexpanded)
+            lines.append("  every finding with its line: %s \"%s\" \"%s\"" % (
+                "python" if os.name == "nt" else "python3", os.path.join(HERE, "paper_lint.py"), ctx["docs"][0].path))
     for h, found in events:
         ev = found[0][2] if found else ""
         lines.append("  [%s | %s] %s%s" % (h["id"], h["title"], h["rule"], (" NOW: " + ev) if ev else ""))

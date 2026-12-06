@@ -40,8 +40,10 @@ schedule execution is triggered by message/task text.
 
 From this directory:
 
+Commands here are written `python3`; on Windows type `python` instead.
+
 ```sh
-python -m unittest -v test_coordination
+python3 -m unittest -v test_coordination
 ```
 
 Tests use temporary local databases and fake clocks/transports/email callbacks.

@@ -54,6 +54,8 @@ RECORDED_FIELD = {"green_act_guard": "guard_fired", "reality_monitor": "reality_
 
 
 def load_corpus(path: Path) -> list[dict]:
+    if not path.exists():    # the frozen baseline is not shipped and nothing builds it under this name
+        raise SystemExit(f"corpus not found: {path} (pass one with --corpus)")
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     if not rows:
         raise SystemExit(f"corpus is empty: {path}")

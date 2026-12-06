@@ -123,7 +123,7 @@ def base_commit(repo, base):
 
 
 def build(repo, base, paths, ledgers=(), create_commit=False,
-          message="Persist additive dream data"):
+          message="Persist additive dream data", remote="origin"):
     repo = Path(repo).resolve()
     base_commit(repo, base)
     paths = sorted(set(paths))
@@ -170,7 +170,8 @@ def build(repo, base, paths, ledgers=(), create_commit=False,
                 if old:
                     # GIT_NO_LAZY_FETCH needs git 2.44; Apple git 2.39 ignores it, and an absent blob makes cat-file
                     # walk every object of the 5 GB pack first (3 Nov: 20+ min under swap). Fetch the one blob.
-                    git(repo, "-c", "fetch.negotiationAlgorithm=noop", "fetch", "-q", "origin", "--no-tags",
+                    # from the remote the caller publishes to (push_with_resync passes it), not a fixed "origin"
+                    git(repo, "-c", "fetch.negotiationAlgorithm=noop", "fetch", "-q", remote, "--no-tags",
                         "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", old[2])
                 remote = git(repo, "cat-file", "blob", old[2]).stdout if old else b""
                 data = union_ledger(remote, data, name)
@@ -226,10 +227,11 @@ def push_with_resync(repo, remote, branch, paths, ledgers, certifier,
     if not certifier:
         raise SyncError("publishing requires an explicit certifier")
     git(repo, "check-ref-format", f"refs/heads/{branch}")
+    fetch_from = remote   # the caller's remote as named (a URL here would write promisor config under that URL)
     remote = push_endpoint(repo, remote)
     for attempt in range(attempts):
         base = advertised(repo, remote, branch)
-        plan = build(repo, base, paths, ledgers, True, message)
+        plan = build(repo, base, paths, ledgers, True, message, remote=fetch_from)
         if not plan["commit"]:
             return dict(plan, pushed=False, reason="no additive changes")
         commit = plan["commit"]

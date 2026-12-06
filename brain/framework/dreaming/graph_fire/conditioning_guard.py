@@ -113,7 +113,12 @@ DR = HERE.parent
 CORPUS = HERE / "conditioning_acts_corpus.jsonl"
 TYPICAL = HERE / "typical_actions.jsonl"          # 2,500 real tool actions (FDR corpus)
 COMPUTE_STATE = Path(os.path.expanduser("~")) / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "runtime" / "compute" / "compute_state.json"
-MESH = DR.parent / "brain-repo" / "12_cognitive_architecture" / "agent_mesh" / "agent_mesh.py"
+# the mesh CLI: framework/mesh beside a source checkout, local/framework-tree/mesh beside an installed runtime,
+# else the brain's own framework folder
+MESH = next((p for p in (DR.parent / "mesh" / "agent_mesh.py",
+                         DR.parent.parent / "framework-tree" / "mesh" / "agent_mesh.py",
+                         DR.parent.parent.parent / "framework" / "mesh" / "agent_mesh.py") if p.exists()),
+            DR.parent / "mesh" / "agent_mesh.py")
 
 CHANNELS = ("mesh_inbox_read", "compute_state_read", "claims_asserted")
 
@@ -339,9 +344,9 @@ def infer_session_state(agent=None, target_resource=None, max_age_s=3600):
             # strip hook noise lines; find the JSON array
             jstart = body.find("[")
             msgs = json.loads(body[jstart:]) if jstart >= 0 else []
-            unread_ack = [m for m in msgs if isinstance(m, dict)
-                          and not m.get("is_read", False)
-                          and (m.get("ack_required") or m.get("kind") in ("ack", "handoff"))]
+            # the mesh's rows carry requires_ack / acked_at (no is_read or ack_required field)
+            unread_ack = [m for m in msgs if isinstance(m, dict) and not m.get("acked_at")
+                          and (m.get("requires_ack") or m.get("kind") in ("ack", "handoff"))]
             state["mesh_inbox_read"] = (len(unread_ack) == 0)
     except Exception:
         pass
@@ -355,9 +360,10 @@ def infer_session_state(agent=None, target_resource=None, max_age_s=3600):
     try:
         if agent and target_resource and MESH.exists():
             import subprocess
-            out = subprocess.run([sys.executable, str(MESH), "claims", "--agent", agent],
+            # `assert` exits 0 only while this agent holds a live covering write lease (there is no `claims` command)
+            out = subprocess.run([sys.executable, str(MESH), "assert", "--agent", agent, "--resource", target_resource],
                                  capture_output=True, text=True, timeout=20)
-            state["claims_asserted"] = target_resource.lower() in (out.stdout or "").lower()
+            state["claims_asserted"] = out.returncode == 0
     except Exception:
         pass
     return state

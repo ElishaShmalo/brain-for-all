@@ -230,7 +230,7 @@ NODES = [
      "frame rates, or by rebuilding one side and not the other. The structural cure is to never "
      "assume a duration: measure what was actually produced and build the other side from that "
      "measurement. That single rule is what makes our lecture pipeline hold together for an hour.",
-     [("is_a", "failure.sync_drift"), ("fixes", "principle.record_first")],
+     [("is_a", "failure.sync_drift"), ("see_also", "principle.record_first")],   # the principle fixes drift, not the reverse
      ["sound", "editing", "pipeline"]),
 ]
 

@@ -114,7 +114,8 @@ def index_desc(mem):
 
 
 def words(s):
-    return set(w for w in re.findall(r"[a-zA-Z][a-zA-Z_]{2,}", (s or "").lower()) if w not in STOP)
+    # a slug's parts are words: kept whole, "windows_port_landed_" shared nothing with "windows_port_review_..."
+    return set(w for w in re.findall(r"[a-zA-Z]{3,}", (s or "").replace("_", " ").lower()) if w not in STOP)
 
 
 def linked(mem, a, b):

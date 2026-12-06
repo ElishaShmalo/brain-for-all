@@ -389,8 +389,9 @@ The creator answered the open questions (brain-framework-public 8836660). What c
 - `proof_audit_knowledge.json`, proof_sense's notes on 299 named results, ships beside proof_sense.py.
 - `dream_git_sync.ps1` is his current copy, with Clear-StaleIndexLock. It calls `merge_branch_api.py`, which is not
   public; without it the script logs that the tool is missing and keeps the dream commit local.
-- The governor has one tree, `local/brain-repo/12_cognitive_architecture/compute_governor`. The installer, both
-  launchers and both tasks now use it, and the launchers start PowerShell by its full path, which is what the
+- On Windows the governor has one tree, `local/brain-repo/12_cognitive_architecture/compute_governor`. The installer,
+  both launchers and both tasks now use it (the Mac's launchd job runs the second copy the framework installer makes,
+  `local/framework-tree/governor`), and the launchers start PowerShell by its full path, which is what the
   install's 60-second identity check expects. `azure_poll` is retired: the governor no longer starts it and the
   install no longer requires it, which on a new machine had stopped the install before it began.
 - `codex_profile_hooks.py` and `push_reminder.py` are public, and the hook list already named them, so they ship.

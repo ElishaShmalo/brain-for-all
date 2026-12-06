@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hook_dispatch as HD  # noqa: E402
 import live_membrane as LM  # noqa: E402
 
-PROJ = os.path.join(os.path.expanduser("~"), ".claude", "projects", (os.environ.get("BRAIN_SLUG") or os.path.expanduser("~").replace(":", "-").replace(chr(92), "-").replace("/", "-")))
+PROJ = os.path.join(os.path.expanduser("~"), ".claude", "projects", (os.environ.get("BRAIN_SLUG") or re.sub(r"[^A-Za-z0-9-]", "-", os.path.expanduser("~"))))
 
 
 def own_process(payload):
@@ -49,19 +49,23 @@ def main():
     for p in files[:3]:
         payloads.append(({"hook_event_name": "UserPromptSubmit", "transcript_path": p, "prompt": "keep working on this"},
                          None))
-    payloads.append(({"hook_event_name": "PostToolUse", "transcript_path": files[3] if len(files) > 3 else files[0],
-                      "tool_name": "Bash"}, "stop"))
+    stop_pl = {"hook_event_name": "PostToolUse", "tool_name": "Bash"}
+    if files:       # no transcript over 3 MB: the stop payload goes without one (files[0] raised IndexError)
+        stop_pl["transcript_path"] = files[3] if len(files) > 3 else files[0]
+    payloads.append((stop_pl, "stop"))
     ok_all, loud = True, 0
     for base, mode in payloads:
         outs = []
         for runner in (own_process, in_process):
             pl = dict(base, session_id="eq-" + uuid.uuid4().hex)
-            if mode == "stop":
+            # a STOP that was there before the check is the owner's: keep it, and remove only the one made here
+            made = mode == "stop" and not os.path.exists(LM.STOP)
+            if made:
                 open(LM.STOP, "w").close()
             try:
                 rc, out = runner(pl)
             finally:
-                if mode == "stop" and os.path.exists(LM.STOP):
+                if made and os.path.exists(LM.STOP):
                     os.remove(LM.STOP)
             outs.append((rc, mask(out)))
             try:

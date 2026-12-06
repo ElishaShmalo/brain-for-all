@@ -91,16 +91,27 @@ body = lines[1:] if lines and lines[0].startswith("#") else lines
 entries = [trim(l) for l in body if ENTRY.match(l)]
 other = [l for l in body if l.strip() and not ENTRY.match(l)]  # stray non-entry lines, preserved
 
-# grow the kept set from the top (newest) until the byte cap
-kept, overflow, size = [], [], len((title + "\n").encode("utf-8"))
-for e in entries:
+# grow the kept set from the top (newest) until the byte cap; the preserved lines count against the cap too
+kept, overflow, kept_ix = [], [], set()
+size = len((title + "\n").encode("utf-8")) + sum(len((l + "\n").encode("utf-8")) for l in other)
+for i, e in enumerate(entries):
     b = len((e + "\n").encode("utf-8"))
     if size + b <= CAP or not kept:
-        kept.append(e); size += b
+        kept.append(e); kept_ix.add(i); size += b
     else:
         overflow.append(e)
 
-new_idx = title + "\n" + "\n".join(kept) + ("\n" if kept else "")
+# write the kept rows and the non-entry lines back in their original order (the non-entry lines were collected
+# above and then never written, so every hand-written line of the index was lost on the first apply)
+rows, i = [], 0
+for l in body:
+    if ENTRY.match(l):
+        if i in kept_ix:
+            rows.append(entries[i])
+        i += 1
+    elif l.strip():
+        rows.append(l)
+new_idx = title + "\n" + "\n".join(rows) + ("\n" if rows else "")
 before = len(s.encode("utf-8"))
 after = len(new_idx.encode("utf-8"))
 

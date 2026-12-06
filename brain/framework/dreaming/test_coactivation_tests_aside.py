@@ -50,7 +50,12 @@ def load_copy(tmp, logdir, tsv, foldlog):
 
 
 def _live_stamp():
-    live = os.path.join(DR, "coactivation.tsv")
+    # The module's own live table (its TSV, under the brain home), not this folder's: from framework/ or the package
+    # the folder holds no table, so check 8 passed whatever the run did to the live one.
+    spec = importlib.util.spec_from_file_location("coact_live_path", os.path.join(DR, "coactivation_end.py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    live = m.TSV
     try:
         st = os.stat(live)
         return (st.st_size, st.st_mtime_ns)

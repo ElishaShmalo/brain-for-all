@@ -17,7 +17,7 @@ budget persists BEFORE the deny (no persist -> no deny, so a broken disk cannot 
 HEED_OK=1 in the command (deliberate failure-testing). Fail-OPEN: any error -> allow (emit nothing).
 Revert = rm graph_fire/PROOF_DENY_LIVE (behavioral) or unregister the hook (total).
 """
-import sys, os, io, json, time, hashlib
+import sys, os, io, json, re, time, hashlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GF = os.path.join(HERE, "graph_fire")
@@ -27,6 +27,29 @@ STATE = os.path.join(GF, ".proof_deny_state.json")
 STATE_LOCK = STATE + ".lock"
 SESSION_MAX = 3
 FLEET_GAP_S = 300
+STALE_LOCK_S = 120
+
+
+def _take_lock():
+    """The budget lock's descriptor (O_EXCL). A lock older than STALE_LOCK_S was left by a hook killed between
+    creating and removing it (the claim holds it for milliseconds): until 6 Dec it turned live denies off for good,
+    silently. It is removed once and taken again; any doubt raises, and the caller allows."""
+    try:
+        fd = os.open(STATE_LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        if time.time() - os.path.getmtime(STATE_LOCK) <= STALE_LOCK_S:
+            raise
+        os.remove(STATE_LOCK)
+        fd = os.open(STATE_LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    os.write(fd, ("%s\n" % os.getpid()).encode("ascii"))
+    return fd
+
+
+def _other_python(cmd):
+    """True when the command names a versioned python (python3.12) other than the one running this hook: a heredoc
+    body is compiled here, so newer syntax would be called a failure of a command that runs fine."""
+    m = re.match(r"\s*python(\d+)\.(\d+)\b", cmd)
+    return bool(m) and (int(m.group(1)), int(m.group(2))) != tuple(sys.version_info[:2])
 
 
 def _claim(session, live):
@@ -37,8 +60,7 @@ def _claim(session, live):
         if not live:
             return True                       # shadow: no budget spent, always logs
         try:
-            lock_fd = os.open(STATE_LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            os.write(lock_fd, ("%s\n" % os.getpid()).encode("ascii"))
+            lock_fd = _take_lock()
         except Exception:
             return False                      # contention/stale lock -> allow, never double-claim
         now = time.time()
@@ -156,6 +178,8 @@ def main():
         proven, corrected, proof = pf.prove_doomed(cmd, data.get("cwd"))
         if not proven:
             return
+        if str(proof).startswith("B:heredoc") and _other_python(cmd):
+            return                                       # compiled by this interpreter, run by another
         live = os.path.exists(LIVE)
         session = data.get("session_id", "") or ""
         ok_budget = _claim(session, live)

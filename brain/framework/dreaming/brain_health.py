@@ -168,6 +168,35 @@ def leak(query, slug):
     return len(q & s) / max(1, len(s))
 
 
+_RECALL_ENV = []
+
+
+def _recall_env():
+    """The environment for the recall subprocess. brain.py reads its corpus from BRAIN_MEM_DIR only, so the corpus
+    chosen here (--mem or BRAIN_MEMORY_DIR) is handed on when it is not the live one, with a bm25 index of its own,
+    built once in a temp folder, so the live index never scores it. The live corpus runs with the caller's
+    environment unchanged."""
+    if _RECALL_ENV:
+        return _RECALL_ENV[0]
+    env = dict(os.environ)
+    try:
+        live = os.path.samefile(MEM, _DEFAULT_MEM)
+    except OSError:
+        live = False
+    if not live:
+        env["BRAIN_MEM_DIR"] = MEM
+    if not live and "BRAIN_BM25_INDEX" not in os.environ:
+        import tempfile
+        env["BRAIN_BM25_INDEX"] = os.path.join(tempfile.mkdtemp(prefix="brain_health_bm25_"), "bm25_index.json.gz")
+        try:
+            subprocess.run([sys.executable, os.path.join(os.path.dirname(BRAIN), "bm25.py"), "build"], env=env,
+                           capture_output=True, timeout=900)
+        except Exception:
+            pass                # recall still runs; its lexical bm25 lane is dark for this corpus
+    _RECALL_ENV.append(env)
+    return env
+
+
 def recall_once(q, timeout=180):
     """returns (hits, seconds) or (None, seconds) when the TOOL failed.
 
@@ -175,10 +204,13 @@ def recall_once(q, timeout=180):
     search that found nothing, and scoring the first as a miss once reversed this very comparison."""
     t0 = time.time()
     try:
-        p = subprocess.run([sys.executable, BRAIN, "recall", q],
+        # -n 20: the report's deepest cut is recall@20, and brain.py shows 8 rows unless told
+        p = subprocess.run([sys.executable, BRAIN, "recall", q, "-n", "20"],
                            capture_output=True, text=True, timeout=timeout,
-                           encoding="utf-8", errors="replace")
+                           encoding="utf-8", errors="replace", env=_recall_env())
     except Exception:
+        return None, time.time() - t0
+    if p.returncode != 0:       # a crash (1) or a stop such as BRAIN NODE DOCUMENT ERROR (2) is a tool failure
         return None, time.time() - t0
     hits = []
     for line in (p.stdout or "").splitlines():

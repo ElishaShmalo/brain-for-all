@@ -88,7 +88,8 @@ LOG = os.path.join(HERE, "owner_prompts_hook.log")
 BACK_MAX = 4000
 SLICE_48H_MAX = 11000
 THREADS = os.path.join(ARCHIVE, "OWNER_THREADS.md")
-PULL = "python %s --show" % os.path.join(HERE, "owner_prompts_hook.py").replace("\\", "/")
+PULL = "%s %s --show" % ("python" if os.name == "nt" else "python3",   # macOS has no `python`
+                         os.path.join(HERE, "owner_prompts_hook.py").replace("\\", "/"))
 VERDICTS_MAX = 2600
 MODE_FILE = os.path.join(HERE, "owner_prompts_mode")   # 'layered' (default) or 'simple'
 SIMPLE_HOURS = 48.0
@@ -990,6 +991,10 @@ def _decide_simple(event, sess, prompt, st, now=None, transcript="", runtime="cl
         # description, and a film-worded one read as the films thread and queued 25 parts of it into an unrelated
         # session. It opens no thread and asks nothing; the timed layers (the hourly block, a queued remainder) still flow
         prompt = ""
+    if prompt and "mechanical header, injected by run_dream" in prompt:
+        # a nightly dream's launch prompt is the scheduler's, not his (task_checklist_hook and prompt_archive skip it
+        # too): its own instructions matched ASK_RX, and 19 dreams got his recent asks as "WHAT HE ASKED"
+        prompt = ""
     if prompt and ASK_RX.search(prompt):
         key = _norm_key(prompt)
         if not (st.get("ask_key") == key and now - float(st.get("ask_at") or 0) < ASK_EVERY_S):
@@ -1153,7 +1158,16 @@ def status():
             d.get("built"), age, "FRESH" if age < 120 else "STALE - the hourly task did not land", len(P),
             P[0]["ts"][:10] if P else "?", P[-1]["ts"][:16] if P else "?", len(d.get("threads") or []), d.get("read", "?"),
             " TOPICS WARNING" if d.get("topics_warning") else ""))
-        if len(P) < 2000:
+        # a young ledger (every owner prompt it holds is in the build, no shard or rotated file beside it) is not a
+        # rotation: the same exemption hook_liveness makes
+        try:
+            young = d.get("kept") == d.get("owner_prompts_total") and not any(
+                ("shard" in f.lower() or f.startswith("PROMPTS.jsonl.")) for f in os.listdir(os.path.dirname(JSON)))
+        except OSError:
+            young = False
+        if len(P) < 2000 and young:
+            out.append("window: %d prompts, the whole of a young ledger (none rotated or sharded)" % len(P))
+        elif len(P) < 2000:
             out.append("WARNING: the window holds %d prompts, expected about 3000 - the ledger may have been rotated or sharded; run owner_prompts_hourly.py --full" % len(P))
     except Exception as e:
         out.append("build: NO JSON (%s) - run owner_prompts_hourly.py" % e)

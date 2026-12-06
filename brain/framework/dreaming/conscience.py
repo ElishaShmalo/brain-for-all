@@ -183,6 +183,20 @@ def _claims_this_session(sess):
     return ung, ver
 
 
+def _atomic_write(path, text):
+    """Write a unique temp beside the target and replace it: a concurrent Stop or the wake ritual never reads a
+    half-written file (it was a truncating open(..., "w"))."""
+    import tempfile
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(path)), prefix=".conscience.", suffix=".tmp")
+    try:
+        with io.open(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
 def _roll_and_write(entry, sess):
     old = ""
     try:
@@ -204,8 +218,7 @@ def _roll_and_write(entry, sess):
               "the dream distils repeated shortfalls into something to change. Credit is recorded too - "
               "a conscience that only accuses is a critic.\n\n")
     try:
-        with io.open(LEDGER, "w", encoding="utf-8") as f:
-            f.write(header + "".join(blocks))
+        _atomic_write(LEDGER, header + "".join(blocks))
     except Exception:
         pass
 
@@ -224,7 +237,8 @@ def main():
         if data.get("hook_event_name") != "Stop":
             return
         sess = data.get("session_id") or ""
-        summary = _read_last_assistant(data.get("transcript_path") or "")
+        # the payload's message first: at Stop the transcript may still end on the previous message
+        summary = str(data.get("last_assistant_message") or "") or _read_last_assistant(data.get("transcript_path") or "")
         n_err, leaked, err_examples = _errors_this_session(sess)
         ungrounded, verified = _claims_this_session(sess)
 
@@ -303,11 +317,16 @@ def main():
                 st = json.load(io.open(BLOCK_STATE, encoding="utf-8")) if os.path.exists(BLOCK_STATE) else {}
             except Exception:
                 st = {}
-            st = {k: v for k, v in st.items() if now - float(v) < 86400}
+            def _recent(v):
+                try:
+                    return now - float(v) < 86400
+                except (TypeError, ValueError):
+                    return False   # a corrupt value is dropped; it used to raise and skip the block silently
+            st = {k: v for k, v in st.items() if _recent(v)}
             if sess not in st:
                 st[sess] = now
                 try:
-                    json.dump(st, io.open(BLOCK_STATE, "w", encoding="utf-8"))
+                    _atomic_write(BLOCK_STATE, json.dumps(st))
                 except Exception:
                     pass
                 ex = ", ".join(err_examples) if err_examples else "see outcomes.jsonl"

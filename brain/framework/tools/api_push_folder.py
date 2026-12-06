@@ -7,7 +7,7 @@ Busy repos move faster than a local push from a shallow clone can win (brain rep
 blobs for every file under local_dir (each returned sha checked against git's hash of the bytes), a tree for the
 folder, then per try: read main's tip, graft the folder at dest into the tip tree, commit with the tip as the only
 parent, move main with force=false. GitHub refuses a non-fast-forward, so nobody else's commit can be undone.
-Files already at dest that are not in local_dir are replaced along with the folder: use a fresh dest.
+The new tree is laid over the tip's tree, so files already at dest that are not in local_dir stay: use a fresh dest.
 The token comes from `gh auth token` and stays in memory.
 """
 
@@ -75,8 +75,10 @@ def main():
             if st != 201 or r.get("sha") != git_blob_sha(data):
                 print("blob failed for %s: %s %s" % (p, st, r.get("message", "")))
                 return 1
-            mode = "100755" if os.access(p, os.X_OK) else "100644"
-            entries.append({"path": dest + "/" + os.path.relpath(p, local), "mode": mode, "type": "blob",
+            # Windows has no execute bit (os.access says X_OK for every file there)
+            mode = "100755" if os.name != "nt" and os.access(p, os.X_OK) else "100644"
+            rel = os.path.relpath(p, local).replace(os.sep, "/")    # tree paths always use /
+            entries.append({"path": dest + "/" + rel, "mode": mode, "type": "blob",
                             "sha": r["sha"]})
     for attempt in range(8):
         st, ref = call("GET", "/git/ref/heads/main")
@@ -85,6 +87,9 @@ def main():
             return 1
         tip = ref["object"]["sha"]
         st, c = call("GET", "/git/commits/" + tip)
+        if st != 200:
+            print("commit read failed:", st, c.get("message"))
+            return 1
         st, t = call("POST", "/git/trees", {"base_tree": c["tree"]["sha"], "tree": entries})
         if st != 201:
             print("tree failed:", st, t.get("message"))

@@ -3,10 +3,11 @@
 
 One woken headless claude session answers the voice battery (six short messages from the owner); its answer is
 scanned for AI tells and for the collaboration's idiolect, and PASS, REGRESSION or WEAK goes to
-logs/humanness_check_<stamp>.log in the same lines the Windows check writes (hook_liveness reads them). The session
-may only read: Read, Glob and Grep, with the memory folder added and the owner's prompt store denied.
+logs/humanness_check_<stamp>.log in the same lines the Windows check writes (hook_liveness reads them on Windows only).
+The session may only read: Read, Glob and Grep, with the memory folder added and the owner's prompt store denied.
 
-launchd (local.brain.humanness) starts it every hour; it runs at most once in 7 days, only while the owner has been
+Meant for launchd (local.brain.humanness) every hour, but no such plist is installed on the Mac today (the feature is
+off there), so nothing starts it unless it is run by hand. It runs at most once in 7 days, only while the owner has been
 away from the keyboard for 30 minutes and no dream holds dream.lock. A skip writes no humanness_check log (a log with
 no RESULT line counts as a dead run); skips go to logs/humanness_gate.log. Off: touch HUMANNESS_OFF beside this file.
 

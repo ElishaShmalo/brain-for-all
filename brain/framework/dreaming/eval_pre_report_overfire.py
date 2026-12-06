@@ -17,11 +17,15 @@ import pre_report  # noqa: E402
 
 # Transcript archive sampled for real assistant prose. Default: a transcripts dir under the
 # user profile - point it at wherever your deployment archives raw session transcripts (*.jsonl).
-ARCHIVE = os.path.expanduser(os.path.join("~", "transcripts", "{{BRAIN_SLUG}}"))
+ARCHIVE = os.environ.get("PRE_REPORT_ARCHIVE") or os.path.expanduser(
+    os.path.join("~", "transcripts", "{{BRAIN_SLUG}}"))
+# with no archive there, the Claude Code transcripts themselves (every project folder)
+PROJECTS = os.path.join(os.path.expanduser("~"), ".claude", "projects")
 
 
 def assistant_texts(n_tr):
-    files = sorted(glob.glob(os.path.join(ARCHIVE, "*.jsonl")))[-n_tr:]
+    files = sorted(glob.glob(os.path.join(ARCHIVE, "*.jsonl")))[-n_tr:] or \
+        sorted(glob.glob(os.path.join(PROJECTS, "*", "*.jsonl")), key=os.path.getmtime)[-n_tr:]
     for f in files:
         try:
             for ln in io.open(f, encoding="utf-8", errors="replace"):
@@ -80,6 +84,8 @@ def main():
             cls = classify(r)
             by_reason[cls] = by_reason.get(cls, 0) + 1
             blocks.append((cls, src, txt))
+    if not total:
+        print("pre_report over-fire: NOT MEASURED - no assistant prose found (set PRE_REPORT_ARCHIVE)")
     rate = 100 * len(blocks) / max(1, total)
     print("pre_report over-fire on REAL assistant prose: %d/%d would-block (%.2f%%) from %d transcripts"
           % (len(blocks), total, rate, n_tr))

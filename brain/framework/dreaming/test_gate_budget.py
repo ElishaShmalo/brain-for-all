@@ -6,7 +6,7 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, "~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming")   # the gate imports siblings from the live folder
+sys.path.insert(0, HERE)   # the gate imports its siblings from its own folder (a literal "~/..." here matched nothing)
 spec =importlib.util.spec_from_file_location("gate_under_test", os.path.join(HERE, "math_brain_regression_gate.py"))
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)

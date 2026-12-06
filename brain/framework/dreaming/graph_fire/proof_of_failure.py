@@ -152,19 +152,25 @@ def prove_doomed(command, cwd=None):
 def _selftest():
     bs = BS
     ok = True
-    # A: a real backslash path that exists forward-slashed (use this repo's dreaming dir)
-    real = "C:" + bs + "Users" + bs + "owner" + bs + ".claude" + bs + "dreaming" + bs + "instinct_prime.py"
-    cA = "python " + real + " --x"
-    pA = prove_doomed(cA)
-    print("  A unquoted backslash path (exists slashed) -> proven=%s proof=%s" % (pA[0], pA[2]))
-    ok &= pA[0] is True and "corrected" not in str(pA[1] or "")  # corrected present
-    ok &= (pA[1] is not None and "/" in pA[1])
-    # A negative: QUOTED path must NOT prove (bash does not mangle)
-    pAq = prove_doomed('python "' + real + '" --x')
-    print("  A quoted path -> proven=%s (want False)" % pAq[0]); ok &= pAq[0] is False
-    # A negative: ssh-remote must NOT prove
-    pAr = prove_doomed('ssh box "python ' + real + '"')
-    print("  A ssh-remote -> proven=%s (want False)" % pAr[0]); ok &= pAr[0] is False
+    # A: a real backslash path that exists forward-slashed: this file's own path, as test_proof_of_failure.py does
+    # (a fixed C:/Users/<name> path failed wherever that user or layout was absent). Off Windows there is no
+    # drive-letter backslash path to prove, so A is skipped there.
+    import os
+    real = os.path.abspath(__file__)
+    if bs not in real or ":" not in real:
+        print("  A skipped: no drive-letter backslash path on this system")
+    else:
+        cA = "python " + real + " --x"
+        pA = prove_doomed(cA)
+        print("  A unquoted backslash path (exists slashed) -> proven=%s proof=%s" % (pA[0], pA[2]))
+        ok &= pA[0] is True and "corrected" not in str(pA[1] or "")  # corrected present
+        ok &= (pA[1] is not None and "/" in pA[1])
+        # A negative: QUOTED path must NOT prove (bash does not mangle)
+        pAq = prove_doomed('python "' + real + '" --x')
+        print("  A quoted path -> proven=%s (want False)" % pAq[0]); ok &= pAq[0] is False
+        # A negative: ssh-remote must NOT prove
+        pAr = prove_doomed('ssh box "python ' + real + '"')
+        print("  A ssh-remote -> proven=%s (want False)" % pAr[0]); ok &= pAr[0] is False
     # B: heredoc with a syntax error
     cB = "python - <<'PY'\ndef f(:\n  pass\nPY"
     pB = prove_doomed(cB)

@@ -18,14 +18,18 @@ BRAIN_DEFAULT = os.path.expanduser(r"~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/bra
 # is a strong claim, and false positives make the growth record noise.
 REVISION = re.compile(
     r"(⚠️\s*superseded"
-    r"|\brefut\w+|\boverturn\w+|\bdebunk\w+"
+    # refut* inside a joined name (a card or edge-type slug), after "not", as an edge count ("2 refutes",
+    # "refutes 12", "a refutes edge") is not a revision
+    r"|(?<!not )(?<!\d )(?<![-_])\brefut[a-z]*\b(?![-_]|\s+edges?\b|\s+\d)|\boverturn\w+|\bdebunk\w+"
     r"|\bwas wrong\b|\bwe were wrong\b|\bproved? wrong\b|\bturned out (?:to be )?(?:wrong|false)\b"
     r"|\bno longer (?:true|holds?|valid|the case|believe)\b"
     r"|\b(?:used to|previously|earlier) (?:think|thought|believe[d]?|assume[d]?)\b"
     r"|\bchanged (?:our|my) mind\b|\bcorrected (?:our|the|a) (?:prior|earlier|previous)\b"
     r"|\bwas (?:a )?mistake\b|\bin fact (?:not|the opposite)\b"
     r"|\bactually (?:the opposite|not)\b)", re.I)
-DATE_F = re.compile(r"(202[4-7])[_-](0[1-9]|1[0-2])[_-]?(\d{2})?")
+# a year-month followed by another year is not a date: in "..._2026_11_2026_11_13" the day would be the "20" of the
+# second year (15 memories were dated the 20th); the full date after it is taken instead
+DATE_F = re.compile(r"(202[4-7])[_-](0[1-9]|1[0-2])(?![_-]202[4-7])[_-]?(\d{2})?")
 SENT_SPLIT = re.compile(r"(?<=[.!?])\s+|\n")
 
 def _read(p):
@@ -46,8 +50,7 @@ def find_revisions(mem_dir):
         if not os.path.isfile(p):
             continue
         body = _read(p)
-        dm = DATE_F.search(fn)
-        date = f"{dm.group(1)}-{dm.group(2)}-{dm.group(3) or '01'}" if dm else "undated"
+        date = _date(fn)    # also the compact date of a compaction node (compaction_<agent>_<YYYYMMDD>T...)
         for sent in SENT_SPLIT.split(body):
             s = sent.strip().strip("-* ").replace("\n", " ")
             # de-link first: a match inside [[grid-strategy-refuted...]] is a filename, not a
@@ -61,12 +64,12 @@ def find_revisions(mem_dir):
             # drop frontmatter, navigation, and abstract instruction lines (not real revisions)
             if low.startswith(("name:", "description:", "see ", "see also", "don't chase",
                                "never delete", "do not", "the detector", "skip ", "these assert",
-                               "metadata", "type:")):
+                               "metadata", "type:", "|")):    # "|": a table row
                 continue
             out.append((date, fn[:-3], re.sub(r"\s+", " ", s)))
-    # newest first, dedup identical sentences
+    # newest first (undated last: "undated" sorted above every year), dedup identical sentences
     seen, uniq = set(), []
-    for d, fn, s in sorted(out, reverse=True):
+    for d, fn, s in sorted(out, key=lambda r: (r[0] != "undated", r), reverse=True):
         key = s[:80].lower()
         if key in seen:
             continue
@@ -75,7 +78,8 @@ def find_revisions(mem_dir):
     return uniq
 
 DESC_RX = re.compile(r'^description:[ \t]*["\']?(.+?)["\']?[ \t]*$', re.M)
-TAG_RX = re.compile(r"^(?:\[[A-Z][A-Z ,/_-]*\][\s:.-]*)+")
+# status tags, and the "[SUPERSEDED by <slug>]" lead the corpus writes (lower-case slug)
+TAG_RX = re.compile(r"^(?:\[(?:[A-Z][A-Z ,/_-]*|SUPERSEDED by [^\]]*)\][\s:.-]*)+")
 
 
 def _desc(mem_dir, slug, cap=170):

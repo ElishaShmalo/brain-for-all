@@ -10,9 +10,11 @@ Before `ghdata.py publish` (denied when any of these fails):
   contents   the stage has a clean content scan: file names that hold keys or tokens, and text that looks like a
              token or a private key, in every shard. What may be personal (an e-mail address, a home folder in a
              path, the word password) is shown, not denied. A stage with no scan is denied until it is scanned.
-Also denied: `gh release delete`, `delete-asset`, `upload --clobber` and API DELETEs on a repository whose name
-follows the site's naming rule (repo_name, e.g. {project}-data), in any account: a published version is never
-changed.
+Also denied: `gh release delete`, `delete-asset`, `edit`, `upload --clobber`, and API DELETE, PATCH and PUT calls on its
+releases or tags, on a repository whose name follows the site's naming rule (repo_name, e.g. {project}-data), in
+any account: a published version is never changed; also when run inside its clone with no -R, or wrapped (sudo,
+`bash -c`, `X=$(gh ...)`). A gh line in a quoted string or a here-document's text is not a call. A script run by
+name (`bash publish.sh`) is not looked into.
 
 After `ghdata.py pack` finishes: the new stage is scanned at once when it holds at most 1 GB and 100,000 files
 unpacked; a larger one gets the command to scan it in the background (the scan's cost is mostly per file: about two
@@ -28,11 +30,13 @@ import datetime as dt
 import json
 import os
 import re
+import subprocess
 import sys
 import tarfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+PY = "python" if os.name == "nt" else "python3"    # the command a printed line names (Windows has no python3)
 STATE = os.environ.get("GHDATA_STATE") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))),
                                                        "local", "agents_work", "ghdata-agent")
 SCANS = os.path.join(STATE, "scans.jsonl")
@@ -244,7 +248,7 @@ def before_publish(args, cwd):
 
     rec = last_scan(stage, {n: s["sha256"] for n, s in shards.items()})
     if rec is None:
-        deny.append(f"{stage} has no content scan. Run `python3 {os.path.join(HERE, 'ghdata_audit.py')} scan "
+        deny.append(f"{stage} has no content scan. Run `{PY} {os.path.join(HERE, 'ghdata_audit.py')} scan "
                     f"{stage}` (it reads every shard; send it to the background when the stage is large), "
                     f"then publish.")
     elif rec["block"]:
@@ -271,18 +275,41 @@ def gh_repo(toks):
     return G.opt(toks, "-R") or G.opt(toks, "--repo")
 
 
-def before_gh(cmd):
+def api_method(toks):
+    """The HTTP method of a `gh api` call: -X M, -XM, --method M, --method=M, any case; GET when none is given."""
+    for k, t in enumerate(toks):
+        m = re.match(r"^(?:-X|--method)(?:=)?(.*)$", t)
+        if m:
+            return (m.group(1) or (toks[k + 1] if k + 1 < len(toks) else "")).upper()
+    return "GET"
+
+
+def repo_here(cwd):
+    """Where a gh call without -R takes its repository from: the folder and its git remotes."""
+    try:
+        r = subprocess.run(["git", "-C", cwd, "remote", "-v"], capture_output=True, text=True, timeout=5)
+        return cwd + " " + r.stdout
+    except Exception:
+        return cwd
+
+
+def before_gh(cmd, cwd=None):
     """A `gh` call that would change or delete a release of a *-data repository: the reason to deny it, or None.
     Deleting a file that never finished uploading is allowed: it is what an interrupted upload leaves behind."""
-    for toks in G.gh_segments(cmd):
+    for toks, ecwd in G.gh_calls(cmd, cwd):
         words = [t for t in toks[1:] if not t.startswith("-")]
         sub = words[:2]
-        api_delete = (sub[:1] == ["api"] and any(t in ("-X", "--method") for t in toks)
-                      and "DELETE" in toks and any("releases" in t for t in toks))
-        mutate = sub in (["release", "delete"], ["release", "delete-asset"]) or api_delete or (
+        api_change = (sub[:1] == ["api"] and api_method(toks) in ("DELETE", "PATCH", "PUT")
+                      and any(re.search(r"releases|git/refs/tags", t) for t in toks))
+        mutate = sub in (["release", "delete"], ["release", "delete-asset"], ["release", "edit"]) or api_change or (
             sub == ["release", "upload"] and "--clobber" in toks)
+        if not mutate:
+            continue
+        data_re = G.tool().data_repo_re(G.site())   # the site's naming rule for data repositories
         target = gh_repo(toks) or " ".join(toks)
-        if not mutate or not G.tool().data_repo_re(G.site()).search(target):
+        if not gh_repo(toks) and not data_re.search(target):
+            target += " " + repo_here(ecwd)          # run inside a clone: gh takes the repository from there
+        if not data_re.search(target):
             continue
         if sub == ["release", "delete-asset"] and len(words) >= 4 and gh_repo(toks):
             tag, name, repo = words[2], words[3], gh_repo(toks)
@@ -313,7 +340,7 @@ def after_pack(args, cwd, text):
     if m.get("raw_bytes", 0) > AUTO_SCAN_BYTES or m.get("files", 0) > AUTO_SCAN_FILES:
         return [f"{m['dataset']} holds {m['files']} files, {m['raw_bytes'] / 1e9:.1f} GB unpacked: too large to scan "
                 f"here. Before publishing, run "
-                f"`python3 {os.path.join(HERE, 'ghdata_audit.py')} scan {stage}` with run_in_background."]
+                f"`{PY} {os.path.join(HERE, 'ghdata_audit.py')} scan {stage}` with run_in_background."]
     return summary(scan(stage))
 
 
@@ -332,7 +359,7 @@ def main():
         if d.get("tool_name") != "Bash":
             return
         cmd = str((d.get("tool_input") or {}).get("command") or "")
-        if "ghdata.py" not in cmd and not ("gh " in cmd and "release" in cmd):
+        if "ghdata.py" not in cmd and not re.search(r"\bgh\b", cmd):
             return
         if not load_common():
             return
@@ -340,7 +367,7 @@ def main():
         event = G.event_of(d)
         deny, notes = [], []
         if event == "PreToolUse":
-            r = before_gh(cmd)
+            r = before_gh(cmd, cwd)
             if r:
                 deny.append(r)
             for verb, args, ecwd in G.calls(cmd, cwd):

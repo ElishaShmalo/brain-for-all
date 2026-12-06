@@ -42,18 +42,22 @@ def main():
     bm = BM25()
     real_spread = sr._spread
     real_sem = B._semantic_scores
+    real_qsem = B._query_semantic_scores
     arms = {"bm25": [], "live": [], "live_no_lift": []}
     per = []
     for i, (sess, prompt, truth) in enumerate(eps):
         bm_list = [sl for sl, _ in bm.score(prompt, 60)]
         arms["bm25"].append((bm_list, truth))
-        sr._spread, B._semantic_scores = real_spread, real_sem
+        sr._spread, B._semantic_scores, B._query_semantic_scores = real_spread, real_sem, real_qsem
         live = fl.live_order(prompt, 20)
-        # the ablation: no association-graph activation, no semantic scores -> only the lexical term remains
-        sr._spread = lambda seeds, adj, deg: ({}, {})
-        B._semantic_scores = lambda seeds: {}
+        # the ablation: no association-graph activation, no semantic scores (the seed-centroid lane and the
+        # query's own embedding lane) -> only the lexical term remains. recall passes keywords (want_parent=False,
+        # diag=..., k=..., floor=...), so the stand-ins take any.
+        sr._spread = lambda *a, **k: ({}, {})
+        B._semantic_scores = lambda *a, **k: {}
+        B._query_semantic_scores = lambda *a, **k: {}
         nolift = fl.live_order(prompt, 20)
-        sr._spread, B._semantic_scores = real_spread, real_sem
+        sr._spread, B._semantic_scores, B._query_semantic_scores = real_spread, real_sem, real_qsem
         arms["live"].append((live, truth))
         arms["live_no_lift"].append((nolift, truth))
 

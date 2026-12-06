@@ -58,7 +58,8 @@ def main():
     try:
         work = os.path.join(tmp, "files")
         os.makedirs(work)
-        env = dict(os.environ, HOME=tmp, BRAIN_RECALL_LOG="0", BRAIN_RECALL_REFRESH="0")
+        # USERPROFILE too: on Windows expanduser reads it, not HOME
+        env = dict(os.environ, HOME=tmp, USERPROFILE=tmp, BRAIN_RECALL_LOG="0", BRAIN_RECALL_REFRESH="0")
         env.pop("BRAIN_MARSHAL_MEMO", None)
         r = subprocess.run([sys.executable, "-c", BODY, HERE, work], cwd=HERE, env=env, capture_output=True, text=True,
                            timeout=120)

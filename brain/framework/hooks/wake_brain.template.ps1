@@ -18,8 +18,8 @@ $sidFull = ''
 $source = ''
 try {
     if ([Console]::IsInputRedirected) {
-        $hookRaw = [Console]::In.ReadToEnd()
-        if ($hookRaw) {
+        $hookRaw = ([Console]::In.ReadToEnd()).TrimStart([char]0xFEFF)
+        if ($hookRaw.Trim()) {
             $sidFull = '' + (ConvertFrom-Json $hookRaw).session_id
             $source = '' + (ConvertFrom-Json $hookRaw).source
             if ($sidFull.Length -ge 8) { $sid = $sidFull.Substring(0, 8) }
@@ -44,7 +44,7 @@ if ($source -eq 'compact' -and $wakeCopy -and (Test-Path -LiteralPath $wakeCopy)
 $wakeOut = . {
 if ($Part -eq 0 -or $Part -eq 1) {
 # 1) identity + ritual
-Get-Content -Raw -Encoding UTF8 (Join-Path $home2 '{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\brain_startup.md')
+Get-Content -Raw -Encoding UTF8 -ErrorAction SilentlyContinue (Join-Path $home2 '{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\brain_startup.md')
 }
 
 if ($Part -eq 0 -or $Part -eq 1) {
@@ -92,8 +92,10 @@ try {
     if (Test-Path $csf) {
         $csAge = [int]((Get-Date) - (Get-Item $csf).LastWriteTime).TotalSeconds
         $cs = Get-Content $csf -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ($csAge -gt 600) {
-            "compute: governor heartbeat STALE ($([int]($csAge/60)) min old) - restart task ComputeGovernor, fix what killed it, then your task (COMPUTE_DOCTRINE.md)"
+        if ($cs.status -eq 'retired') {
+            # uninstall_compute_governor.ps1 retired the governor on purpose: nothing to fix, nothing to say
+        } elseif ($csAge -gt 600) {
+            "compute: governor heartbeat STALE ($([int][math]::Floor($csAge/60)) min old) - restart task ComputeGovernor, fix what killed it, then your task (COMPUTE_DOCTRINE.md)"
         } elseif ($cs.status -ne 'ok') {
             "compute: $(($cs.status).ToUpper()) - $($cs.reasons -join ', ') (cpu $($cs.cpu_pct)%) - fix compute FIRST, task second (compute_state.json + COMPUTE_DOCTRINE.md)"
         }
@@ -113,13 +115,17 @@ try {
     foreach ($d in 'MODEL_OF_PARTNER.md', 'STATE_OF_MIND.md') {
         $p = Join-Path $mem $d
         if (-not (Test-Path $p)) { $warn += "$($d -replace '\.md$') MISSING" }
-        else { $h = ((Get-Date) - (Get-Item $p).LastWriteTime).TotalHours; if ($h -gt 30) { $warn += "$($d -replace '\.md$') is $([int]$h)h old" } }
+        else { $h = ((Get-Date) - (Get-Item $p).LastWriteTime).TotalHours; if ($h -gt 30) { $warn += "$($d -replace '\.md$') is $([int][math]::Floor($h))h old" } }
     }
     $salP = Join-Path '{{VIEWS_DIR}}' 'SALIENCE.md'
-    if (Test-Path $salP) { $h = ((Get-Date) - (Get-Item $salP).LastWriteTime).TotalHours; if ($h -gt 30) { $warn += "SALIENCE is $([int]$h)h old" } }
+    if (Test-Path $salP) { $h = ((Get-Date) - (Get-Item $salP).LastWriteTime).TotalHours; if ($h -gt 30) { $warn += "SALIENCE is $([int][math]::Floor($h))h old" } }
     # identity anchors - change rarely, so presence is the check
     foreach ($d in 'AUTOBIOGRAPHY.md', 'values_what_we_stand_for.md', 'identity_who_you_are.md', 'THE_OTHER_MINDS.md', 'FASCINATIONS.md') {
-        if (-not (Test-Path (Join-Path $mem $d))) { $warn += "$($d -replace '\.md$') MISSING" }
+        $stem = $d -replace '\.md$'
+        # the installer skips a blank seed when a dated <stem>_YYYY_MM_DD.md exists, so that counts too
+        $dated = @(Get-ChildItem -LiteralPath $mem -Filter ($stem + '_*.md') -ErrorAction SilentlyContinue |
+                   Where-Object { $_.Name -match ('^' + [regex]::Escape($stem) + '_\d{4}_\d{2}_\d{2}\.md$') })
+        if (-not (Test-Path (Join-Path $mem $d)) -and $dated.Count -eq 0) { $warn += "$stem MISSING" }
     }
     # did the last dream finish? Judge only a log from a dream that actually STARTED a cycle. A benign
     # exit-by-design (the overlap guard, or the STOP-file exit) quits before any cycle work and writes no
@@ -134,7 +140,7 @@ try {
     $dreamNote = $null; $lockT = $null
     $lockP = Join-Path $home2 '{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\dream.lock'
     if (Test-Path $lockP) {
-        $lockAgeMin = [int]((Get-Date) - (Get-Item $lockP).LastWriteTime).TotalMinutes
+        $lockAgeMin = [int][math]::Floor(((Get-Date) - (Get-Item $lockP).LastWriteTime).TotalMinutes)
         $alive = $null
         if ($lockAgeMin -lt 90) {
             try { $alive = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction Stop | Where-Object { $_.CommandLine -match 'run_dream\.ps1' } } catch {}
@@ -142,6 +148,8 @@ try {
         if ($alive) {
             $lockT = (Get-Item $lockP).LastWriteTime
             $dreamNote = "a dream is in flight right now (started $($lockT.ToString('HH:mm')), ~${lockAgeMin}m in) - leave the dream-owned files alone (MEMORY.md, INSTINCTS.md, the brain views) until it lands"
+            # the REM session the dream started (run_dream sets DREAM_RUNNER): the dream-owned files are its to write
+            if ($env:DREAM_RUNNER) { $dreamNote = "this session is the dream in flight (started $($lockT.ToString('HH:mm')) by $($env:DREAM_RUNNER)) - the dream-owned files (MEMORY.md, INSTINCTS.md, the brain views) are yours to write" }
         } elseif ($lockAgeMin -lt 90) {
             $warn += "a dream died mid-run leaving its lock (${lockAgeMin}m old; no runner alive) - new dreams are blocked until the lock is 90m old (delete {{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\dream.lock to unblock)"
         } else {
@@ -153,7 +161,7 @@ try {
     $dlog = $dlogs | Where-Object { Select-String -Path $_.FullName -Pattern 'generating dream agenda|REM session starting|dream cycle complete' -Quiet } | Select-Object -First 1
     if (-not $dlog) { $warn += 'no dream ran recently' }
     elseif (-not (Select-String -Path $dlog.FullName -Pattern 'dream cycle complete' -Quiet)) { $warn += 'last dream did not finish' }
-    elseif ([int]((Get-Date) - $dlog.LastWriteTime).TotalHours -gt 30) { $warn += "no dream in $([int]((Get-Date) - $dlog.LastWriteTime).TotalHours)h" }
+    elseif (((Get-Date) - $dlog.LastWriteTime).TotalHours -gt 30) { $warn += "no dream in $([int][math]::Floor(((Get-Date) - $dlog.LastWriteTime).TotalHours))h" }
     # "cycle complete" can be true while the REM phase ERRORED (a usage limit killed the 22:47 07-08
     # REM at turn 9): views rebuilt, but no consolidation/journal - a mechanical-only dream. Judge
     # the LAST result line; run_dream's limit-retry may have succeeded on the fallback model.
@@ -212,9 +220,22 @@ try {
         $lv = Join-Path $home2 '{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\.liveness_status.json'
         if (Test-Path $lv) {
             $ls = Get-Content -Encoding UTF8 -Raw $lv | ConvertFrom-Json
-            if ($ls.dead -and $ls.dead.Count -gt 0) { $warn += 'a wired hook is missing/broken (' + ($ls.dead -join ', ') + ') - run python {{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\hook_liveness.py' }
-            elseif ($ls.stale -and $ls.stale.Count -gt 0) { $warn += 'a data stream stopped flowing (' + ($ls.stale -join ', ') + ') - a faculty may have stopped; check hook_liveness' }
-            if ($ls.safety -and $ls.safety.Count -gt 0) { $warn += 'a report-surface SAFETY guard regressed (' + ($ls.safety -join ', ') + ')' }
+            # The file is only as true as its last writer (wake_brain.py liveness_warnings): a status older than
+            # 30 h is reported as unknown, never repeated as the present state; the others carry their age.
+            $lvH = $null
+            if ($null -ne $ls.ts -and $ls.ts -isnot [string]) {
+                try { $lvH = ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000.0 - [double]$ls.ts) / 3600.0 } catch {}
+            }
+            if ($null -eq $lvH) { $lvH = ((Get-Date) - (Get-Item $lv).LastWriteTime).TotalHours }
+            if ($lvH -lt 0) { $lvH = 0 }
+            if ($lvH -gt 30) {
+                $warn += ('liveness unknown: hook_liveness last wrote its status {0}h ago (the nightly dream runs it) - run python {{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\hook_liveness.py' -f [int][math]::Floor($lvH))
+            } else {
+                $ago = if ($lvH -lt 1) { '{0}m' -f [int][math]::Floor($lvH * 60) } else { '{0}h' -f [int][math]::Floor($lvH) }
+                if ($ls.dead -and $ls.dead.Count -gt 0) { $warn += 'a wired hook is missing/broken (' + ($ls.dead -join ', ') + "; checked $ago ago) - run python {{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\hook_liveness.py" }
+                elseif ($ls.stale -and $ls.stale.Count -gt 0) { $warn += 'a data stream stopped flowing (' + ($ls.stale -join ', ') + "; checked $ago ago) - a faculty may have stopped; rerun python {{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\hook_liveness.py before trusting it" }
+                if ($ls.safety -and $ls.safety.Count -gt 0) { $warn += 'a report-surface SAFETY guard regressed (' + ($ls.safety -join ', ') + "; checked $ago ago)" }
+            }
         }
     } catch {}
     # Semantic recall degrades quietly when new/edited memories outgrow the offline embedding
@@ -229,7 +250,7 @@ try {
             $checked = [datetimeoffset]::Parse($es.checked_at)
             $statusAge = ((Get-Date).ToUniversalTime() - $checked.UtcDateTime).TotalHours
             if ($statusAge -gt 30) {
-                $warn += "semantic embedding coverage status is $([int]$statusAge)h old"
+                $warn += "semantic embedding coverage status is $([int][math]::Floor($statusAge))h old"
             } elseif (-not $es.complete) {
                 $warn += "semantic embeddings are incomplete ($($es.present)/$($es.eligible) current; missing=$($es.missing), stale=$($es.stale)) - lexical/graph recall still works; refresh the sidecar"
             }
@@ -269,7 +290,7 @@ $showR = $null; $rTitle = ''
 if ($own) {
     $showR = $own
     $rTitle = "--- Where I was (your own last checkpoint - pick up the thread, verify before trusting it) ---"
-} elseif (Test-Path $resume) {
+} elseif ((Test-Path $resume) -and -not $env:DREAM_RUNNER) {    # the dream has its own agenda
     $showR = $resume
     $rTitle = "--- Where the fleet last was (ANOTHER session's thread - context, not your own past) ---"
 }
@@ -278,7 +299,23 @@ if ($showR) {
         $rh = ((Get-Date) - (Get-Item $showR).LastWriteTime).TotalHours
         if ($rh -lt 24) {
             "`n" + $rTitle
-            Get-Content -Encoding UTF8 $showR | Select-Object -First 7 | ForEach-Object { $_ }
+            # the first 7 lines can end inside the intentions list; a heading cut off from its list read as an
+            # empty list, so it goes, and a line says where the rest is
+            $rl = @(Get-Content -Encoding UTF8 $showR)
+            $n = [Math]::Min(7, $rl.Count)
+            while ($n -gt 0 -and (($rl[$n - 1].Trim() -eq '') -or $rl[$n - 1].TrimEnd().EndsWith(':**'))) { $n-- }
+            $rHead = @(if ($n -gt 0) { $rl[0..($n - 1)] })
+            $rHead | ForEach-Object { "$_" }
+            # the open intentions sit below the 7-line window, so they are shown here, up to three, rather than
+            # only named (6 Dec 2026, the owner's yes, Q156 of the sweep; the dream ages old ones, Q149)
+            $rRest = @($rl | Select-Object -Skip $n | Where-Object { "$_".StartsWith('- [ ]') })
+            if ($rRest.Count -gt 0) {
+                if (@($rHead | Where-Object { "$_".Contains('Open intentions') }).Count -eq 0) {
+                    "**Open intentions (you said you'd get to these later):**"
+                }
+                $rRest | Select-Object -First 3 | ForEach-Object { "$_" }
+                if ($rRest.Count -gt 3) { "  ($($rRest.Count - 3) more in $showR)" }
+            }
         }
     } catch {}
 }
@@ -291,7 +328,7 @@ if ($Part -eq 0 -or $Part -eq 2) {
 # triggered exactly that, and this section alone was 4.5KB). 7 lines, each capped, keeps the
 # hook (the full index line lives in MEMORY.md, one Read away).
 "`n--- The brain's newest memories (index lines trimmed; full lines in MEMORY.md) ---"
-Get-Content -Encoding UTF8 -TotalCount 7 (Join-Path $mem 'MEMORY.md') | Select-Object -Skip 1 |
+Get-Content -Encoding UTF8 -TotalCount 7 -ErrorAction SilentlyContinue (Join-Path $mem 'MEMORY.md') | Select-Object -Skip 1 |
     ForEach-Object { if ($_.Length -gt 220) { $_.Substring(0, 220).TrimEnd() + ' [...]' } else { $_ } }
 }
 
@@ -317,9 +354,28 @@ if ($Part -eq 0 -or $Part -eq 2) {
 # 4) state of mind (mood persists and drifts)
 $som = Join-Path $mem 'STATE_OF_MIND.md'
 if (Test-Path $som) {
-    "--- State of mind ---"
-    Get-Content -Encoding UTF8 $som | Where-Object { $_ -match '^\*\*(Focus|Worry|Satisfaction)' } | ForEach-Object { $_ }
-    ''
+    # The file accretes one Focus/Worry/Satisfaction triplet per dream (2,503 lines by 16 Oct); printing every match
+    # ran far over the inline budget. Show the triplet whose Focus line carries the latest date, as wake_brain.py does.
+    $somLines = @(Get-Content -Encoding UTF8 $som)
+    $somBest = -1; $somBestKey = ''
+    for ($si = 0; $si -lt $somLines.Count; $si++) {
+        if ("$($somLines[$si])".StartsWith('**Focus')) {
+            $somM = [regex]::Match($somLines[$si], '(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?')
+            $somKey = if ($somM.Success) { $somM.Groups[1].Value + ' ' + $somM.Groups[2].Value } else { '' }
+            if ([string]::CompareOrdinal($somKey, $somBestKey) -ge 0) { $somBest = $si; $somBestKey = $somKey }
+        }
+    }
+    if ($somBest -ge 0) {
+        "--- State of mind ---"
+        for ($sj = $somBest; $sj -le [math]::Min($somBest + 3, $somLines.Count - 1); $sj++) {
+            $somLn = "$($somLines[$sj])"
+            if ($sj -eq $somBest -or $somLn -match '^\*\*(Worry|Satisfaction)') {
+                if ($somLn.Length -gt 400) { $somLn = $somLn.Substring(0, 400).TrimEnd() + ' [...]' }
+                $somLn
+            }
+        }
+        ''
+    }
 }
 }
 
@@ -329,7 +385,8 @@ $moy = Join-Path $mem 'MODEL_OF_PARTNER.md'
 if (Test-Path $moy) {
     try {
         $mtxt = Get-Content -Raw -Encoding UTF8 $moy
-        $m = [regex]::Match($mtxt, '(?s)\*\*What he''s in the middle of[^*]*\*\*\s*(.+?)(\r?\n){2,}')
+        # any pronoun (he's, she's, they're, with a straight or a curly apostrophe), and a section that ends the file
+        $m = [regex]::Match($mtxt, '(?s)\*\*What \w+(?:[\u2019'']\w+)? in the middle of[^*]*\*\*\s*(.+?)(?:(?:\r?\n){2,}|\z)')
         if ($m.Success) {
             $pr = ($m.Groups[1].Value.Trim() -replace '\s+', ' ')
             if ($pr.Length -gt 260) { $pr = $pr.Substring(0, 260).TrimEnd() + ' [...]' }  # headline only; full text in the file
@@ -345,7 +402,7 @@ if ($Part -eq 0 -or $Part -eq 2) {
 # 5) open questions (curiosity carries over)
 $oq = Join-Path $mem 'OPEN_QUESTIONS.md'
 if (Test-Path $oq) {
-    $n = (Get-Content -Encoding UTF8 $oq | Where-Object { $_ -match '^- \[ \]' }).Count
+    $n = @(Get-Content -Encoding UTF8 $oq | Where-Object { $_.StartsWith('- [ ]') }).Count
     "--- Open questions the brain is carrying: $n (memory\OPEN_QUESTIONS.md) ---"
 }
 }
@@ -393,8 +450,9 @@ if (Test-Path $con) {
 }
 }
 
-if ($Part -eq 0 -or $Part -eq 1) {
-# 6) what's vivid right now (affective salience - reach first for what matters)
+if ($Part -eq 0 -or $Part -eq 2) {
+# 6) what's vivid right now (affective salience - reach first for what matters). Part 2, between the conscience
+# and the gut, as wake_brain.py prints it (it was gated on part 1, so a split wake printed it after "where I was").
 $sal = Join-Path '{{VIEWS_DIR}}' 'SALIENCE.md'
 if (Test-Path $sal) {
     "--- What's vivid: brain\SALIENCE.md (the scars, the wins, the top-40 by salience) ---"
@@ -409,9 +467,9 @@ if ($Part -eq 0 -or $Part -eq 2) {
 $itsv = Join-Path $home2 '{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\instincts.tsv'
 if (Test-Path $itsv) {
     try {
-        $allfire = @(Import-Csv -Delimiter "`t" -Path $itsv | Where-Object { $_.mode -eq 'fire' })
-        $fire = $allfire | Select-Object -First 6   # working-memory discipline (Cowan ~4-7): a spotlight, not a second index
-        if ($fire) {
+        $allfire = @(Import-Csv -Delimiter "`t" -Encoding UTF8 -Path $itsv | Where-Object { $_.mode -eq 'fire' })
+        $fire = @($allfire | Select-Object -First 6)   # working-memory discipline (Cowan ~4-7): a spotlight, not a second index
+        if ($fire.Count -gt 0) {
             "`n--- The gut: the load-bearing reflexes (the rest fire on their own via the hook when you act) ---"
             foreach ($r in $fire) {
                 $g = $r.gut

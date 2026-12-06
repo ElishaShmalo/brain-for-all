@@ -22,6 +22,9 @@ REPO = os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-repo")
 SCANNER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scan_secrets.py")
 os.environ["GIT_TERMINAL_PROMPT"] = "0"
 os.environ["GCM_INTERACTIVE"] = "never"
+if not os.path.isdir(os.path.join(REPO, ".git")):
+    print("no git checkout at %s - nothing to push" % REPO)
+    sys.exit(3)
 os.chdir(REPO)
 
 def git(*args):
@@ -64,5 +67,9 @@ print((p.stdout + p.stderr).strip()[-400:])
 if p.returncode:
     print("PUSH FAILED")
     sys.exit(3)
-new_remote = git("ls-remote", "origin", "main").split()[0]
+# the exact ref: `ls-remote origin main` also matches any other ref ending in /main
+new_remote = (git("ls-remote", "origin", "refs/heads/main").split() or [""])[0]
 print("remote main now:", new_remote[:12], "| matches scanned tip:", new_remote == tip)
+if new_remote != tip:
+    print("REMOTE DOES NOT MATCH THE SCANNED TIP")
+    sys.exit(3)   # as safe_push.py: a caller reading the exit code must not take a mismatch for success

@@ -130,6 +130,11 @@ def _distinctive_words(words, limit=12):
 S1_MIN, CONC_MIN, RARE_MIN, VOID_MAX, RARE_K = 30.0, 1.9, 0.6, 25.0, 8
 _HARNESS_CUT = re.compile(r"This is one item of a timed|Rules for this session:|Finish your reply with exactly", re.I)
 _HARNESS_HEAD = re.compile(r"^\s*\[headless-worker\][^\n]*\n", re.I)
+# a prompt the harness writes (a subagent's hand-back, a task notification, a relayed message) is not his question:
+# scored as one, it fired feelings of knowing on agents' reports and went into the FOK logs as his (S073 F4)
+_HARNESS_PROMPT = re.compile(r"^\s*(?:\[SYSTEM NOTIFICATION[^\]]*\]\s*)?<(?:task-notification|agent-notification|"
+                             r"agent-message|cross-session-message|subagent_notification|system-reminder|"
+                             r"local-command-stdout|local-command-caveat)\b", re.I)
 KNOW_STATE = os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming", ".fok_knowing_fired.json")
 
 # THE SEARCH IS KEPT FOR A REPEATED PROMPT (11 Nov 2026, an agent). A loop prompt repeats his ask word for word
@@ -150,7 +155,9 @@ def _memo_score(b, q, topk):
     try:
         import hashlib
         h = dict(sc[0].execute("select k,v from hdr"))
-        key = [str(h.get("signature", "")), float(sc[1]), float(sc[2]), int(topk), q]
+        # the query's hash, not its text: the memo must not keep his prompts on disk (S073 F5)
+        key = [str(h.get("signature", "")), float(sc[1]), float(sc[2]), int(topk),
+               hashlib.sha256(q.encode("utf-8", "replace")).hexdigest()]
         path = os.path.join(FOK_MEMO_DIR, hashlib.sha1(q.encode("utf-8", "replace")).hexdigest()[:24] + ".json")
     except Exception:
         return b.score(q, topk=topk)
@@ -287,6 +294,8 @@ def _id_match(q, slug, text):
 def _v2(data):
     import math
     from bm25 import BM25, tokens
+    if _HARNESS_PROMPT.match(data.get("prompt") or ""):
+        return
     q = _strip_harness(data.get("prompt", ""))[:3000]
     if len(q.strip()) < 12:
         return

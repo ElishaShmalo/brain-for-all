@@ -11,5 +11,9 @@ from both keys.
   (DER SHA-256 <sha256-of-pinned-pubkey-2>):
   arn:aws:kms:us-west-2:<aws-account-secondary>:key/<kms-key-id-2>
 
+Neither file ships, and the values above are placeholders: a deployment puts its own two PEM public keys
+here and writes the same account ids, key ids and fingerprints into `backup_brain.py` (`PINNED_SIGNERS`,
+`PINNED_SIGNER_SHA256`) before the first run.
+
 Changing either key is a trust-root rotation and requires an explicit,
 independently reviewed migration receipt signed by the old and new keys.

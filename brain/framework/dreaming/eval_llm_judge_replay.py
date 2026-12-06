@@ -33,6 +33,7 @@ DR = os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime"
 SCRATCH = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, DR)
 import spread_recall as sr
+import live_reflexes
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -48,8 +49,8 @@ from quarantine_rows import keep_old  # noqa: E402  a rerun keeps the previous o
 
 
 def harvest(n_files=25, lo=25, hi=600):
-    files = sorted(glob.glob(os.path.join(HOME, r".claude\projects\{{BRAIN_SLUG}}\*.jsonl")),
-                   key=os.path.getmtime)
+    # every project folder (sessions start in many), newest last; the old backslash glob matched nothing off Windows
+    files = live_reflexes.newest(live_reflexes.all_transcripts(), n_files)
     seen, out = set(), []
     for fp in files[-n_files:]:
         try:
@@ -136,6 +137,8 @@ def main():
         except Exception:
             pass
     prompts = harvest(n_files=n_files)
+    if not prompts:
+        raise SystemExit("eval_llm_judge_replay: no prompts harvested from the transcripts - nothing measured")
     try:
         import embedding_artifact
         _, receipt = embedding_artifact.resolve_authority_sidecar(ARMS["bge"], AUTHORITY)

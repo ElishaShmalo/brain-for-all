@@ -325,6 +325,23 @@ def order_line(oc):
                                 over, newer)
 
 
+def successor(db, slug):
+    """(slug, description) of the memory in force at the end of slug's superseded_by chain, or None when a link of the
+    chain has no memory row or the chain loops. A successor that is itself superseded hands over again: one hop served
+    the second memory of a chain A -> B -> C as if it were in force."""
+    seen = set()
+    cur = slug
+    while cur not in seen:
+        seen.add(cur)
+        r = db.execute("SELECT descr, superseded_by FROM memory WHERE slug=?", (cur,)).fetchone()
+        if not r:
+            return None
+        if not r[1]:
+            return cur, r[0]
+        cur = r[1]
+    return None
+
+
 def word_candidates(words, seen, db, topk=40):
     """His prompt's words through the recall stack's BM25 arm: [{slug, score, descr, via}], best first."""
     if not words:
@@ -357,10 +374,10 @@ def word_candidates(words, seen, db, topk=40):
             continue                                  # not a memory (an index file, a note elsewhere)
         via = ""
         if row[1]:                                    # a superseded memory hands over to the one that replaced it
-            nxt = db.execute("SELECT descr FROM memory WHERE slug=?", (row[1],)).fetchone()
+            nxt = successor(db, row[1])
             if not nxt:
                 continue
-            via, sl, row = sl, row[1], (nxt[0], None)
+            via, sl, row = sl, nxt[0], (nxt[1], None)
         if sl.lower() in seen or sl.lower() in SKIP_SLUGS or sl in taken:
             continue
         taken.add(sl)
@@ -687,11 +704,10 @@ class Live:
                 continue
             de, stt, sup = facts[sl]
             if sup:
-                if sup in facts or self.db.execute("SELECT 1 FROM memory WHERE slug=?", (sup,)).fetchone():
-                    c = dict(c, via=sl, slug=sup)
-                    sl = sup
-                    row = self.db.execute("SELECT descr FROM memory WHERE slug=?", (sup,)).fetchone()
-                    de = row[0] if row else de
+                nxt = successor(self.db, sup)         # the end of the chain, not its second memory
+                if nxt:
+                    c = dict(c, via=sl, slug=nxt[0])
+                    sl, de = nxt
                 else:
                     continue
             if sl in seen or sl in final:
@@ -751,9 +767,9 @@ class Live:
             if not f:
                 continue
             if f[1]:
-                g = self.db.execute("SELECT descr FROM memory WHERE slug=?", (f[1],)).fetchone()
-                if g and f[1] not in seen:
-                    return f[1], g[0]
+                g = successor(self.db, f[1])
+                if g and g[0] not in seen:
+                    return g
                 continue
             return sl, f[0]
         return None
@@ -915,8 +931,9 @@ def decide(ev, now, state, pol):
         elif v >= pol.get("verdict_hebb_min", 76.0) and fresh("verdict") and spec:
             area = spec[0].split(":", 1)[1].rstrip("/").rsplit("/", 1)[-1][:40]
             lines.append("[subconscious] sessions in this state (lit by %s) have drawn his corrections before (graph weight "
-                         "%.0f); before you report, check the scars for it: python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/brain.py recall "
-                         "\"%s mistakes\" (hint: %s)" % (", ".join(short(j, 34) for j in by[:2]), v, area,
+                         "%.0f); before you report, check the scars for it: %s ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/brain.py recall "
+                         "\"%s mistakes\" (hint: %s)" % (", ".join(short(j, 34) for j in by[:2]), v,
+                                                          "python" if os.name == "nt" else "python3", area,
                                                           precision_line("verdict")))
             served.append(("verdict", "verdict", by))
     others = served_elsewhere(now)

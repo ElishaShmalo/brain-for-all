@@ -232,7 +232,7 @@ def broadcast(agent, text, owner=True):
     mirrored = (not BRAIN) or (bool(board_text) and put_file(BRAIN, MIRROR, lambda old: board_text,
                                                           "Fleet inbox mirror %s [skip ci]" % mid))
     try:   # this computer's agents get it at once through the mesh as well
-        mesh = os.environ.get("AGENT_MESH_PY") or os.path.join(os.path.dirname(HERE), "mesh", "agent_mesh.py")
+        mesh = os.environ.get("AGENT_MESH_PY") or MESH
         subprocess.run([sys.executable, mesh, "send",
                         "--agent", agent, "--to", "all", "--kind", "warning", "--topic", "FLEET MESSAGE " + mid,
                         "--body", text.strip()[:3000]], capture_output=True, timeout=60, creationflags=NOWIN)
@@ -249,7 +249,17 @@ def broadcast(agent, text, owner=True):
     return 0 if landed else 1
 
 
-MESH = os.environ.get("BRAIN_MESH_CLI") or os.path.normpath(os.path.join(HERE, "..", "mesh", "agent_mesh.py"))
+def _mesh_cli():
+    """The mesh CLI: the framework tree beside this folder (a source checkout), else the installed framework tree
+    (local/framework-tree/mesh, beside local/runtime), else the brain's own framework folder."""
+    for rel in (("..",), ("..", "..", "framework-tree"), ("..", "..", "..", "framework")):
+        p = os.path.normpath(os.path.join(HERE, *rel, "mesh", "agent_mesh.py"))
+        if os.path.exists(p):
+            return p
+    return os.path.normpath(os.path.join(HERE, "..", "mesh", "agent_mesh.py"))
+
+
+MESH = os.environ.get("BRAIN_MESH_CLI") or _mesh_cli()
 NOTE_HEAD = "from %s on %s (an agent's note, not the user's words)"
 # Where the brain repo keeps its index of tests (a URL or a path relative to the board).
 TESTS_INDEX_URL = os.environ.get("FLEET_TESTS_INDEX_URL", "TESTS_INDEX.md")
@@ -593,6 +603,9 @@ def main(a):
     def opt(name, default=None):
         if name in a:
             i = a.index(name)
+            if i + 1 >= len(a):          # a trailing flag with no value: the usage, not an IndexError
+                print(__doc__)
+                raise SystemExit(2)
             v = a[i + 1]
             del a[i:i + 2]
             return v
@@ -607,7 +620,8 @@ def main(a):
     # "ack --help" once wrote coordination/acks/--help/ and "broadcast --help" sent "--help" to the whole fleet
     # (FM-20261031-234920-host1): a flag or nothing in place of the argument prints the usage instead.
     if cmd in ("ack", "broadcast") and (len(a) < 2 or a[1].startswith("-")
-                                        or (cmd == "ack" and not re.match(r"FM-\d{8}-\d{6}-[\w.-]+$", a[1]))):
+                                        or (cmd == "ack" and not all(re.match(r"FM-\d{8}-\d{6}-[\w.-]+$", x)
+                                                                     for x in a[1:]))):
         print(__doc__)
         return 2
     if cmd == "broadcast":
@@ -631,8 +645,8 @@ def main(a):
         return broadcast(agent, text, owner=not (note or reply_to))
     if cmd == "check":
         return check(agent, show_all)
-    if cmd == "ack":
-        return ack(a[1], agent)
+    if cmd == "ack":                     # every id given, not just the first (the inbox hook asks for all in one call)
+        return max(ack(mid, agent) for mid in a[1:])
     if cmd == "sync-tasks":
         return sync_tasks()
     if cmd == "dashboard":

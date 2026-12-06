@@ -25,6 +25,8 @@ def token():
                                   stdin=subprocess.DEVNULL).stdout.strip()
         except subprocess.TimeoutExpired:
             time.sleep(10)
+        except OSError:
+            return ""   # gh not installed: the caller says "no token"
     return ""
 
 
@@ -62,10 +64,13 @@ def blob_sha(b):
     return hashlib.sha1(b"blob %d\0" % len(b) + b).hexdigest()
 
 
-def listed(call, commit, paths):
+def listed(call, commit, paths, modes=None):
     """{path: blob sha on commit} for the paths, by listing each parent folder's tree once (a call per folder level,
-    not one per file: 150 memories were 300 /contents calls of a shared quota). None if a listing came back truncated."""
+    not one per file: 150 memories were 300 /contents calls of a shared quota). None if a listing came back truncated
+    or a read failed. modes, when given, is filled with {path: git mode} for the paths found."""
     st, c = call("GET", f"/git/commits/{commit}")
+    if st != 200:
+        print(f"commit {commit} read failed: {st} {str(c.get('message'))[:120]}"); return None
     trees = {"": c["tree"]["sha"]}
 
     def tree_of(d):
@@ -75,7 +80,7 @@ def listed(call, commit, paths):
         ps = tree_of(parent)
         sha = None
         if ps:
-            sha = entries(ps).get(name, (None, None))[1]
+            sha = entries(ps).get(name, (None, None, None))[1]
         trees[d] = sha
         return sha
 
@@ -88,7 +93,7 @@ def listed(call, commit, paths):
                 raise RuntimeError(f"tree {sha} listing failed: {st} {str(t.get('message'))[:120]}")
             if t.get("truncated"):
                 raise RuntimeError(f"tree {sha} listing truncated")
-            cache[sha] = {e["path"]: (e["type"], e["sha"]) for e in t.get("tree", [])}
+            cache[sha] = {e["path"]: (e["type"], e["sha"], e.get("mode")) for e in t.get("tree", [])}
         return cache[sha]
 
     out = {}
@@ -97,9 +102,11 @@ def listed(call, commit, paths):
             d, _, name = p.rpartition("/")
             ts = tree_of(d)
             if ts:
-                typ, sha = entries(ts).get(name, (None, None))
+                typ, sha, mode = entries(ts).get(name, (None, None, None))
                 if typ == "blob":
                     out[p] = sha
+                    if modes is not None and mode:
+                        modes[p] = mode
     except RuntimeError as e:
         print(e); return None
     return out
@@ -133,8 +140,8 @@ def gql_push(repo, tok, branch, root, paths, local, message):
             d = gql(f'query {{ repository(owner: "{owner}", name: "{name}") {{ ref(qualifiedName: "refs/heads/{branch}")'
                     f' {{ target {{ oid }} }} {fields} }} }}')
             r = (d.get("data") or {}).get("repository")
-            if not r:
-                print("graphql read:", d.get("errors")); return None, None
+            if not r or not r.get("ref"):
+                print("graphql read:", d.get("errors") or "no branch " + branch); return None, None
             head = head or r["ref"]["target"]["oid"]
             for j, p in enumerate(part):
                 if r.get(f"f{j}"):
@@ -204,7 +211,8 @@ def main():
     if st != 200:
         print("read ref:", st, ref.get("message")); return 1
     tip = ref["object"]["sha"]
-    have = listed(call, tip, a.paths)
+    modes = {}
+    have = listed(call, tip, a.paths, modes)
     if have is None:
         return 1
     todo = [p for p in a.paths if have.get(p) != local[p]]
@@ -223,12 +231,22 @@ def main():
         if st != 201 or r.get("sha") != local[p]:
             print(f"blob {p}: {st} {r.get('sha')} != {local[p]}"); return 1
         print(f"blob {p} {len(b)} bytes ok", flush=True)
+    # each path keeps the mode main has for it (a tracked 100755 script stays executable); a new path takes the
+    # executable bit of the file on disk (POSIX only: Windows has no such bit)
+    def mode_of(p):
+        if p in modes:
+            return modes[p]
+        return "100755" if os.name != "nt" and os.stat(os.path.join(a.root, p)).st_mode & 0o111 else "100644"
     for attempt in range(8):
         st, ref = call("GET", f"/git/ref/heads/{a.branch}")
+        st2, c = call("GET", f"/git/commits/{ref['object']['sha']}") if st == 200 else (st, ref)
+        if st != 200 or st2 != 200:
+            print(f"read main (try {attempt + 1}): {st}/{st2} {str(c.get('message'))[:120]}", flush=True)
+            time.sleep(2)
+            continue
         tip = ref["object"]["sha"]
-        st, c = call("GET", f"/git/commits/{tip}")
         st, t = call("POST", "/git/trees", {"base_tree": c["tree"]["sha"], "tree": [
-            {"path": p, "mode": "100644", "type": "blob", "sha": local[p]} for p in todo]})
+            {"path": p, "mode": mode_of(p), "type": "blob", "sha": local[p]} for p in todo]})
         if st != 201:
             print("tree:", st, t.get("message")); return 1
         st, nc = call("POST", "/git/commits", {"message": a.message, "tree": t["sha"], "parents": [tip]})

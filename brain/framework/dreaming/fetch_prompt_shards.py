@@ -27,6 +27,11 @@ def git(*args, check=True):
 
 
 def main():
+    # the same test run_dream.py makes before this step: a folder inside another repository (the brain's ignored
+    # local/) is not a checkout, and git -C there would fetch and list the enclosing repository instead
+    if not os.path.isdir(os.path.join(REPO, ".git")):
+        print("not a git checkout; shards left as they are:", REPO)
+        return 0
     r = git("fetch", "-q", "origin", "main", check=False)
     if r.returncode != 0:
         print("fetch failed; shards left as they are:", r.stderr.strip()[:200])

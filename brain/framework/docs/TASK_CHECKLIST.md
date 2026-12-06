@@ -21,8 +21,10 @@ done-but-unseen entries are the owner's reading queue, and no agent marks one se
 `bootstrap/install.py` copies the hook, `checklist.py` and the `/checklist` and `/seen` commands, and wires the hook
 for both runtimes:
 
+Commands here are written `python3`; on Windows type `python` instead.
+
 ```
-python bootstrap/install.py --project-dir <dir> --apply --merge-settings --merge-codex
+python3 bootstrap/install.py --project-dir <dir> --apply --merge-settings --merge-codex
 ```
 
 `--merge-settings` adds the Claude Code wiring to `~/.claude/settings.json`; `--merge-codex` adds the Codex wiring to
@@ -44,11 +46,11 @@ Once wired, an agent needs no instructions for the first half:
 The rest is the agent's part, by hand:
 
 ```
-python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/checklist.py working <id> "<one line: what you are doing>"
-python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/checklist.py note    <id> "<dated progress>"
-python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/checklist.py done    <id> "<the result in one line>"
-python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/checklist.py blocked <id> "<why>"
-python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/checklist.py list
+python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/checklist.py working <id> "<one line: what you are doing>"
+python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/checklist.py note    <id> "<dated progress>"
+python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/checklist.py done    <id> "<the result in one line>"
+python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/checklist.py blocked <id> "<why>"
+python3 ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/checklist.py list
 ```
 
 `seen <id|all|today>` is the owner's command (`/seen` in Claude Code). Add a line to the agent instructions asking
@@ -69,9 +71,9 @@ Keep the store under git with the rest of the brain tree, and several machines c
 ## Testing
 
 ```
-python -I dreaming/test_task_checklist_fresh_install.py
-python -I dreaming/test_task_checklist_save_bytes.py
-python -I dreaming/task_checklist_hook.py --selftest
+python3 -I dreaming/test_task_checklist_fresh_install.py
+python3 -I dreaming/test_task_checklist_save_bytes.py
+python3 -I dreaming/task_checklist_hook.py --selftest
 ```
 
 The first sends one request through the hook as each runtime would, in an empty home, then runs working, done and

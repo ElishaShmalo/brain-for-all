@@ -65,7 +65,9 @@ ACK = re.compile(r"\bwithdraw|\bretract|\bsupersed|\bno longer\b|\bold (anchor|e
 
 
 def _load_registry():
-    reg = list(SEED)
+    # the seeds are synthetic examples of the schema (their memory slugs start with example_): they document the
+    # format and must not fire on real text, so only real retractions (a deployment's own seeds, the registry) load
+    reg = [e for e in SEED if not str(e.get("memory", "")).startswith("example_")]
     try:
         if os.path.exists(REGISTRY):
             for ln in io.open(REGISTRY, encoding="utf-8"):
@@ -157,15 +159,19 @@ def main():
     try:
         if data.get("hook_event_name") != "Stop" or data.get("stop_hook_active"):
             return
-        tp = data.get("transcript_path") or ""
-        if not tp or not os.path.exists(tp):
-            return
-        with open(tp, "rb") as f:
-            f.seek(0, 2)
-            size = f.tell()
-            f.seek(max(0, size - 200000))
-            tail = f.read().decode("utf-8", "replace")
-        last = _last_assistant(tail)
+        # the payload carries the message this turn ends on; at Stop the transcript may not hold it yet, and its
+        # last assistant text is then the previous message
+        last = str(data.get("last_assistant_message") or "")
+        if not last.strip():
+            tp = data.get("transcript_path") or ""
+            if not tp or not os.path.exists(tp):
+                return
+            with open(tp, "rb") as f:
+                f.seek(0, 2)
+                size = f.tell()
+                f.seek(max(0, size - 200000))
+                tail = f.read().decode("utf-8", "replace")
+            last = _last_assistant(tail)
         hit = assess(last)
         if not hit:
             return

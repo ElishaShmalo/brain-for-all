@@ -16,6 +16,7 @@ cooldown per hook; within a kind the hook shown least recently goes first, so th
 Claude Code: run by hook_dispatch.py (plain text). Codex: run from ~/.codex/hooks.json with --codex (JSON
 hookSpecificOutput, the only form Codex delivers). Every fire is logged to brain_graph/compactions/hook_fires.jsonl.
 Silent on error. COMPACT_HOOKS_STATE and COMPACT_HOOKS_FIRES override the stores (tests)."""
+import calendar
 import io
 import json
 import os
@@ -26,7 +27,9 @@ import time
 HOME = os.path.expanduser("~")
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOOKS = os.path.join(HERE, "compact_hooks.jsonl")
-STOP_CARRY_KINDS = ("final_report", "lesson_before_compact")   # computed only on Stop; carried to the next event
+# computed only on Stop; carried to the next event. headless_stage too: it is picked only on Stop, and a Claude Stop
+# delivers nothing, so it could never fire (0 rows in hook_fires.jsonl)
+STOP_CARRY_KINDS = ("final_report", "lesson_before_compact", "headless_stage")
 STOP_CARRY_S = 2 * 3600
 T_START = time.time()       # under hook_dispatch the module is run afresh for each hook call
 STATE = os.environ.get("COMPACT_HOOKS_STATE") or os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "compact_hooks", "state")
@@ -112,7 +115,9 @@ def context_facts(path):
         if rec.get("type") == "assistant" and idle is None:
             ts = str(rec.get("timestamp") or "")
             try:
-                t0 = time.mktime(time.strptime(ts[:19], "%Y-%m-%dT%H:%M:%S")) - (time.altzone if time.daylight else time.timezone)
+                # transcript stamps are UTC (Z): timegm. The old mktime minus (altzone if time.daylight else timezone) took
+                # the DST offset whenever the zone HAS daylight time, so idle came out an hour short all winter.
+                t0 = calendar.timegm(time.strptime(ts[:19], "%Y-%m-%dT%H:%M:%S"))
                 idle = max(0.0, time.time() - t0)
             except ValueError:
                 idle = None
@@ -530,7 +535,10 @@ def main():
     except OSError:
         pass
     text = "\n".join(lines)
-    if CODEX:
+    if CODEX and ev == "Stop":
+        # Stop defines no additionalContext (codex_hook_dispatch drops it there); systemMessage is the field it keeps
+        print(json.dumps({"systemMessage": text}))
+    elif CODEX:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": ev or "UserPromptSubmit", "additionalContext": text}}))
     else:
         print(text)

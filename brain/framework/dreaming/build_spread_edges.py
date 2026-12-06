@@ -212,34 +212,47 @@ def fresh():
         cut = os.path.getmtime(OUT) - LOOKBACK
     except OSError:
         return
-    real, newer = {}, []
+    # Names resolve as in main(): an exact file first, the date-stripped key only as a fallback. Keyed on the stripped
+    # key alone, a new memory whose name differs from an older one only in its date merged with that twin, and its
+    # links were written under the twin (or dropped as self-links).
+    real, exact, newer = {}, {}, []
     with os.scandir(MEM) as it:
-        for de in it:
-            if de.name.endswith(".md") and de.name[:-3] not in SKIP:
-                real[norm(de.name)] = de.name[:-3]
-                try:
-                    if de.stat().st_mtime > cut:
-                        newer.append(de.name)
-                except OSError:
-                    pass
+        entries = sorted(it, key=lambda de: de.name)
+    for de in entries:
+        if de.name.endswith(".md") and de.name[:-3] not in SKIP:
+            real[norm(de.name)] = de.name[:-3]
+            exact[de.name[:-3].replace("-", "_").lower()] = de.name[:-3]
+            try:
+                if de.stat().st_mtime > cut:
+                    newer.append(de.name)
+            except OSError:
+                pass
+
+    def resolve(slug):
+        s = slug.strip()
+        if s.endswith(".md"):
+            s = s[:-3]
+        s = s.replace("-", "_").lower()
+        return exact.get(s) or real.get(DATE_TAIL.sub("", s))
+
     have = set()
     with io.open(OUT, encoding="utf-8", errors="replace") as f:
         next(f, None)
         for ln in f:
             p = ln.split("\t", 2)
             if len(p) >= 2:
-                a, b = norm(p[0]), norm(p[1])
+                a, b = p[0].strip(), p[1].strip()
                 have.add((a, b) if a < b else (b, a))
     edges = defaultdict(float)
     for fn in newer:
-        src = norm(fn)
+        src = fn[:-3]
         try:
             text = io.open(os.path.join(MEM, fn), encoding="utf-8", errors="replace").read()
         except Exception:
             continue
         for m in set(LINK_RE.findall(text)):
-            b = norm(m)
-            if b == src or b not in real:
+            b = resolve(m)
+            if not b or b == src:
                 continue
             key = (src, b) if src < b else (b, src)
             if key not in have:
@@ -248,7 +261,7 @@ def fresh():
     with io.open(tmp, "w", encoding="utf-8") as f:
         f.write("a\tb\tweight\n")
         for (a, b), w in sorted(edges.items()):
-            f.write(f"{real[a]}\t{real[b]}\t{w:.3f}\n")
+            f.write(f"{a}\t{b}\t{w:.3f}\n")
     os.replace(tmp, FRESH)
     print(f"spread_edges_fresh: {len(edges)} edges from {len(newer)} memories newer than the nightly build -> {FRESH}")
 

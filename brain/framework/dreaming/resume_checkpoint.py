@@ -258,13 +258,31 @@ def _norm(s):
     return re.sub(r"\s+", " ", s).strip().lower()
 
 
+# Quoted words are someone else's: the report format opens by quoting the owner's prompt, and six copies of one owner
+# sentence ("I will ask for a report when I wake up") were filed as the agent's own promises.
+QUOTE_RE = re.compile(r'"[^"\n]{1,600}"|\u201c[^\u201d\n]{1,600}\u201d')
+
+
+def _quoted(raw, sent):
+    """Is the deferral in this sentence inside a quotation of the message, or the sentence a piece of a quote broken
+    across lines (an odd number of quote marks)?"""
+    if (sent.count('"') + sent.count("\u201c") + sent.count("\u201d")) % 2:
+        return True
+    m, at = DEFER_RE.search(sent), raw.find(sent)
+    if not m or at < 0:
+        return False
+    pos = at + m.start()
+    return any(q.start() < pos < q.end() for q in QUOTE_RE.finditer(raw))
+
+
 def _harvest(raw, sid=""):
     """Pull clear deferred commitments from the last turn and append new ones to INTENTIONS.md (dedup on
     normalized text). Precise by design; a noisy ledger gets ignored, which is the whole failure.
     Each line carries the session that made the promise after its date, so a wake shows a session its own."""
     try:
         sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", raw or "") if s.strip()]
-        cands = [s for s in sents if DEFER_RE.search(s) and not _skip(s) and 12 <= len(s) <= 200]
+        cands = [s for s in sents if DEFER_RE.search(s) and not _skip(s) and 12 <= len(s) <= 200
+                 and not _quoted(raw, s)]
         if not cands:
             return
         existing = ""

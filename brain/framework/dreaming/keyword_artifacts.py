@@ -19,6 +19,7 @@ import io
 import json
 import os
 import re
+import shutil
 import time
 import uuid
 
@@ -238,7 +239,16 @@ def publish_generation(base_dir, artifacts, source=None, fault_at=None):
         if fault_at == "after_manifest":
             raise RuntimeError("injected publication fault after manifest")
         _fsync_dir(stage)
-        os.replace(stage, final_dir)
+        try:
+            os.replace(stage, final_dir)
+        except OSError:
+            # a second publisher of the same content renamed its stage first, so the target is a non-empty folder
+            # now: keep that copy and drop this stage (6 Dec 2026: the error left the stage behind for good)
+            if not os.path.isdir(final_dir):
+                raise
+            shutil.rmtree(stage, ignore_errors=True)
+            # the pointer must hash the manifest on disk: the winner's created_at can differ from this one's
+            manifest_raw = _read_bytes(os.path.join(final_dir, MANIFEST_NAME))
         _fsync_dir(root)
         selected = _verify_generation_dir(final_dir, generation_id)
 

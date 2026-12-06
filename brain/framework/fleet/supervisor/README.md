@@ -33,21 +33,25 @@ Safety properties:
 - completion is accepted only after the new rollout suffix contains a matching
   final-answer / task-complete pair and the footer passes the shared durable
   owner-report contract. Tool chatter, an old final, malformed/truncated output,
-  a stale financial oracle, or a sign/fixed-sides/leveraged-ETF contradiction
-  queues a bounded corrective continuation instead of becoming â€œcompleteâ€;
+  a stale financial oracle, or a broken owner-report invariant the deployment
+  supplies (owner_report_contract.py INVARIANTS or the OWNER_REPORT_CONTRACT_FILE
+  sidecar; none ship) queues a bounded corrective continuation instead of
+  becoming “complete”;
 - controller state stores only reason codes, warning IDs, turn/generation IDs,
-  timestamps, and a final hashâ€”never the worker's answer prose;
+  timestamps, and a final hash—never the worker's answer prose;
 - `pythonw` + VBS SW_HIDE + CREATE_NO_WINDOW + BelowNormal—no terminal window;
 - the VBS returns the controller exit code and the installer validates both the
   runtime and the registered task definition;
 - `STOP` prevents new supervision; `enabled:false` prevents a worker from being
   relaunched, and neither has a force bypass.
 
+Fill in manifest.json first (each worker's own thread id and an existing cwd): the
+shipped one is an example and fails --validate.
+
 Validate without launching or writing state:
 
     python supervisor.py --validate
     python supervisor.py --once --dry-run
-    python -m unittest discover -s tests -v
     python integration_probe.py
 
 Install only after those tests and the <=50 ms flash hunt pass:

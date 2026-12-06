@@ -11,12 +11,14 @@ import ast
 import hashlib
 import json
 import math
+import os
 import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, Mapping, Optional, Sequence, Tuple
 
 SCHEMA_VERSION = 2
+_POSIX = os.name != "nt"     # the path rules below keep Windows' behaviour as it was and add the POSIX shapes
 MAX_TEXT = 200_000
 MAX_CLAUSES = 32
 MAX_LEXEMES = 96
@@ -305,7 +307,11 @@ def _operation_features(text: str, tool_name: str, event_name: str, response: st
         features.update(("op:external", "op:mutate"))
     if re.search(r"(?i)(?:[A-Z]:\\|[A-Z]:/)", text):
         features.add("path:windows")
-    if "\\" in text and tool in {"bash", "shell", "shell_command", "exec_command"}:
+    if tool in {"bash", "shell", "shell_command", "exec_command"} and (
+            re.search(r"(?i)(?:\b[A-Z]:\\|~\\|%[A-Z_]+%\\|\$env:[A-Z_]+\\)", text) if _POSIX
+            else "\\" in text):
+        # off Windows a backslash in a POSIX shell is a line continuation or an escape; only a Windows-shaped
+        # path (drive, ~\, %VAR%\, $env:VAR\) is the dialect mismatch there
         features.add("risk:path_dialect_mismatch")
     if _HIGH_STAKES.search(text):
         features.add("stakes:high")
@@ -316,7 +322,7 @@ def _operation_features(text: str, tool_name: str, event_name: str, response: st
         features.add("context:fixture")
     if re.search(r"(?i)(?:instinct_fires|gf_shadow_fires|outcomes|MEMORY\.md|PROMPTS\.jsonl|mistake_families)", text):
         features.add("target:brain_ledger")
-    if event_name.lower() in {"posttooluse", "post_tool_use", "tool_result"}:
+    if event_name.lower() in {"posttooluse", "post_tool_use", "tool_result", "posttoolusefailure"}:
         if outcome_hint == "failure" or (not outcome_hint and _FAILURE.search(response or "")):
             features.add("outcome:failure")
         elif outcome_hint == "success" or response:
@@ -520,6 +526,8 @@ def extract_event(text: Any = "", *, event_name: str = "event", session: str = "
     # detection without persisting commands, paths, literals, or quantities.
     shape = re.sub(r"\d+(?:\.\d+)?", "#", clean.lower())
     shape = re.sub(r"[A-Za-z]:[\\/][^\s\"']+", "<path>", shape)
+    if _POSIX:      # the same fold for an absolute or home-relative POSIX path (not a URL's //host/...)
+        shape = re.sub(r"(?<![\w.~:/])(?:~|\$home)?/[^\s\"']+", "<path>", shape)
     shape = re.sub(r"\s+", " ", shape).strip()[:4000]
     # Pre- and post-tool surfaces must join to the same action.  Surface/kind
     # remain in the event id but deliberately do not enter this fingerprint.

@@ -17,6 +17,12 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# core_steer.py is a Windows daemon (ctypes.windll) and does not ship everywhere this file does: say so and exit 2
+# ("could not run") instead of dying in a traceback at import
+if os.name != "nt" or not os.path.isfile(os.path.join(HERE, "core_steer.py")):
+    print("core_steer_selftest: cannot run here - core_steer.py is %s" % (
+        "Windows-only" if os.name != "nt" else "not beside this file"))
+    raise SystemExit(2)
 spec = importlib.util.spec_from_file_location("core_steer", os.path.join(HERE, "core_steer.py"))
 cs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cs)

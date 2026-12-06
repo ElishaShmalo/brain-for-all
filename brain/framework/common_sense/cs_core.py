@@ -358,7 +358,12 @@ def decide(payload, event, use_state=True):
                 if event == "tool":
                     ss["tool_last"] = now
                 ss["last"] = now
+                # another session may have saved since the read above: write this call's own changes onto the file as
+                # it is now, so its entries are not put back to what they were (no lock; the window is the read below)
+                st = load_state()
                 st[sess] = ss
+                if not isinstance(st.get("_shared"), dict):
+                    st["_shared"] = {}
                 st["_shared"][key] = {"t": now, "ids": picks}
                 save_state(st, now)
                 _append("fires.jsonl", {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "session": sess, "event": event,

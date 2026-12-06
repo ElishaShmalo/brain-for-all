@@ -99,8 +99,8 @@ def main():
                 o = offer(text, p.get("cwd") or os.getcwd())
                 if o:
                     notes.append(o)
-                elif path and not re.search(r"\b(refused|error|down):", text):
-                    keep.append(p)               # still copying
+                elif not path or not re.search(r"\b(refused|error|down):", text):
+                    keep.append(p)               # still copying, or its output file not found yet (kept a day)
             G.write_rows(path_p, keep)
             if notes:
                 sys.stdout.write(json.dumps({"decision": "block", "reason": "[ghdata] " + " ".join(notes)}))

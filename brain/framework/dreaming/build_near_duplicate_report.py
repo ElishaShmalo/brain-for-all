@@ -87,6 +87,10 @@ def main() -> int:
     except Exception as exc:
         io.open(out_md, "w", encoding="utf-8").write(
             "# Near-duplicate report\n\nsidecar unreadable (%s: %s); nothing measured.\n" % (type(exc).__name__, exc))
+        # the JSON too: an earlier run's proposals left beside this .md disagreed with it
+        with io.open(out_json, "w", encoding="utf-8") as f:
+            json.dump({"built": time.strftime("%Y-%m-%dT%H:%M:%S"), "threshold": a.threshold,
+                       "error": "sidecar unreadable (%s: %s)" % (type(exc).__name__, exc), "proposals": []}, f, indent=1)
         print("near-duplicates: sidecar unreadable", exc)
         return 0
     V /= (np.linalg.norm(V, axis=1, keepdims=True) + 1e-9)
@@ -106,6 +110,10 @@ def main() -> int:
     rows = []
     linked = 0
     for cos, s1, s2 in pairs:
+        # compaction nodes are a linked chain of distinct records with one long shared opening (398 of 400 proposals
+        # were such pairs, the cap then hid every other twin): never a supersession
+        if s1.startswith("compaction_") or s2.startswith("compaction_"):
+            continue
         p1, p2 = os.path.join(MEM, s1 + ".md"), os.path.join(MEM, s2 + ".md")
         if not (os.path.exists(p1) and os.path.exists(p2)):
             continue
@@ -128,7 +136,8 @@ def main() -> int:
             break
     fam = {}
     for r in rows:
-        key = re.sub(r"_?20\d\d[_-]\d\d[_-]\d\d.*$", "", r["older"])[:40]
+        # a dated slug, or a compact stamp (20261128T135834), ends the family name
+        key = re.sub(r"_?20\d\d(?:[_-]\d\d[_-]\d\d|\d{4}T\d{6}).*$", "", r["older"])[:40]
         fam[key] = fam.get(key, 0) + 1
     with io.open(out_json, "w", encoding="utf-8") as f:
         json.dump({"built": time.strftime("%Y-%m-%dT%H:%M:%S"), "threshold": a.threshold, "n_memories": n,

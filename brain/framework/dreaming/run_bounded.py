@@ -18,9 +18,10 @@ import subprocess
 import sys
 import time
 
-if any(a in ("-h", "--help") for a in sys.argv[1:]):
+if any(a in ("-h", "--help") for a in sys.argv[1:2]):
     # Discovery is not execution: this file does its work at module scope, so the
-    # guard must come before the first statement that runs.
+    # guard must come before the first statement that runs. Only our own first argument counts: the child's
+    # arguments (`du -h`) are the child's.
     print(__doc__ or os.path.basename(__file__))
     raise SystemExit(0)
 

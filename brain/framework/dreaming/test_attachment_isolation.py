@@ -71,7 +71,11 @@ def rmtree(path):
     def clear(func, name, _exc):
         os.chmod(name, stat.S_IWRITE)
         func(name)
-    shutil.rmtree(path, onexc=clear)
+    # onexc is 3.12+; the package asks for 3.11, where the same callback goes in as onerror
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=clear)
+    else:
+        shutil.rmtree(path, onerror=clear)
 
 
 def load(path, name):
@@ -166,9 +170,11 @@ def corrupt(path):
 
 def recall(brain_path, tag, q, n=8):
     b = load(brain_path, "brain_iso_%s" % tag)
-    live = os.path.join(os.path.expanduser("~"), ".claude")
+    # the brain home holds the live store since the 29 Nov move; ~/.claude held it before
+    lives = [os.path.join(os.path.expanduser("~"), ".claude"),
+             os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}")]
     for where in (b.MEM, sys.modules["bm25"].MEM, sys.modules["bm25"].INDEX):
-        if os.path.abspath(where).lower().startswith(os.path.abspath(live).lower()):
+        if any(os.path.abspath(where).lower().startswith(os.path.abspath(live).lower()) for live in lives):
             raise SystemExit("REFUSED: the recall under test would read the live store (%s)" % where)
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):

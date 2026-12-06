@@ -55,7 +55,8 @@ ASKED_CAP = 1500
 _LIVE_STORES = {os.path.normcase(os.path.abspath(p)) for p in (_BRAIN_TREE, os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "task_checklist"))}
 MESH_DB = os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "agents", "coordination", "agent_mesh.sqlite3")
 
-CLI = "python %s" % os.path.abspath(__file__).replace("\\", "/")
+# a command printed for an agent to run: macOS has no "python", Windows has no "python3" by default
+CLI = "%s %s" % ("python" if os.name == "nt" else "python3", os.path.abspath(__file__).replace("\\", "/"))
 MIN_ASK_CHARS = 25
 MAX_QUESTION_CHARS = 160      # longer than this and it is an ask that mentions the list, not a question about it
                               # (the owner's questions run 20-90 characters; real asks 200-900)
@@ -83,7 +84,10 @@ PROBE_RX = re.compile(r"^\s*(\[probe\]|Automated delivery probe of a hook\b"
                       r"|Next stage \(\d{4}-\d\d-\d\d \d\d:\d\d UTC\)\. Read "
                       r"|It is \d\d:\d\d local\. Your last run (?:ended|stopped)\b"
                       r"|You are A\d+, one of \d+ Codex agents\b"
-                      r"|Continue from where you stopped: read your STATUS\.md)", re.I)
+                      r"|Continue from where you stopped: read your STATUS\.md"
+                      # an agent's permission test of a scratch session, and a shell line typed at the prompt with "!"
+                      # (three of them sat on the owner's done-not-seen list as asks)
+                      r"|This is a permissions? (?:test|probe)\b|!\s)", re.I)
 
 QUESTION_RX = re.compile(
     r"(what (did|have) i (ask|tell|give)|what (are|is) (the |my |all the )?agents? (working|doing|on)"
@@ -242,7 +246,22 @@ class _Lock(object):
                     # from one that has held it 15 minutes.
                     age = time.time() - os.path.getmtime(LOCK)
                     if age > 900 or (age > 60 and not _lock_holder_alive()):
-                        os.remove(LOCK)
+                        # One stealer at a time, and the age is read again under the steal marker: two waiters that
+                        # both saw the stale lock could otherwise both remove it, the second removing the lock the
+                        # first had just taken, and both would then hold it.
+                        steal = LOCK + ".steal"
+                        try:
+                            os.close(os.open(steal, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                        except FileExistsError:
+                            if time.time() - os.path.getmtime(steal) > 30:
+                                os.remove(steal)        # a stealer died between its two steps
+                            raise
+                        try:
+                            age = time.time() - os.path.getmtime(LOCK)
+                            if age > 900 or (age > 60 and not _lock_holder_alive()):
+                                os.remove(LOCK)
+                        finally:
+                            os.remove(steal)
                         continue
                 except OSError:
                     pass
@@ -418,6 +437,104 @@ def _stop_unmark(session):
             os.remove(os.path.join(_stop_dir(), session[:12] + ".mark"))
         except OSError:
             pass
+
+
+# ONLY `done` CLOSES AN ASK (6 Dec 2026, the owner's order, Q161 of the sweep: "require an explicit done and make sure
+# the functionality is there that that done will reliably be written when tasks are done"). A report's closing line no
+# longer closes its entry (that closed an ask by mistake on the morning of 6 Dec); TASK_CHECKLIST_CLOSE_ON_REPORT=1 brings
+# the old rule back. In its place the Stop hook asks once per owner prompt: when the session's entry is still open and
+# the agent recorded nothing on it (no done, note, blocked or drop) since the prompt, the Stop is blocked once with the
+# two commands to run. Three small files in .stop_pending carry it, so the check needs no state load:
+#   <session>.prompt  the time of the owner's last prompt (written on every prompt)
+#   <session>.update  the time the agent last ran done / note / blocked / drop on an entry of that session
+#   <session>.nudged  the time this hook last asked
+# Off: TASK_CHECKLIST_DONE_NUDGE=0, or a file DONE_NUDGE_OFF in the store.
+def _close_on_report():
+    return os.environ.get("TASK_CHECKLIST_CLOSE_ON_REPORT") == "1"
+
+
+def _marker_ns(session, kind):
+    try:
+        with io.open(os.path.join(_stop_dir(), "%s.%s" % (session[:12], kind)), encoding="utf-8") as fh:
+            return int(fh.read().strip() or 0)
+    except (OSError, ValueError):
+        return 0
+
+
+def _put_marker(session, kind):
+    if not session:
+        return
+    try:
+        d = _stop_dir()
+        os.makedirs(d, exist_ok=True)
+        p = os.path.join(d, "%s.%s" % (session[:12], kind))
+        tmp = "%s.%d.tmp" % (p, os.getpid())
+        with io.open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(str(time.time_ns()))
+        os.replace(tmp, p)
+    except Exception as exc:
+        log("%s marker not written: %r" % (kind, exc))
+
+
+def _open_entry_id(session):
+    """The session's open entry id from the sidecar when it is current, else from the state; None when there is none."""
+    try:
+        with _open_shared(_side_path(), binary=True) as fh:
+            side = json.loads(fh.read())
+        if side.get("stamp") == _state_stamp():
+            hit = side.get("s", {}).get(session[:12])
+            return hit[0] if hit else None
+    except Exception:
+        pass
+    try:
+        e = latest_open_for_session(load_state(), session)
+        return e["id"] if e else None
+    except Exception:
+        return None
+
+
+def _done_nudge(payload, session, runtime):
+    """The block JSON for this Stop, or "" (see the note above)."""
+    try:
+        if (not session or runtime not in ("", "claude") or payload.get("stop_hook_active")
+                or os.environ.get("TASK_CHECKLIST_DONE_NUDGE") == "0"
+                or os.path.exists(os.path.join(os.path.dirname(STATE), "DONE_NUDGE_OFF"))):
+            return ""
+        prompt = _marker_ns(session, "prompt")
+        if not prompt or _marker_ns(session, "update") >= prompt or _marker_ns(session, "nudged") >= prompt:
+            return ""
+        tid = _open_entry_id(session)
+        if not tid:
+            return ""
+        _put_marker(session, "nudged")
+        return json.dumps({"decision": "block", "reason": (
+            "[checklist] The owner's ask %s is still open and nothing was recorded on it since their last prompt. "
+            "If it is finished: %s done %s \"<the result in one line>\". If it is not: %s note %s \"<where it "
+            "stands, or the question you are waiting on>\". Then end the turn; your report needs no repeat."
+            % (tid, CLI, tid, CLI, tid))})
+    except Exception as exc:
+        log("done nudge skipped: %r" % (exc,))
+        return ""
+
+
+def _stop_out(blk):
+    if blk:
+        print(blk)
+    return 0
+
+
+def stale_entries(st, days=3.0, now=None):
+    """Open or blocked entries asked more than `days` ago with no note, result or status change in the last `days`."""
+    now = now or time.time()
+    cut = time.strftime("%Y-%m-%d %H:%M", time.localtime(now - days * 86400))
+    out = []
+    for e in st["entries"].values():
+        if e["status"] not in ("open", "blocked") or (e.get("asked_at") or "") >= cut:
+            continue
+        last = max([u.get("at") or "" for u in e.get("updates") or []] + [""])
+        if last < cut:
+            out.append(e)
+    return _sorted(out)
 
 
 def _stop_coalesce(session, agent, said_full, said):
@@ -845,8 +962,9 @@ def _fallback_state():
         try:
             st = _read_json(p)
             if isinstance(st, dict) and st.get("entries"):
-                log("state.json unreadable; loaded %s (%d entries) - ledger events after %s are not in it, run "
-                    "restore_after_crash.py" % (p, len(st["entries"]), time.ctime(os.path.getmtime(p))))
+                log("state.json unreadable; loaded %s (%d entries) - ledger events after %s are not in it; they "
+                    "are still in ledger.jsonl (no tool replays them)" % (p, len(st["entries"]),
+                                                                          time.ctime(os.path.getmtime(p))))
                 return st
         except Exception:
             continue
@@ -1232,6 +1350,9 @@ def _mesh_lookup(session, agent_hint):
         if sid:
             rows = q("select agent_id, task from agents where session_key like ? order by last_seen desc limit 1",
                      ("%" + sid + "%",))
+        if not rows and sid:
+            # no agent row carries a session_key (689 rows, 0 on 6 Dec); a Claude session registers as claude-<8>
+            rows = q("select agent_id, task from agents where agent_id = ? order by last_seen desc limit 1", ("claude-" + sid,))
         if not rows and agent_hint:
             rows = q("select agent_id, task from agents where agent_id = ? limit 1", (agent_hint,))
         if rows:
@@ -1475,7 +1596,14 @@ REPORT_LINE_RX = re.compile(r"\bREPORT\s*[-—:]", re.I)
 # the work is not finished keeps the entry open: on 3 Oct 16:59 "I'm not done: ... won't be ready to upload until
 # tomorrow" closed the 15:14 ask whose three uploads were a day away
 NOT_DONE_RX = re.compile(r"\b(?:i[\u2019']?m|i am|it[\u2019']?s|it is|this is|we[\u2019']?re|we are)\s+not\s+(?:yet\s+)?"
-                         r"(?:done|finished|complete)\b|\bnot\s+(?:done|finished)\s+yet\b", re.I)
+                         r"(?:done|finished|complete)\b|\bnot\s+(?:done|finished)\s+yet\b"
+                         # interim reports in other words, each seen closing running work on the checklist: "a natural
+                         # pause", "still running", "Still open:", "I'm waiting on", "can't submit yet", "not yet audited",
+                         # "being built", "nothing is installed yet"
+                         r"|\bnatural pause\b|\bstill\s+(?:running|working|in progress)\b|\bstill open:"
+                         r"|\b(?:i[\u2019']?m|i am|we[\u2019']?re|we are)\s+(?:now\s+|still\s+)?waiting\s+(?:on|for)\b"
+                         r"|\b(?:can[\u2019']?t|cannot)\s+\w+\s+(?:it\s+)?yet\b|\bnot\s+yet\s+(?:audited|checked|run|submitted|installed)\b"
+                         r"|\b(?:is|are)\s+being\s+(?:built|run|audited|checked)\b|\bnothing\s+is\s+\w+\s+yet\b", re.I)
 
 
 def closes_task(said):
@@ -1571,10 +1699,15 @@ def _by_day(entries):
 
 
 def _entry_md(e):
-    done = "[x] done %s" % e["done_at"][11:] if e["status"] == "done" else "[ ] done"
+    # a time on the ask's own day is HH:MM; on a later day it carries MM-DD too, or "done 00:17 ... asked 23:56"
+    # reads as done before it was asked
+    def at(stamp):
+        stamp = stamp or ""
+        return stamp[11:] if stamp[:10] == e["asked_at"][:10] else stamp[5:]
+    done = "[x] done %s" % at(e["done_at"]) if e["status"] == "done" else "[ ] done"
     if e["status"] in ("blocked", "dropped"):
         done = "[ ] %s" % e["status"]
-    seen = "[x] seen %s" % (e["seen_at"] or "")[11:] if e["seen"] else "[ ] seen"
+    seen = "[x] seen %s" % at(e["seen_at"]) if e["seen"] else "[ ] seen"
     head = "- %s  %s  **%s**  asked %s  agent %s (%s)" % (done, seen, e["id"], e["asked_at"][11:], e["agent"], e["runtime"] or "?")
     lines = [head, "  You asked: \"%s\"" % short(e["asked_words"], 400)]
     lines.append("  Working on: %s" % (e["working_on"] or "(not yet stated by the agent)"))
@@ -1749,14 +1882,15 @@ def hook_main(runtime_arg):
         return 0
 
     if event == "Stop":
+        blk = _done_nudge(payload, session, runtime)
         said_full = last_said(payload.get("transcript_path"), full=True)
         said = short(said_full, 220)
         # no open entry for this session and no ask named in the closing line: the locked path below would find no
         # entry and write nothing, so skip its lock and its whole-state parse (about 190 of ~500 Stops an hour)
         if not _NAMED_ASK_RX.search(said_full or "") and _fast_no_open(session):
-            return 0
+            return _stop_out(blk)
         if _stop_coalesce(session, agent, said_full, said):
-            return 0
+            return _stop_out(blk)
         with _Lock():
             st = load_state()
             # a closing line that names its ask's minute decides whose activity this was; with no such line the
@@ -1773,8 +1907,9 @@ def hook_main(runtime_arg):
                     e["last_said"] = {"at": now_min(), "text": said}
                 touch(st, e["id"], agent)
                 _event(st, "stop", e["id"], agent, said[:200] if said else "")
-                # the agent's own closing line closes the entry it names - agents rarely run `done` by hand
-                if closes_task(said_full):
+                # the agent's own closing line closed the entry it names until 6 Dec; only `done` closes now (see
+                # _close_on_report)
+                if _close_on_report() and closes_task(said_full):
                     lt = st["entries"].get(st["sessions"].get((session or "")[:12], {}).get("latest") or "")
                     c = entry_to_close(st, session, said_full, lt)
                     if c is not None:
@@ -1784,14 +1919,15 @@ def hook_main(runtime_arg):
                 save_state(st)
                 write_view(st)
             _stop_mark(session, e["id"] if e and e.get("status") == "open" else "")    # inside the lock: see _stop_mark
-        return 0
+        return _stop_out(blk)
 
     if event != "UserPromptSubmit":
         return 0
     _stop_unmark(session)
     text = redact(clean_prompt(str(payload.get("prompt") or payload.get("user_prompt") or payload.get("text") or "")))
     if not text:
-        return 0
+        return 0      # a helper's hand-back, a task notification: not the owner's prompt, so no done nudge either
+    _put_marker(session, "prompt")
     # a /goal is an ask in the asker's words, whichever way the harness delivers it - the XML command form (handled in
     # clean_prompt) or plain text "/goal keep watching the movie ..." (the owner's 16:00 prompt, skipped as a slash command)
     m_goal = re.match(r"^/goal\b\s*(.*)$", text, re.S)
@@ -1921,7 +2057,8 @@ def _who(args):
     tid = (os.environ.get("CODEX_THREAD_ID") or "").strip().lower()
     if re.match(r"[0-9a-f]{8}", tid):
         return "codex-" + tid[:8]
-    return "%s-%s" % (getattr(args, "runtime", "") or "cli", os.environ.get("USERNAME", "owner"))
+    # USERNAME is a Windows variable; macOS and Linux set USER
+    return "%s-%s" % (getattr(args, "runtime", "") or "cli", os.environ.get("USERNAME") or os.environ.get("USER") or "owner")
 
 
 def cli_main(argv):
@@ -1957,12 +2094,20 @@ def cli_main(argv):
     sub.add_parser("cap-asked", help="move asks past ASKED_CAP chars to asked_full.jsonl (one-time)")
     sub.add_parser("digest", help="the short block the hooks print")
     sub.add_parser("where", help="print the store path")
+    q = sub.add_parser("stale", help="open asks with nothing recorded for N days (the dream prints them)")
+    q.add_argument("--days", type=float, default=3.0)
     args = ap.parse_args(argv)
     if not args.cmd:
         ap.print_help()
         return 0
     if args.cmd == "where":
         print(STORE)
+        return 0
+    if args.cmd == "stale":
+        es = stale_entries(load_state(), args.days)
+        print("%d open ask(s) with nothing recorded for %g days%s" % (len(es), args.days, ":" if es else ""))
+        for e in es:
+            print("  %s  %s  %-28s %s" % (e["id"], e["asked_at"], e["agent"][:28], short(e["asked_words"], 90)))
         return 0
     if args.cmd in ("list", "show", "digest"):
         st = load_state()
@@ -2008,6 +2153,8 @@ def cli_main(argv):
             set_status(st, args.id, "blocked", by, args.text)
         elif args.cmd == "drop":
             set_status(st, args.id, "dropped", by, args.text)
+        if args.cmd in ("note", "done", "blocked", "drop"):
+            _put_marker(_entry(st, args.id).get("session") or "", "update")    # the Stop's done nudge reads it
         elif args.cmd == "reopen":
             set_status(st, args.id, "open", by, args.text)
         elif args.cmd == "seen":
@@ -2097,7 +2244,7 @@ def selftest():
     check("the rendered view has the three sections and both checkmarks", "## Open (1)" in md and "## Seen in the last 7 days (1)" in md and "[x] done" in md and "[x] seen" in md)
     check("the rendered view quotes the asker's words", ask in md)
     out6 = run_hook({"hook_event_name": "SessionStart", "session_id": "sessC0003"})
-    check("SessionStart prints the digest with the other agent's open task", "[checklist] 1 open" in out6 and "sessB" in out6 or "T-" in out6)
+    check("SessionStart prints the digest with the other agent's open task", "[checklist] 1 open" in out6 and ("sessB" in out6 or "T-" in out6))
     cli_main(["done", "T-%s-002" % time.strftime("%Y%m%d"), "film built", "--by", "agentB"])
     out_rep = run_hook({"hook_event_name": "UserPromptSubmit", "session_id": "sessB0002",
                         "prompt": "build me a movie about the ReLU network with lots of pictures and narration"})
@@ -2165,6 +2312,38 @@ def selftest():
     eF2 = load_state()["entries"][eF["id"]]
     check("'keep working' after done reopens the entry with the note",
           eF2["status"] == "open" and any("keep working" in u["note"] for u in eF2["updates"]) and eF["id"] in out_kw)
+    # Since 6 Dec only `done` closes an entry: a closing line leaves it open and the Stop asks once for done or note.
+    tp_def = os.path.join(tmp, "transcript_default.jsonl")
+    with io.open(tp_def, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps({"type": "assistant", "message": {"content": [{"type": "text",
+                 "text": "Deployment repaired and verified.\n\n(This was your %s ask: fix the deployment.)"
+                 % eF["asked_at"][11:16]}]}}) + "\n")
+    out_n1 = run_hook({"hook_event_name": "Stop", "session_id": "sessF0006", "transcript_path": tp_def})
+    check("by default a closing line does not close the entry (only done closes, 6 Dec)",
+          load_state()["entries"][eF["id"]]["status"] == "open")
+    check("...and the Stop is blocked once, naming the entry and both commands",
+          '"decision": "block"' in out_n1 and eF["id"] in out_n1 and " done " in out_n1 and " note " in out_n1)
+    out_n2 = run_hook({"hook_event_name": "Stop", "session_id": "sessF0006", "transcript_path": tp_def})
+    check("...but only once per owner prompt", '"block"' not in out_n2)
+    run_hook({"hook_event_name": "UserPromptSubmit", "session_id": "sessF0006",
+              "prompt": "Another Claude session sent a message:\n<agent-message from=\"a1\">report</agent-message>"})
+    out_n2b = run_hook({"hook_event_name": "Stop", "session_id": "sessF0006", "transcript_path": tp_def})
+    check("a helper's hand-back is not an owner prompt: no block after it", '"block"' not in out_n2b)
+    run_hook({"hook_event_name": "UserPromptSubmit", "session_id": "sessF0006", "prompt": "keep going on that"})
+    out_n3 = run_hook({"hook_event_name": "Stop", "session_id": "sessF0006", "transcript_path": tp_def,
+                       "stop_hook_active": True})
+    check("a Stop already continued by a Stop hook is never blocked", '"block"' not in out_n3)
+    run_hook({"hook_event_name": "UserPromptSubmit", "session_id": "sessF0006", "prompt": "and check the logs"})
+    cli_main(["note", eF["id"], "logs read, one warning left", "--by", "agentF"])
+    out_n4 = run_hook({"hook_event_name": "Stop", "session_id": "sessF0006", "transcript_path": tp_def})
+    check("a note since the prompt means no block", '"block"' not in out_n4)
+    os.environ["TASK_CHECKLIST_DONE_NUDGE"] = "0"
+    run_hook({"hook_event_name": "UserPromptSubmit", "session_id": "sessF0006", "prompt": "and once more please"})
+    out_n5 = run_hook({"hook_event_name": "Stop", "session_id": "sessF0006", "transcript_path": tp_def})
+    os.environ.pop("TASK_CHECKLIST_DONE_NUDGE", None)
+    check("TASK_CHECKLIST_DONE_NUDGE=0 switches the block off", '"block"' not in out_n5)
+    # the old rule, kept behind TASK_CHECKLIST_CLOSE_ON_REPORT=1, with its controls
+    os.environ["TASK_CHECKLIST_CLOSE_ON_REPORT"] = "1"
     # the agent's closing line closes the entry
     tpath2 = os.path.join(tmp, "transcript2.jsonl")
     with io.open(tpath2, "w", encoding="utf-8") as fh:
@@ -2267,6 +2446,17 @@ def selftest():
     stop_with("sessJ0010", "Done.\n\nREPORT - audited; nothing stopped.")
     check("a bare REPORT line never closes the fallback (an older open entry)",
           load_state()["entries"][eD["id"]]["status"] == "open")
+    os.environ.pop("TASK_CHECKLIST_CLOSE_ON_REPORT", None)
+    # the dream's list of asks with nothing recorded for 3 days
+    with _Lock():
+        st = load_state()
+        eS = add(st, "an old ask nobody touched since last week", "agentS", "claude", "sessS0099", asked_at="2020-01-01 09:00")
+        eT = add(st, "an old ask with a note today", "agentS", "claude", "sessS0099", asked_at="2020-01-01 09:05")
+        note(st, eT["id"], "still on it", "agentS")
+        save_state(st)
+    stale_ids = [x["id"] for x in stale_entries(load_state(), 3)]
+    check("stale lists an old open ask with no recent note and not one noted today",
+          eS["id"] in stale_ids and eT["id"] not in stale_ids)
     # The fixture is SYNTHETIC but it is shaped like a credential, and a file carrying that shape
     # trips every secret scanner this repository's push discipline runs - a control nobody can
     # publish is a control nobody runs. Assembled here so the file carries no token shape while

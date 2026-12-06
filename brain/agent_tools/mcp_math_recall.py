@@ -70,7 +70,11 @@ def reply(mid, result=None, error=None):
 
 def main():
     log = os.environ.get("MATHBRAIN_RECALL_LOG")
-    for line in sys.stdin:
+    # bytes, read as UTF-8: the locale code page (cp1252 on Windows without -X utf8) cannot decode every wording
+    src = getattr(sys.stdin, "buffer", None)
+    for line in (src if src is not None else sys.stdin):
+        if isinstance(line, bytes):
+            line = line.decode("utf-8", "replace")
         line = line.strip()
         if not line:
             continue

@@ -51,11 +51,17 @@ foreach ($def in $defs) {
     if ($rpid -le 0) { continue }
     $rp = Get-Process -Id $rpid -ErrorAction SilentlyContinue
     if (-not ($rp -and $rp.ProcessName -eq 'powershell')) { continue }
+    # by COMMAND LINE, as the launch loop below does: Windows reuses pids, and the tree killed further down
+    # must be this session's runner, not an unrelated powershell that now holds its old pid
+    $rcl = (Get-CimInstance Win32_Process -Filter "ProcessId=$rpid" -ErrorAction SilentlyContinue).CommandLine
+    if ($rcl -notmatch "run_one\.ps1`"? -N $n\b") { continue }
 
     $head = $def.resumeId
     if ($def.type -eq 'claude') {
         $hf = "$base\state\$n.head"; if (Test-Path $hf) { $h = (Get-Content $hf -TotalCount 1); if ($h) { $head = $h.Trim() } }
-        $tf = Join-Path $proj "$head.jsonl"
+        # runners run claude from the home folder (run_one.ps1), so the transcript is under that folder's
+        # name, which need not be this install's; look in every project folder
+        $tf = (Get-ChildItem "$env:USERPROFILE\.claude\projects\*\$head.jsonl" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
     } else {
         $tf = (Get-ChildItem $codexDir -Recurse -Filter "*$($def.resumeId)*.jsonl" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
     }
@@ -92,7 +98,7 @@ foreach ($def in $defs) {
             # pid can be held by an unrelated powershell.exe and make us skip a down session.
             if ($p -and $p.ProcessName -eq 'powershell') {
                 $cl = (Get-CimInstance Win32_Process -Filter "ProcessId=$rpid" -ErrorAction SilentlyContinue).CommandLine
-                if ($cl -match "run_one\.ps1 -N $n\b") { continue }  # genuinely this session's runner
+                if ($cl -match "run_one\.ps1`"? -N $n\b") { continue }  # genuinely this session's runner (the path is quoted)
             }
             Remove-Item $pidF -ErrorAction SilentlyContinue  # stale/reused pid -> fall through and relaunch
         }
@@ -102,7 +108,8 @@ foreach ($def in $defs) {
     # parented outside any caller job object, so runners survive the launching shell/task.
     $si = ([wmiclass]'Win32_ProcessStartup').CreateInstance()
     $si.ShowWindow = 0
-    $cmd = "$psExe -NoProfile -ExecutionPolicy Bypass -File $base\run_one.ps1 -N $n"
+    # the path is quoted: under a profile path with a space -File would get only its first word
+    $cmd = "$psExe -NoProfile -ExecutionPolicy Bypass -File `"$base\run_one.ps1`" -N $n"
     $r = ([wmiclass]'Win32_Process').Create($cmd, "$env:USERPROFILE", $si)
     if ($r.ReturnValue -eq 0) {
         Log "launched runner $n ($($def.key)) pid=$($r.ProcessId)"

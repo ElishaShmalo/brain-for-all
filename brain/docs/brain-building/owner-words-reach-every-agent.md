@@ -66,11 +66,12 @@ session what other agents have open, so two agents do not take the same request 
 
 ## In the starter
 
-`examples/field_brain_starter` has the smaller version of this, with no install. `hooks/request_hook.py` is step 1
+The field-brain starter (`examples/field_brain_starter/` in the math repository, [math-brain-public](https://github.com/{{UPSTREAM_OWNER}}/math-brain-public/tree/main/examples/field_brain_starter); a brain-for-all install does not include it) has the smaller version of this, with no
+install (its commands are written `python3`; on Windows type `python`). `hooks/request_hook.py` is step 1
 below: wired under `UserPromptSubmit`, it writes every request into `requests.jsonl`, an append-only ledger, and
-tells the model when the same words were asked before and whether that request was answered. `python ledger.py list
+tells the model when the same words were asked before and whether that request was answered. `python3 ledger.py list
 --repeats` is the "what they keep saying" view: every request asked on two or more different days, the most recently
-asked first. `python recall.py "<question>"` lists the earlier requests that match a question after the records.
+asked first. `python3 recall.py "<question>"` lists the earlier requests that match a question after the records.
 
 It does less than the hook described above. It knows a request again only by its words (the installed package's
 `math_brain.request_hook` also finds similar ones), it does not group requests into threads, and it prints one line

@@ -15,6 +15,10 @@ not fire it. State per session in .submission_capture/<session>.json beside this
 any error is silent.
   python submission_capture_hook.py --selftest
 """
+import sys
+if __name__ == "__main__" and ("-h" in sys.argv[1:] or "--help" in sys.argv[1:]):
+    print(__doc__)
+    sys.exit(0)
 import json
 import os
 import re
@@ -22,7 +26,14 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SD = os.path.join(HERE, ".submission_capture")
-TOOL = (sys.executable or "python") + " " + os.path.join(HERE, "submissions.py").replace("\\", "/")
+def _arg(s):
+    # quoted only when it holds a space (a home or Program Files folder with a space in it), so it survives a paste into a shell;
+    # always quoting broke PowerShell, where a line that starts with a quoted string is not a command (a quoted
+    # interpreter path with a space still needs PowerShell's `& ` in front)
+    return '"%s"' % s if " " in s else s
+
+
+TOOL = _arg(sys.executable or "python") + " " + _arg(os.path.join(HERE, "submissions.py").replace("\\", "/"))
 CONFIRM = re.compile(r"(?i)(successfully submitted|submission (?:has been |was )?(?:received|completed|complete|confirmed)|"
                      r"thank you for (?:your )?submi(?:tting|ssion)|manuscript (?:number|id) (?:is|has been assigned)|"
                      r"your manuscript has been (?:submitted|received)|submission confirmation|"
@@ -31,7 +42,8 @@ JOURNAL_SITE = re.compile(r"(?i)(editorialmanager\.com|manuscriptcentral\.com|mc
                           r"submission\.springernature|editorialmanager|ejournalpress|jmlr\.org|elsevier\.com/.*submi|"
                           r"tandfonline\.com/.*submi|wiley\.com/.*submi|editflow|e-publications\.org)")
 WEBMAIL = re.compile(r"(?i)//(mail\.google\.|outlook\.(?:live|office)\.|mail\.yahoo\.)")
-RECORDED = re.compile(r"submissions\.py\s+(add|status)\b")
+# the command may carry the quoted path TOOL prints ("...submissions.py" add), seen here JSON-escaped
+RECORDED = re.compile(r"submissions\.py(?:\\?[\"'])?\s+(add|status)\b")
 
 
 def state_path(sid):
@@ -83,6 +95,7 @@ def handle(ev):
             m = CONFIRM.search(text)
             if m and JOURNAL_SITE.search(url) and not WEBMAIL.search(url):
                 st["owed"].append(m.group(0)[:80])
+                st["reminded"] = False   # a new unrecorded submission earns its own hold at Stop
                 save(sid, st)
                 msg = ("[submissions S1] This page reads as a journal submission confirmation (\"%s\"). Record it now, "
                        "before anything else: %s add --title \"<exact title>\" --journal \"<journal>\" --id <manuscript id> "
@@ -95,6 +108,7 @@ def handle(ev):
                 st = load(sid)
                 if st["owed"]:
                     st["owed"] = []
+                    st["reminded"] = False
                     save(sid, st)
         return None, None
     if name == "Stop":

@@ -14,6 +14,10 @@ recall tool itself never depends on this job.
     python math_recall_prebuild.py           check, and open (load or build) when something moved
     python math_recall_prebuild.py --force   open the prepared state now
     python math_recall_prebuild.py --status  the last runs
+    python math_recall_prebuild.py --trim-only   only cut the signal sidecar's write-ahead log when it is past its limit
+                                                 (the Mac dream's step "math sidecar log trim", 6 Dec 2026; nothing on the
+                                                 Mac runs the 5-minute task, and the resident recall server keeps the
+                                                 prepared state warm there)
 
 Files, in the cache folder (MATH_RECALL_CACHE_DIR or ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/cache/math_recall):
     prebuild_state.json   the last good signature and the last run (rewritten every run)
@@ -224,6 +228,14 @@ def main(argv):
         except OSError:
             pass
         return 0
+    if "--trim-only" in argv:
+        # the store path exactly as math_recall.py reads it (MATHBRAIN_STORE, else its default); nothing is built or loaded
+        trimmed = trim_sidecar_wal(load_tool().STORE_PATH)
+        print(trimmed or "sidecar log under %d MB or absent: nothing to trim" % (SIDECAR_WAL_MAX // (1024 * 1024)))
+        if trimmed:
+            log(os.environ.get("MATH_RECALL_CACHE_DIR") or os.path.join(HERE, "cache", "math_recall"),
+                "%s trim-only: %s" % (stamp(), trimmed))
+        return 1 if "trim failed" in trimmed else 0
     # One run at a time. The task's 10-minute limit kills the wscript wrapper but not this child, so the task's
     # IgnoreNew policy never sees a long build and starts another every 5 minutes: on 27 Oct 22:47-23:58 five to seven
     # builds ran at once on a starved disk, each 1.5-2 h, and their "opens" (written only at the end) never reached
@@ -275,16 +287,24 @@ def main(argv):
             sys.version, fr._code_key(R, mr.__file__, mr.derive_tool), fr._env_key(),
             os.path.normcase(os.path.abspath(store)), fr._store_key(store))).encode("utf-8")).hexdigest()[:24]
         result = ("built" if st.get("built") else "loaded") + (", %d s behind the store" % st["stale_s"] if st.get("stale_s") else "")
+        # "current" is recorded only for a state on disk that is this store state: built, loaded exactly, or extended
+        # and written back. A state served behind the store or extended in memory alone left callers extending from an
+        # ever older base while every later run said "current" until the store moved again.
+        on_disk = bool(st.get("built")) or not (st.get("stale_s") or st.get("extended") is not None
+                                                 or st.get("extended_links"))
         # lead 3: say whether the in-memory extend ran or why it was refused, so a full build is never unexplained
         if st.get("extended") is not None:
-            result += ", extended by %s card(s) in %s s" % (st["extended"], st.get("extend_s")) + write_back(
-                fr, P, st, t1, current=lambda: name_now(fr, R, mr, store))
+            wrote = write_back(fr, P, st, t1, current=lambda: name_now(fr, R, mr, store))
+            result += ", extended by %s card(s) in %s s" % (st["extended"], st.get("extend_s")) + wrote
+            on_disk = on_disk or wrote.startswith(" (written")
         elif st.get("extend_refused"):
             result += ", extend refused: %s" % str(st["extend_refused"])[:160]
-        if after == sig:
+        if after != sig:
+            result += ", store moved during the run"
+        elif on_disk:
             state["good_sig"], state["path"] = sig, st.get("path")
         else:
-            result += ", store moved during the run"
+            result += ", not recorded as current (the state on disk is behind the store)"
     else:
         result = "live path: " + str(st.get("why") or "unknown")
     state["last_result"] = result

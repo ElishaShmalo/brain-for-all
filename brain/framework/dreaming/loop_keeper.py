@@ -86,9 +86,14 @@ def scan(path, st):
         off = max(0, size - FIRST_TAIL)
     crons = st.setdefault("crons", {})        # id -> [created_epoch, cron expr]
     with open(path, "rb") as fh:
-        fh.seek(off)
         if off:
-            fh.readline()                        # skip a partial line
+            # skip a partial line, and only a partial one: the saved offset is a line boundary whenever the transcript
+            # ended in a newline, and skipping there lost a whole line (a ScheduleWakeup or a cron; 6 Dec 2026)
+            fh.seek(off - 1)
+            if fh.read(1) != b"\n":
+                fh.readline()
+        else:
+            fh.seek(off)
         last_cron = None
         for line in fh:
             if (b"Cron" not in line and b"ScheduleWakeup" not in line and b'"humanSchedule"' not in line
@@ -150,7 +155,11 @@ def armed(st, now):
 
 
 def had_loop(st, now):
-    c = st.get("crons") or {}
+    # a cron may have been alive until CRON_LIFE after its creation (or its last listing); a day past that it is history
+    # like any other loop (6 Dec 2026: a month-old cron still read as a loop that had to be re-armed)
+    listed = st.get("listed") or {}
+    c = {k: v for k, v in (st.get("crons") or {}).items()
+         if now - max(v[0], listed.get(k, 0)) < CRON_LIFE + LOOP_MEMORY}
     w = st.get("wake")
     ended = [e for e in (st.get("ended_crons") or []) if now - e[1] < LOOP_MEMORY]
     return bool(c or (w and now - w["at"] < LOOP_MEMORY) or ended)
@@ -231,6 +240,8 @@ def main():
         return
     now = time.time()
     st = load(sid)
+    if os.path.exists(os.path.join(STATE_DIR, "OFF")):
+        return                    # off switch (wired on the Mac 6 Dec 2026): touch compact_hooks/loop_keeper/OFF
     if ev == "SessionStart" and data.get("source") in ("startup", "resume", "clear"):
         st["proc_start"] = now                  # crons and wakeups from an earlier process are gone
         if tpath:

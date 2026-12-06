@@ -36,7 +36,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ARGS = sys.argv[1:]
 MOD = os.path.abspath(ARGS[ARGS.index("--module") + 1]) if "--module" in ARGS else os.path.join(HERE, "supersession.py")
 OLD = os.path.abspath(ARGS[ARGS.index("--old") + 1]) if "--old" in ARGS else None
-FOLDS = os.path.normcase("A") == os.path.normcase("a")
+FOLDS = os.path.normcase("A") == os.path.normcase("a") or sys.platform == "darwin"   # a Mac disk ignores case too
 fails, ran = [], []
 
 

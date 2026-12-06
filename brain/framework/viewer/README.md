@@ -18,12 +18,13 @@ connections; it is not a claim that every visible neighbor was directly read.
 
 On Windows, double-click `launch.vbs`. It starts Python without a console window,
 binds only to `127.0.0.1`, and opens the default browser. The process exits after
-20 minutes without a browser refresh.
+20 minutes without a browser refresh. On a Mac, `launch.command` does the same: double-click it in
+Finder or run it from a shell (it starts the server at nice 10 in the background).
 
 For development:
 
 ```powershell
-python .\server.py --open
+python .\server.py --open        # on a Mac: python3 server.py --open
 ```
 
 The app has no third-party runtime dependencies and does not write to the brain.

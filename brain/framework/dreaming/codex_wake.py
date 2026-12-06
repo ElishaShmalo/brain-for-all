@@ -74,6 +74,8 @@ HOME = Path(os.environ.get("USERPROFILE") or str(Path.home()))
 _BRAIN_SLUG = _brain_slug_resolve()
 MEM = HOME / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "memory"
 BRAIN_VIEWS = HOME / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "brain-repo" / "01_ai_consciousness" / "brain"
+# the dream writes CURIOSITY.md here (run_dream.py) and the Claude wake reads it here; the brain-repo copy is stale
+LIVE_VIEWS = HOME / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "brain-views"
 DREAMING = HOME / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "runtime" / "dreaming"
 CODEX_WAKE_BUDGET_CHARS = 40000
 
@@ -286,7 +288,7 @@ def _render_digest(argv=None):
     # where the owner is (pick up with a partner, not a stranger)
     moy = read(MEM / "MODEL_OF_PARTNER.md")
     if moy:
-        m = re.search(r"\*\*What he[’']s in the middle of[^*]*\*\*\s*(.+?)(?:\r?\n){2,}", moy, re.S)
+        m = re.search(r"\*\*What \w+(?:[’']\w+)? in the middle of[^*]*\*\*\s*(.+?)(?:(?:\r?\n){2,}|\Z)", moy, re.S)
         if m:
             section("Where the owner is (MODEL_OF_PARTNER.md)")
             print(cap(re.sub(r"\s+", " ", m.group(1)), 260))
@@ -296,7 +298,7 @@ def _render_digest(argv=None):
     if oq:
         n = sum(1 for l in oq.splitlines() if l.startswith("- [ ]"))
         section("Open questions the brain is carrying: %d (memory\\OPEN_QUESTIONS.md)" % n)
-    cur = read(BRAIN_VIEWS / "CURIOSITY.md")
+    cur = read(LIVE_VIEWS / "CURIOSITY.md") or read(BRAIN_VIEWS / "CURIOSITY.md")
     if cur:
         picks = [l for l in cur.splitlines() if l.startswith("- **[")][:2]
         if picks:

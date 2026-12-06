@@ -11,7 +11,7 @@
     python -I -X utf8 turn.py bank                 the shared page of six judged briefs, for reference
     python -I -X utf8 turn.py selftest
 
-Where the plan comes from is in README.md beside this file. Standard library only.
+Where the plan comes from is in README.md one folder up (writing_brain/README.md). Standard library only.
 """
 import collections
 import glob
@@ -162,16 +162,27 @@ def cmd_commons(argv):
     i = 0
     while i < len(argv):
         a = argv[i]
+        if a in ("--brief", "--min") and i + 1 >= len(argv):
+            print("%s needs a value" % a)
+            return 2
         if a == "--brief":
             brief = argv[i + 1]; i += 2
         elif a == "--min":
-            min_docs = int(argv[i + 1]); i += 2
+            try:
+                min_docs = int(argv[i + 1]); i += 2
+            except ValueError:
+                print("--min needs a whole number, not %r" % argv[i + 1])
+                return 2
         elif a == "--json":
             as_json = True; i += 1
         else:
             files.extend(sorted(glob.glob(a)) or [a]); i += 1
     if len(files) < 3:
         print("commons needs three or more drafts of one brief")
+        return 2
+    missing = [f for f in files if not os.path.isfile(f)]
+    if missing:
+        print("no such draft: " + ", ".join(missing))
         return 2
     res = commons([read(f) for f in files], brief, min_docs)
     if as_json:
@@ -310,7 +321,12 @@ def cmd_draw(argv):
     rng = None
     if "--seed" in argv:
         import random
-        rng = random.Random(int(argv[argv.index("--seed") + 1]))
+        k = argv.index("--seed") + 1
+        try:
+            rng = random.Random(int(argv[k]))
+        except (IndexError, ValueError):
+            print("--seed needs a whole number")
+            return 2
     s = draw(alone, rng)
     if "--json" in argv:
         print(json.dumps(s))

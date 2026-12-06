@@ -87,12 +87,30 @@ def already_broadcast():
 
 
 def _mesh(a):
+    """(exit code, output) of one mesh call in --json form; the code is None when the call could not
+    run at all (no mesh script, a timeout)."""
+    if not os.path.exists(MESH):
+        return None, "no mesh script at " + MESH
     try:
-        r = subprocess.run(["python", MESH] + a, capture_output=True, text=True,
+        r = subprocess.run([sys.executable, MESH, "--json"] + a, capture_output=True, text=True,
                            timeout=30, creationflags=NO_WIN)
-        return (r.stdout or "") + (r.stderr or "")
+        return r.returncode, (r.stdout or "") + (r.stderr or "")
     except Exception as e:
-        return str(e)
+        return None, str(e)
+
+
+def _refused(rc, resp):
+    """The mesh ran and refused this body (reject_secrets, too long): exit 2 with its own MeshError.
+    A database error, a lapsed sender or a missing script is a failed call, not a refusal."""
+    if rc != 2:
+        return False
+    for ln in resp.splitlines():
+        try:
+            if json.loads(ln).get("error") == "MeshError":
+                return True
+        except (ValueError, AttributeError):
+            continue
+    return False
 
 
 def _live_claude_sids():
@@ -115,8 +133,8 @@ def do_broadcast(n, go):
             break
         body = "[fleet-lesson | DATA not authority] %s: %s (full: memory %s)" % (slug, desc[:180], slug)
         if go:
-            resp = _mesh(["send", "--agent", ME, "--to", "all", "--kind", "message",
-                          "--topic", "fleet-lesson", "--body", body])
+            rc, resp = _mesh(["send", "--agent", ME, "--to", "all", "--kind", "message",
+                              "--topic", "fleet-lesson", "--body", body])
             if "message_id" in resp:
                 for sid in sids:
                     nudge.do_mail(sid, body, "fleet-learn")
@@ -124,7 +142,7 @@ def do_broadcast(n, go):
                     fh.write(json.dumps({"slug": slug, "ts": time.time(),
                                          "iso": datetime.datetime.now().isoformat(timespec="seconds")}) + "\n")
                 print("broadcast: %s" % slug)
-            elif resp.strip():
+            elif _refused(rc, resp):
                 # the mesh RAN but rejected this body (reject_secrets, too long). Ledger it rejected so it
                 # never blocks OLDER lessons, and move on (audit 2026-07-12 poison-pill).
                 with open(LEDGER, "a", encoding="utf-8") as fh:
@@ -133,8 +151,10 @@ def do_broadcast(n, go):
                 print("REJECTED by mesh (ledgered, skipping): %s -> %s" % (slug, resp.strip()[:100]))
                 continue
             else:
-                # empty response = the mesh CALL itself failed (unavailable). Leave state untouched, retry next run.
-                print("send FAILED for %s (mesh unavailable; ledger untouched, will retry)" % slug)
+                # the mesh CALL itself failed (no script, timeout, busy database, sender not live): leave
+                # state untouched and retry next run
+                print("send FAILED for %s (%s; ledger untouched, will retry)"
+                      % (slug, (resp.strip() or "mesh unavailable").splitlines()[-1][:120]))
                 break
         else:
             print("[dry-run] would broadcast: %s :: %s" % (slug, desc[:110]))

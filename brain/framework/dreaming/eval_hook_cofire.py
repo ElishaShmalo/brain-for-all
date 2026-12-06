@@ -10,12 +10,13 @@ names (`name_YYYY_MM_DD`, [[slug]], or "card <slug>"). Two rates:
               same session (any tag), i.e. the reader saw it a moment ago
 
 usage: python3 eval_hook_cofire.py [--since-hours N] [--window S] [--after-epoch T] [--before-epoch T] [transcript.jsonl ...]
-       default: every transcript in ~/.claude/projects/{{BRAIN_SLUG}} touched in the last 48 h, window 600 s
+       default: every transcript in every ~/.claude/projects folder touched in the last 48 h, window 600 s
 """
 import collections, glob, json, os, re, sys, time
 from datetime import datetime
 
-PROJ = os.path.expanduser("~/.claude/projects/{{BRAIN_SLUG}}")
+# every project folder: sessions start in many working folders, and one folder holds few of them
+PROJ = os.path.expanduser("~/.claude/projects")
 SLUG = re.compile(r"\[\[([a-z0-9][a-z0-9_]{6,}?)\]\]|\b([a-z][a-z0-9_]{6,}_20\d\d_\d\d_\d\d)\b")
 TAG = re.compile(r"^\s*\[([a-z][a-z0-9 _-]{1,30})(?:\s*\|[^\]]*)?\]", re.M)
 
@@ -114,7 +115,9 @@ if __name__ == "__main__":
         i = a.index("--after-epoch"); after = float(a[i + 1]); del a[i:i + 2]
     if "--before-epoch" in a:
         i = a.index("--before-epoch"); before = float(a[i + 1]); del a[i:i + 2]
-    paths = a or [p for p in glob.glob(os.path.join(PROJ, "*.jsonl")) if os.path.getmtime(p) > time.time() - since * 3600]
+    paths = a or [p for p in glob.glob(os.path.join(PROJ, "*", "*.jsonl")) if os.path.getmtime(p) > time.time() - since * 3600]
+    if not paths:
+        sys.exit("eval_hook_cofire: no transcript in the window - nothing measured")
     r = measure(paths, window, after, before)
     r["transcripts"] = len(paths)
     print(json.dumps(r, indent=1))

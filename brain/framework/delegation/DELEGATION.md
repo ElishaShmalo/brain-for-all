@@ -47,7 +47,9 @@ the ledger keeps re-measuring, not a permanent law.
 
 ## The five-step parent protocol
 
-1. **Route** — `python route.py --recommend <task_type>` picks the worker from learned data
+Commands here are written `python3`; on Windows type `python` instead.
+
+1. **Route** — `python3 route.py --recommend <task_type>` picks the worker from learned data
    (falls back to priors when data is thin).
 2. **Spawn lean** — give the worker only the files/spec it needs, never the brain. One task.
 3. **Verify not downgraded** — Claude: `record_worker.py --agent-id …`; GPT: `delegate_codex`
@@ -91,7 +93,7 @@ become instincts.
 
 A fresh install has the scripts only. `delegation_ledger.jsonl` appears with the first
 worker `ledger.py` records, and `routing_policy.json` and `ROUTING.md` with the first
-`python route.py --rebuild` (the dream runs it nightly). Until the ledger has outcomes,
+`python3 route.py --rebuild` (the dream runs it nightly). Until the ledger has outcomes,
 `route.py --recommend <task type>` answers from its priors.
 
 ## Orchestrator preamble (paste into a parent launch prompt)

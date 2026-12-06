@@ -56,7 +56,9 @@ from math_brain.overlay import (  # noqa: E402
 )
 from math_brain.store import ResearchStore  # noqa: E402
 
-INBOX = Path(os.environ.get("MATH_BRAIN_INBOX") or BUILD_ROOT.parent / "math-brain-inbox")
+# the inbox: MATH_BRAIN_INBOX, else brain-data/inbox in this repository, else math-brain-inbox beside it
+INBOX = Path(os.environ.get("MATH_BRAIN_INBOX") or next(
+    (p for p in (BUILD_ROOT / "brain-data" / "inbox",) if p.is_dir()), BUILD_ROOT.parent / "math-brain-inbox"))
 LOCAL = BUILD_ROOT / "local"
 POP = LOCAL / "population"
 STORE_PATH = POP / "brain.sqlite3"
@@ -171,7 +173,7 @@ def parse_draft(path: Path) -> tuple[dict, list[str]]:
             errors.append(f"{where}: duplicate key {key}")
         seen_keys.add(key)
         kind = entry.get("kind", "")
-        if not require(kind in DRAFT_KINDS, f"{where}: kind must be one of {sorted(DRAFT_KINDS)}", errors):
+        if not require(isinstance(kind, str) and kind in DRAFT_KINDS, f"{where}: kind must be one of {sorted(DRAFT_KINDS)}", errors):
             continue
         claim_kind = DRAFT_KINDS[kind]
         ns, ln = entry.get("namespace", ""), entry.get("logical_name", "")
@@ -209,7 +211,7 @@ def parse_draft(path: Path) -> tuple[dict, list[str]]:
             errors.append(f"{where}: not an object")
             continue
         fk, tk, kind = rel.get("from_key"), rel.get("to_key"), rel.get("kind")
-        require(fk in seen_keys, f"{where}: from_key {fk!r} not an entry key", errors)
+        require(isinstance(fk, str) and fk in seen_keys, f"{where}: from_key {fk!r} not an entry key", errors)
         if rel.get("to_existing_logical"):
             require(
                 isinstance(rel["to_existing_logical"], str)
@@ -218,10 +220,10 @@ def parse_draft(path: Path) -> tuple[dict, list[str]]:
                 errors,
             )
         else:
-            require(tk in seen_keys, f"{where}: to_key {tk!r} not an entry key", errors)
-        require(kind in DRAFT_RELATIONS, f"{where}: bad relation kind {kind!r}", errors)
+            require(isinstance(tk, str) and tk in seen_keys, f"{where}: to_key {tk!r} not an entry key", errors)
+        require(isinstance(kind, str) and kind in DRAFT_RELATIONS, f"{where}: bad relation kind {kind!r}", errors)
         require(isinstance(rel.get("rationale"), str) and rel.get("rationale", "").strip() != "", f"{where}: rationale required", errors)
-        if kind == "depends_on" and fk in seen_keys and tk in seen_keys:
+        if kind == "depends_on" and isinstance(fk, str) and isinstance(tk, str) and fk in seen_keys and tk in seen_keys:
             adjacency.setdefault(fk, set()).add(tk)
     state: dict[str, int] = {}
 
@@ -512,8 +514,11 @@ def _refresh_pending_indexes(*, force: bool = False) -> bool:
     if attempts and not force:
         if prior.get("failure") != "TimeoutExpired" or attempts >= 3:
             return False
-    # the lexical prefilter ships in this repository's agent_tools; an installed copy of the hooks is the fallback
-    prefilter = BUILD_ROOT / "agent_tools" / "math_prefilter.py"
+    # the installed hook's prefilter beside this brain (it writes the lazy sidecar the hook reads); this repository's
+    # agent_tools copy, then the home folder's, are fallbacks
+    prefilter = BUILD_ROOT / "local" / "runtime" / "dreaming" / "math_prefilter.py"
+    if not prefilter.exists():
+        prefilter = BUILD_ROOT / "agent_tools" / "math_prefilter.py"
     if not prefilter.exists():    # the installed hooks beside this brain (bin/ingest moves HOME to a sandbox)
         prefilter = BUILD_ROOT / "local" / "runtime" / "dreaming" / "math_prefilter.py"
     if not prefilter.exists():
@@ -586,7 +591,10 @@ def process_once(verbose: bool = True, only: str | None = None) -> dict:
             rel_name = f"{draft.parent.name}/{draft.name}"
             if rel_name in done:
                 continue
-            payload, errors = parse_draft(draft)
+            try:
+                payload, errors = parse_draft(draft)
+            except Exception as exc:  # noqa: BLE001 - a draft the checks cannot read is rejected, never fatal
+                payload, errors = {}, [f"unparseable draft: {type(exc).__name__}: {exc}"]
             if errors:
                 draft.with_suffix(".rejected-note").write_text(
                     json.dumps({"draft": rel_name, "errors": errors}, indent=2),
@@ -597,6 +605,9 @@ def process_once(verbose: bool = True, only: str | None = None) -> dict:
                 if verbose:
                     print(f"REJECTED {rel_name}: {len(errors)} error(s); first: {errors[0]}")
                 continue
+            # build_bundle marks this draft's entries as stored; a draft that fails below stored nothing, so its
+            # marks are taken back and a later draft with the same cards is not judged a duplicate of it
+            before = dict(existing)
             try:
                 bundle, skipped, kept, retires = build_bundle(payload, rel_name, existing)
                 if kept == 0:
@@ -609,6 +620,8 @@ def process_once(verbose: bool = True, only: str | None = None) -> dict:
                 _mark_indexes_pending()
                 stored = ingest_bundle(store, objects, sealed, release_verifier=verifier)
             except Exception as exc:  # noqa: BLE001 - one bad draft never kills the line
+                existing.clear()
+                existing.update(before)
                 draft.with_suffix(".rejected-note").write_text(
                     json.dumps({"draft": rel_name, "errors": [f"conversion/ingest: {exc}"]}, indent=2),
                     encoding="utf-8",

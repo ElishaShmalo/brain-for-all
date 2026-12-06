@@ -41,6 +41,10 @@ def _now():
 
 def set_below_normal():
     try:
+        if os.name != "nt":
+            # the POSIX twin of BelowNormal: nice 10 (never lowered if the launcher already set more)
+            os.nice(max(0, 10 - os.nice(0)))
+            return
         import ctypes
         ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)
     except Exception:
@@ -130,17 +134,25 @@ def agent_rows(procs):
 
 def transcript_pulse(now, fresh_s=180):
     claude = []
+    # every project folder: a session started in any other folder than home writes its transcript there
+    projects = os.path.dirname(PROJ)
     try:
-        for fn in os.listdir(PROJ):
+        folders = [os.path.join(projects, d) for d in os.listdir(projects)]
+    except OSError:
+        folders = []
+    for folder in folders:
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            continue
+        for fn in names:
             if fn.endswith(".jsonl"):
-                fp = os.path.join(PROJ, fn)
+                fp = os.path.join(folder, fn)
                 try:
                     if now - os.path.getmtime(fp) < fresh_s:
                         claude.append(fn[:8])
                 except OSError:
                     pass
-    except OSError:
-        pass
     codex = 0
     try:
         import glob as _g

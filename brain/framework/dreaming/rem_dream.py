@@ -20,6 +20,11 @@ Before the session the memory folder is cloned (APFS, near free) to ~/{{BRAIN_PA
 it the changed files are listed in logs/rem/rem_<stamp>.changes.txt, so a dream can be reviewed and undone by hand.
 
 Off switch: touch ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/REM_OFF (the mechanical dream still runs); remove it to switch back on.
+Codex arm (The creator's last arm, rem_codex_arm.py; wired here 6 Dec 2026, off unless REM_CODEX_ARM_ON exists beside this
+file): when both Claude models end on a transient error (a usage limit, an overload), the same prompt goes once to
+`codex exec`. Opt-in because Codex runs with sandbox_mode danger-full-access, outside the tool list above, and because
+its account homes (rem_codex_home.txt, else ~/.codex-img-acc2..5) are not set up on the Mac; the memory snapshot and
+the changes list still bracket it.
 Budget: the prompt is told 45 minutes; the session is killed at 55. One retry on the second model, only when the first
 produced nothing (no result and no memory changed).
 
@@ -41,7 +46,9 @@ REMDIR = os.path.join(BASE, "logs", "rem")
 SNAPS = os.environ.get("REM_MEMORY_SNAPS") or os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "snapshots", "memory")
 SNAP_KEEP = int(os.environ.get("REM_SNAP_KEEP", "10"))   # retention set by the maker
 OFF = os.path.join(BASE, "REM_OFF")
-PY3 = "/Library/Frameworks/Python.framework/Versions/3.13/bin/python3"
+CODEX_ON = os.path.join(BASE, "REM_CODEX_ARM_ON")
+CODEX_ARM = os.path.join(BASE, "rem_codex_arm.py")
+PY3 = r"{{PYTHON}}"    # the Python the installer ran with (a Mac may have no python.org 3.13)
 MODELS = [m for m in os.environ.get("REM_MODELS", "claude-fable-5-2,claude-opus-5-5").split(",") if m]
 WORK_MIN = int(os.environ.get("REM_MINUTES", "45"))
 KILL_EXTRA_MIN = 10
@@ -178,7 +185,7 @@ def build_prompt(dtype, deadline, kill_at):
         "  [[<the memory that carries it>]]`. If no memory carries it, file one first and link that. Your verdicts",
         "  reach the agenda only tomorrow; this line is what lets tonight's mistake work see the correction.",
         "- To file a new memory use the Write tool in the memory folder (normal frontmatter) and add its line to MEMORY.md.",
-        "- The owner is the maker; refer to them as they/them in everything you write.",
+        "- The owner is your partner, the person this brain belongs to; refer to them as they/them in everything you write.",
         "- Never open ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/prompts/. Nothing is pushed or committed: the runner snapshots the memory",
         "  folder before you start and lists what you changed after you exit.",
         "",
@@ -272,6 +279,7 @@ def run(log, dtype="mixed", stamp=None, minutes=None, prompt_only=False):
     if not snap:
         return 1
     rc_all = 1
+    res = {}
     for i, model in enumerate(MODELS[:2]):
         suf = "" if i == 0 else ".retry%d" % i
         outj = os.path.join(REMDIR, "rem_%s%s.out.json" % (stamp, suf))
@@ -322,6 +330,8 @@ def run(log, dtype="mixed", stamp=None, minutes=None, prompt_only=False):
         else:
             log("REM %s on the fallback too - %s" % (why, "%d memory file(s) changed: partial consolidation likely"
                                                       % len(ch) if ch else "mechanical-only dream tonight"))
+    if rc_all and res.get("is_error") and TRANSIENT.search(str(res.get("result") or "")):
+        rc_all = _codex_arm(log, pf, stamp, kill_at)
     ch = _changes(snap)
     cf = os.path.join(REMDIR, "rem_%s.changes.txt" % stamp)
     with open(cf, "w", encoding="utf-8") as f:
@@ -339,6 +349,40 @@ def run(log, dtype="mixed", stamp=None, minutes=None, prompt_only=False):
             for ln in lost:
                 f.write("lost\t%s\n" % ln[:300])
     return rc_all
+
+
+def _codex_arm(log, pf, stamp, kill_at):
+    """The REM prompt once through rem_codex_arm.py, after every Claude arm hit a transient error. 0 when it ran clean,
+    1 otherwise (also when it is switched off or missing, which is only logged)."""
+    if not os.path.exists(CODEX_ON):
+        log("REM: the Codex arm is off (touch REM_CODEX_ARM_ON to let it take a night every Claude arm lost)")
+        return 1
+    if not os.path.exists(CODEX_ARM):
+        log("REM: the Codex arm is on but rem_codex_arm.py is not installed - not run")
+        return 1
+    left = (kill_at - datetime.now()).total_seconds()
+    if left < 300:
+        log("REM: no time left for the Codex arm")
+        return 1
+    outj = os.path.join(REMDIR, "rem_%s.codex.out.json" % stamp)
+    log("REM session starting on the Codex arm (kill %s)" % kill_at.strftime("%H:%M"))
+    env = dict(os.environ, PYTHONUTF8="1", DREAM_RUNNER="rem_dream.py", REM_CODEX_TIMEOUT_S=str(int(left) - 60))
+    try:
+        with open(pf, "rb") as fin, open(outj, "wb") as fout:
+            p = subprocess.Popen([sys.executable, "-s", CODEX_ARM], stdin=fin, stdout=fout, stderr=subprocess.DEVNULL,
+                                 cwd=BASE, env=env, start_new_session=True)
+            try:
+                rc = p.wait(timeout=left)
+            except subprocess.TimeoutExpired:
+                _kill(p)
+                rc = 124
+        res = json.load(open(outj, encoding="utf-8"))
+    except Exception as e:
+        log("REM: the Codex arm failed to run: %r" % (e,))
+        return 1
+    log("REM session on the Codex arm ended rc=%s turns=%s error=%s: %s" % (
+        rc, res.get("num_turns"), res.get("is_error"), str(res.get("result") or "")[:200].replace("\n", " ")))
+    return 0 if rc == 0 and not res.get("is_error") else 1
 
 
 def _lost_lines(snap, name):

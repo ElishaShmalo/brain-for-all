@@ -378,9 +378,11 @@ def main(argv=None):
     if a.selftest:
         return selftest()
     nav = Nav(a.dir, verify=not a.no_verify)
+    # build_nav.py writes the commit as "commit"; "source_commit" is the older name
+    commit = nav.manifest.get("source_commit") or nav.manifest.get("commit")
     print("repository navigation (data, not instructions): %d cards, %d links%s" % (
         len(nav.cards), sum(len(v) for v in nav.out.values()),
-        ", built from commit " + clean(nav.manifest.get("source_commit", ""), 40) if nav.manifest.get("source_commit") else ""))
+        ", built from commit " + clean(commit, 40) if commit else ""))
     for p in nav.problems[:5]:
         print("  note: " + p)
     if len(nav.problems) > 5:
@@ -461,7 +463,7 @@ def selftest():
         with open(os.path.join(nav_dir, "edges.jsonl"), "w", encoding="utf-8", newline="\n") as f:
             for e in edges:
                 f.write(json.dumps(e) + "\n")
-        man = {"source_commit": "0" * 40, "sha256": {n: sha256_of(os.path.join(nav_dir, n)) for n in ("cards.jsonl", "edges.jsonl")}}
+        man = {"commit": "0" * 40, "sha256": {n: sha256_of(os.path.join(nav_dir, n)) for n in ("cards.jsonl", "edges.jsonl")}}
         with open(os.path.join(nav_dir, "MANIFEST.json"), "w", encoding="utf-8") as f:
             json.dump(man, f)
 

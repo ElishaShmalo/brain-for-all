@@ -117,7 +117,9 @@ def _log_fires(event, data, fired):
         # could not be judged at all - the log, not the judge, was the limit on measuring this layer. Collapse
         # the scratchpad prefix and keep 300: still one line per fire, and the judge can see the action.
         snip = re.sub(r"[A-Za-z]:[\\/]Users[\\/][^\\/\s]+[\\/]AppData[\\/]Local[\\/]Temp[\\/]claude[\\/]"
-                      r"[^\\/\s]+[\\/][^\\/\s]+[\\/]scratchpad", "<scratchpad>", snip)[:300]
+                      r"[^\\/\s]+[\\/][^\\/\s]+[\\/]scratchpad", "<scratchpad>", snip)
+        # the Mac's scratchpad (6 Dec 2026): /private/tmp/claude-<uid>/<project>/<session>/scratchpad
+        snip = re.sub(r"(?:/private)?/tmp/claude-\d+/[^/\s]+/[^/\s]+/scratchpad", "<scratchpad>", snip)[:300]
         # One locked batch: rows from concurrent Claude/Codex hooks cannot interleave into fragments.
         rows = []
         for it in fired:
@@ -379,7 +381,9 @@ WINDOWS_ONLY = frozenset(("heavy_compute_remote",))
 # Code files whose code also runs on Windows; off Windows, bare_open_reads_cp1252 fires only on a call that names one.
 # A bare repo name was not enough (30 Oct 12:5x): of 8 macOS fires it let through, 6 only read data there (the checklist
 # state.json, a gh api call, the ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/brain-framework state folder) and none wrote code that runs on Windows.
-_SHIPS_TO_WINDOWS = re.compile(r"(?:brain-framework|brain-repo|vanilla-brain)/[^\s'\"]*"
+# 6 Dec 2026: since the 29 Nov move the framework is <brain>/framework/ (and brain-for-all/brain/framework/ in the
+# package), which none of the old names matched, so the two reflexes were muted for exactly that code.
+_SHIPS_TO_WINDOWS = re.compile(r"(?:brain-framework|brain-repo|vanilla-brain|[^\s'\"/]+/framework)/[^\s'\"]*"
                                r"\.(?:py|ps1|psm1|vbs)\b")
 _SHIP_GATED = ("bare_open_reads_cp1252", "python_rewrite_of_a_text_file_without_newline")
 # Naming a shipped code file is not writing one (31 Oct, 1000-ways D5 #79): `python3 ~/brain/brain-framework/mesh/

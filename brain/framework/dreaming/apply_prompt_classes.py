@@ -99,7 +99,9 @@ def main():
         v = _pick(verdicts.get(_key(r.get("text", ""))), r)
         if v:
             seen_keys += 1
-            if v.get("class_model") and r.get("class_model") != v["class_model"]:
+            # only a class in the taxonomy is written: a verdict kept for its correction judgement alone may carry any
+            # class_model string (a typo, "Improve", "proof"), and that must not reach the perpetual ledger
+            if v.get("class_model") in pa.TAXONOMY + ["automation"] and r.get("class_model") != v["class_model"]:
                 r["class_model"] = v["class_model"]
                 r["class_conf"] = v.get("confidence")
                 if v.get("origin"):
@@ -125,8 +127,14 @@ def main():
                 r["origin"] = v["origin"]
                 origins += 1
         out.append(pa.dumps_line(r))
-    tmp = pa.LEDGER + ".tmp"
-    io.open(tmp, "w", encoding="utf-8").write("\n".join(out) + "\n")
+    # a temporary file of this run's own beside the ledger (a fixed name was shared by two runs at once), with the
+    # ledger's permissions
+    import stat
+    import tempfile
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(pa.LEDGER), prefix="PROMPTS.jsonl.", suffix=".tmp")
+    with io.open(fd, "w", encoding="utf-8") as f:
+        f.write("\n".join(out) + "\n")
+    os.chmod(tmp, stat.S_IMODE(os.stat(pa.LEDGER).st_mode))
     # tail-race guard: carry over lines the live hook appended while we rewrote. The slice index is a
     # count of "\n", so the split must be on "\n" too - splitlines() found more lines than that count
     # whenever a record held U+2028, and would have re-appended old lines as "fresh".

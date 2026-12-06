@@ -109,6 +109,9 @@ def apply(path, keep_days=KEEP_DAYS, now=None, stamp=None):
     backup = "%s.pre_rotate_%s" % (path, stamp)
     shutil.copyfile(path, backup)          # the restore point; kept until the next rotation verifies
     archived_before = {arch: (_count_rows(arch) if os.path.exists(arch) else 0) for arch in moved}
+    # byte sizes before the append, so a rotation that fails after it can take the rows back out of the archives
+    # (left there, they sat in both files and the next night archived them a second time)
+    archived_size = {arch: (os.path.getsize(arch) if os.path.exists(arch) else None) for arch in moved}
     n_moved = 0
     for arch, rows in sorted(moved.items()):
         with io.open(arch, "ab") as f:
@@ -117,20 +120,34 @@ def apply(path, keep_days=KEEP_DAYS, now=None, stamp=None):
             os.fsync(f.fileno())
         n_moved += len(rows)
     tmp = path + ".rotate.%d.tmp" % os.getpid()
-    with exclusive_append_lock(path, timeout=LOCK_TIMEOUT_S):
-        with io.open(path, "rb") as f:
-            f.seek(offset)
-            delta_rows = _split_rows(f.read().decode("utf-8", errors="replace"))
-        with io.open(tmp, "wb") as f:
-            f.write("".join(kept).encode("utf-8"))
-            f.write("".join(delta_rows).encode("utf-8"))
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, path)
-        # verify while the writers still wait: the count is exact only inside the lock (a row appended
-        # the instant after the replace is legitimate and would read as "one too many" outside it)
-        with io.open(path, "rb") as f:
-            live_text = f.read().decode("utf-8", errors="replace")
+    replaced = False
+    try:
+        with exclusive_append_lock(path, timeout=LOCK_TIMEOUT_S):
+            with io.open(path, "rb") as f:
+                f.seek(offset)
+                delta_rows = _split_rows(f.read().decode("utf-8", errors="replace"))
+            with io.open(tmp, "wb") as f:
+                f.write("".join(kept).encode("utf-8"))
+                f.write("".join(delta_rows).encode("utf-8"))
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, path)   # on Windows this raises while a reader holds the log open
+            replaced = True
+            # verify while the writers still wait: the count is exact only inside the lock (a row appended
+            # the instant after the replace is legitimate and would read as "one too many" outside it)
+            with io.open(path, "rb") as f:
+                live_text = f.read().decode("utf-8", errors="replace")
+    except BaseException:
+        if replaced:
+            # the live log no longer holds the moved rows: put the pre-rotation copy back before taking them
+            # out of the archives, or they would be in neither
+            shutil.copyfile(backup, path)
+        _undo_archive(archived_size)
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
     live_list = _split_rows(live_text)
     live_rows = len(live_list)
     last_live = live_list[-1] if live_list else None
@@ -141,6 +158,7 @@ def apply(path, keep_days=KEEP_DAYS, now=None, stamp=None):
     ok = (live_rows + archived_delta == before) and (newest is None or last_live == newest)
     if not ok:
         shutil.copyfile(backup, path)
+        _undo_archive(archived_size)
         raise RuntimeError("rotation verification failed for %s: before %d, live %d, archived %d; restored from %s"
                            % (path, before, live_rows, archived_delta, backup))
     # The rotation verified, so the restore points of EARLIER rotations have served their purpose: keep only
@@ -149,6 +167,19 @@ def apply(path, keep_days=KEEP_DAYS, now=None, stamp=None):
     # full. A failed verification never reaches here, so on failure every copy stays.
     _drop_older_restore_points(path, keep=backup)
     return n_moved, unreadable
+
+
+def _undo_archive(archived_size):
+    """Cut each archive back to its size before this rotation appended to it (remove one it created)."""
+    for arch, size in archived_size.items():
+        try:
+            if size is None:
+                os.remove(arch)
+            else:
+                with io.open(arch, "r+b") as f:
+                    f.truncate(size)
+        except OSError:
+            pass
 
 
 def _drop_older_restore_points(path, keep):

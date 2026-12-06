@@ -19,6 +19,9 @@ import hook_dispatch  # noqa: E402
 HOOK = os.path.expanduser("~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/shared_edit_collision_hook.py")
 MEM = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "memory", "x_equiv_2026_09_28.md")
 NOW = 1_800_000_000.0
+# keyed as the hook keys a path (its _norm): symlinks resolved, case folded on the case-blind Mac disk
+P = os.path.normcase(os.path.realpath(MEM))
+P = P.lower() if sys.platform == "darwin" else P
 
 
 def payload(tool, sid, path):
@@ -30,9 +33,9 @@ CASES = [  # (name, planted ledger lines, payload, expect loud)
     ("silent: outside the roots", [], payload("Write", "aaaaaaaa", os.path.expanduser("~/Downloads/x.md")), False),
     ("silent: a Read", [], payload("Read", "aaaaaaaa", MEM), False),
     ("loud: another session 4 min ago",
-     [{"t": NOW - 240, "s": "bbbbbbbb", "p": os.path.normcase(MEM), "tool": "Edit"}], payload("Edit", "aaaaaaaa", MEM), True),
+     [{"t": NOW - 240, "s": "bbbbbbbb", "p": P, "tool": "Edit"}], payload("Edit", "aaaaaaaa", MEM), True),
     ("loud: another session 29 min ago, Write",
-     [{"t": NOW - 1740, "s": "cccccccc", "p": os.path.normcase(MEM), "tool": "Edit"}], payload("Write", "aaaaaaaa", MEM), True),
+     [{"t": NOW - 1740, "s": "cccccccc", "p": P, "tool": "Edit"}], payload("Write", "aaaaaaaa", MEM), True),
 ]
 
 

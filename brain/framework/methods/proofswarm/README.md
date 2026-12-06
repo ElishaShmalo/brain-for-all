@@ -45,8 +45,11 @@ entire run has zero marginal charge. Unknown or delayed billing data means deny.
 
 The deterministic smoke test makes no model or Lean call:
 
+From the folder that holds the `proofswarm` package (in this tree, `framework/methods/proofswarm`; use
+`python3` on a Mac):
+
 ```powershell
-cd %USERPROFILE%\proofswarm
+cd <HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\framework\methods\proofswarm
 python -m proofswarm.orchestrator --mock --rounds 5
 ```
 

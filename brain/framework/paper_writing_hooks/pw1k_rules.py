@@ -14,8 +14,21 @@ def _env_rx(name):
 
 
 _ENDED = _env_rx("PW_ENDED_GRANTS")
-_PRIV_REPOS = os.environ.get("PW1K_PRIVATE_REPOS", "") or "(?!x)x"   # |-separated names of your private repositories
-_PRIV_HOSTS = os.environ.get("PW1K_PRIVATE_HOSTS", "") or "(?!x)x"   # |-separated names of your machines
+
+
+def _env_names(name):
+    # |-separated literal names from the environment, escaped (a "." in a name is a dot, and a "+" or "(" no longer
+    # breaks the rule's regex); unset, a pattern that never matches
+    names = [_re.escape(x.strip()) for x in os.environ.get(name, "").split("|") if x.strip()]
+    return "|".join(names) or "(?!x)x"
+
+
+_PRIV_REPOS = _env_names("PW1K_PRIVATE_REPOS")   # |-separated names of your private repositories
+_PRIV_HOSTS = _env_names("PW1K_PRIVATE_HOSTS")   # |-separated names of your machines
+# a command printed for the user: python3 on the Mac (which has no `python`), and the full path, so it runs from the
+# paper's folder too
+_PW1K = '%s "%s"' % ("python" if os.name == "nt" else "python3",
+                     os.path.join(os.path.dirname(os.path.abspath(__file__)), "pw1k.py"))
 """Rule tables for pw1k.py (author an agent, 12 Nov 2026): GLOSS, RX, FN, EVENTS.
 
 Ids P0001.. follow the load order TERMS, MATH (pw1k_terms.py), then GLOSS, RX, FN, EVENTS here.
@@ -112,7 +125,7 @@ RX = [
           r"|\b(?:equation|inequality|formula|display|estimate|identity|expression)s?\s+(?:above|below)\b",
      r"A formula is referred to by position ('the above inequality'); number it and use \eqref.", 5),
     ("p", r"\b(?:Theorem|Lemma|Proposition|Corollary|Definition|Remark|Section|Figure|Table|Equation|Appendix|Assumption|Algorithm|Example)s?\s+"
-          r"(?:\d+(?:\.\d+)*|[A-Z]\.\d+)\b(?!\s*(?:of|in)\b)(?!\s*\(?[ivx]+\)?\s+(?:of|in)\b)",
+          r"(?:\d+(?:\.\d+)*|[A-Z]\.\d+)(?!\.?\d)\b(?!\s*(?:of|in)\b)(?!\s*\(?[ivx]+\)?\s+(?:of|in)\b)",
      r"A number typed by hand after Theorem, Lemma, Section, Figure; use \ref so it follows the numbering (a numbered result of another paper keeps its number, next to the citation).", 4),
     ("p", r"(?:\bby|\bfrom|\bin|\busing|\bsee|\binto|\bof)\s+\((\d{1,2}|\d\.\d{1,2})\)(?!\s*\x01)", r"An equation number typed by hand; use \eqref.", 5),
     ("R3", r"[A-Za-z] \\ref\{", r"A plain space before \ref (three or more) lets the number fall onto the next line; write Theorem~\ref{...}."),
@@ -167,7 +180,7 @@ RX = [
      r"Four or more steps are settled by 'similarly'; write the first of each kind in full and say what changes.", 5),
     ("p", r"\b(?:it can be shown|one can show|it can be proved|one can prove|it can be checked|one can check|it may be shown|can be shown to)\b" + _NC + _NR,
      r"'It can be shown' with no proof and no reference; show it or cite it.", 7),
-    ("p", r"\b(?:without loss of generality|w\.?l\.?o\.?g\b\.?)(?![^.]{0,200}\b(?:since|because|as|by|otherwise|after|replac\w+|symmetr\w+|rescal\w+|relabel\w+|translat\w+|normali\w+))",
+    ("p", r"\b(?:without loss of generality|w\.?l\.?o\.?g\b(?:\.|(?!\.)))(?![^.]{0,200}\b(?:since|because|as|by|otherwise|after|replac\w+|symmetr\w+|rescal\w+|relabel\w+|translat\w+|normali\w+))",
      r"'Without loss of generality' with no reason; say in one clause why the general case follows.", 5),
     ("p", r"\b(?:don|doesn|isn|aren|can|won|wouldn|couldn|shouldn|didn|hasn|haven|wasn|weren)'t\b|\b(?:it|that|there|let|what|here)'s\b|\bwe'(?:ll|re|ve)\b",
      r"A contraction; write the words out."),
@@ -249,7 +262,9 @@ RX = [
      r"'Recent work' with no citation in the sentence.", 5),
     ("p", r"(?<=[a-z,;]) \[\d{1,3}(?:, ?\d{1,3})*\](?=[ .,;:)\n])", r"A reference number typed by hand ([12]); use \cite.", 7),
     ("R", r"\([A-Z][a-z]+(?: (?:and|\\&) [A-Z][a-z]+| et al\.?)?,? (?:19|20)\d\d[a-z]?\)", r"An author-year citation typed by hand; use \cite so the list and the text agree.", 6),
-    ("B", r"(?i:arxiv)(?![^\n]{0,80}\d{4}\.\d{4,5})(?![^\n]{0,80}[a-z-]+/\d{7})", r"An arXiv entry with no identifier.", 6),
+    # an arXiv export's archivePrefix={arXiv} has its eprint={...} on the line before; math.PR/0601001 is an old id too
+    ("B", r"(?i:(?<!archiveprefix=\{)(?<!archiveprefix = \{)(?<!archiveprefix=\")(?<!archiveprefix = \")(?<!eprinttype=\{)(?<!eprinttype = \{)arxiv)"
+          r"(?![^\n]{0,80}\d{4}\.\d{4,5})(?![^\n]{0,80}[a-z-]+(?:\.[A-Z]{2})?/\d{7})", r"An arXiv entry with no identifier.", 6),
     ("B", r"\bet al\b", r"'et al.' in the bibliography; list every author.", 5),
     ("B", r"(?:pp?\.|pages)\s*\d+\s?-\s?\d+|pages\s*=\s*[{\"]\d+-\d+|,\s\d{1,5}-\d{1,5}(?=[,.\s(])", r"A page range with a hyphen in the bibliography; use an en dash (--)."),
     ("B", r"(?s)doi\.org/10\.(?=.*(?:doi:|DOI:?\s)\s*10\.)|(?:doi:|DOI:?\s)\s*10\.(?=.*doi\.org/10\.)", r"DOIs written two ways in one list (doi:10... and https://doi.org/10...); keep one."),
@@ -561,9 +576,9 @@ FN = [
 
 # ---------------------------------------------------------------- EVENTS: one or two lines at the moment of the act
 EVENTS = [
-    ("draft", "One word for one thing. Before you add a paragraph, list the objects it names and use the names the paper already uses (python pw1k.py lint FILE --chapter terms)."),
+    ("draft", "One word for one thing. Before you add a paragraph, list the objects it names and use the names the paper already uses (" + _PW1K + " lint FILE --chapter terms)."),
     ("draft", "A second noun for the same object reads as a second object; give each object one name and keep it."),
-    ("draft", "A new symbol gets its meaning in the sentence where it first appears, and a row in the notation appendix (python pw1k.py notation FILE --write notation.tex)."),
+    ("draft", "A new symbol gets its meaning in the sentence where it first appears, and a row in the notation appendix (" + _PW1K + " notation FILE --write notation.tex)."),
     ("draft", "Write the details out, in the proofs too, so that a reader can sit down and follow every step."),
     ("draft", "Work on a copy of the author's LaTeX source; the original stays untouched."),
     ("draft", "Revise inside the paper's current structure; do not reorder sections unasked."),
@@ -595,7 +610,7 @@ EVENTS = [
     ("compile", "Compile twice and look at the page where each theorem is cited: the word before the number must be the word on the statement."),
     ("compile", "A broken cross-reference printed as raw label text. Search the PDF text for '??' and for label names."),
     ("compile", "Look at the pages, not only the text: an overline or a hat lost by a text extractor is still on the page, and a symbol missing from a font is not."),
-    ("compile", "After compiling, run python pw1k.py notation FILE and compare its first-appearance column with the notation appendix."),
+    ("compile", "After compiling, run " + _PW1K + " notation FILE and compare its first-appearance column with the notation appendix."),
     ("compile", "No table of contents in the posted PDF."),
     ("compile", "Check that appendix headings read 'Appendix A', and that acknowledgements and funding come before the appendix."),
     ("compile", "The PDF title, author and running head agree with the title page."),
@@ -606,7 +621,7 @@ EVENTS = [
     ("publish", "The posted PDF is the one compiled from the pushed source; rebuild it after the last edit and compare the dates."),
     ("publish", "The declaration says the paper is part of a broader research project on AI proving problems; keep it to that and the list of systems."),
     ("publish", "The funding paragraph is the standing one; a finished grant (PW_ENDED_GRANTS) is not in it."),
-    ("publish", "Run python pw1k.py lint FILE once more on the exact file being pushed; a rule of weight 7 or more is fixed before the push."),
+    ("publish", "Run " + _PW1K + " lint FILE once more on the exact file being pushed; a rule of weight 7 or more is fixed before the push."),
     ("publish", "The abstract on the hosting page (GitHub, Zenodo, ResearchGate) is the abstract of the paper, with formulas written so that they read as plain text."),
     ("publish", "Check the code in the repository runs from a clean clone and prints the numbers in the paper."),
 ]

@@ -275,18 +275,18 @@ def promote_subconjectures(ticket: ProofTicket, parsed: dict, problem_id: str) -
     for sc in parsed.get("sub_conjectures", []) or []:
         if isinstance(sc, dict) and sc.get("statement"):
             sid = sc.get("id") or f"SC_{int(time.time()*1000)%1_000_000}"
-            candidates.append((f"PROMOTED_{ticket.ticket_id}_{sid}", sc["statement"][:500]))
+            candidates.append((f"PROMOTED_{ticket.ticket_id}_{sid}", str(sc["statement"])[:500]))
     # lemma_decomposer format
     for lem in parsed.get("decomposition", []) or []:
         if isinstance(lem, dict) and lem.get("statement"):
             lid = lem.get("lemma_id") or f"L_{int(time.time()*1000)%1_000_000}"
-            candidates.append((f"PROMOTED_{ticket.ticket_id}_{lid}", lem["statement"][:500]))
+            candidates.append((f"PROMOTED_{ticket.ticket_id}_{lid}", str(lem["statement"])[:500]))
     # strategy_proposer format
     for st in parsed.get("strategies", []) or []:
         if isinstance(st, dict) and st.get("description"):
             sid = st.get("id") or f"ST_{int(time.time()*1000)%1_000_000}"
             candidates.append((f"PROMOTED_{ticket.ticket_id}_{sid}",
-                               f"Strategy: {st['description'][:400]}. First step: {st.get('concrete_first_step', '')[:200]}"))
+                               f"Strategy: {str(st['description'])[:400]}. First step: {str(st.get('concrete_first_step') or '')[:200]}"))
 
     for tid, stmt in candidates:
         if load_ticket(tid) is not None:
@@ -532,15 +532,21 @@ def autonomous_loop(problem_id: str = "smale_mean_value",
                         (Verdict.LEAN_VERIFIED, Verdict.CERTIFICATE_VERIFIED)]
             if verified:
                 print(f"!!! VERIFIED TICKETS: {[t.ticket_id for t in verified]}")
+                break    # the stop the module docstring promises
 
             # Wait for the next round to complete, then submit a new one
             done, in_flight = concurrent.futures.wait(
                 in_flight, timeout=10,
                 return_when=concurrent.futures.FIRST_COMPLETED,
             )
+            halted = ""
             for fut in done:
                 result = fut.result()
                 daily_cost += result.get("cost", 0.0)
+                halted = halted or str(result.get("halt") or "")
+            if halted:    # run_round found nothing to work on ("no open tickets"): stop instead of polling to max_hours
+                print(f"Round halted: {halted}. Stopping.")
+                break
             # Refill the pool unless we're stopping
             for _ in range(len(done)):
                 if not _SHOULD_STOP and (total_budget_usd <= 0 or tcost < total_budget_usd):
@@ -548,8 +554,12 @@ def autonomous_loop(problem_id: str = "smale_mean_value",
             time.sleep(sleep_seconds)
 
         print("\nWaiting for in-flight rounds to finish...")
-        for fut in concurrent.futures.as_completed(in_flight, timeout=600):
-            fut.result()
+        try:
+            for fut in concurrent.futures.as_completed(in_flight, timeout=600):
+                fut.result()
+        except concurrent.futures.TimeoutError:
+            # a round of nine model calls can take longer; the pool still waits for it on exit, without a traceback
+            print("In-flight rounds still running after 600 s; waiting for them to end.")
 
     print(f"\nDone. Total cost: ${state['total_cost']:.4f}, rounds: {state['rounds']}")
     return state

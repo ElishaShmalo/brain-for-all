@@ -51,7 +51,8 @@ def old_path():
     blob = subprocess.run(["git", "-C", repo, "show", "a5cb082f7a:12_cognitive_architecture/dreaming/foresight.py"],
                           capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     if "def _mistakes" not in blob:
-        raise SystemExit("could not read the old foresight from git history; pass its path")
+        # that commit exists only in the Windows history; a Mac brain-repo or a fresh install has no copy of it
+        return None
     p = os.path.join(tempfile.mkdtemp(prefix="fs_old_"), "foresight_old.py")
     open(p, "w", encoding="utf-8").write(blob)
     return p
@@ -76,7 +77,13 @@ def check(name, ok, detail=""):
 
 def main():
     new = load(os.path.join(DR, "foresight.py"), "fs_live")
-    old = load(old_path(), "fs_old")
+    op = old_path()
+    if op is None:
+        print("SKIP 1-6 the old foresight (brain repository a5cb082f7a) is not in this git history; pass its path")
+        new_only_controls(new)
+        print("%d of 2 controls pass (6 skipped)" % (2 - len(FAILS)))
+        return 1 if FAILS else 0
+    old = load(op, "fs_old")
     rn, ro = rows(new, TEXT), rows(old, TEXT)
     check("1 the old version reads the two bold rows only", len(ro) == 2, str(ro))
     check("2 every old row reads the same in the new version", collections.Counter(ro) <= collections.Counter(rn),
@@ -106,6 +113,15 @@ def main():
     lost = lost - explained
     check("6 on the live ledger no old row is lost or changed beyond the two intended changes", not lost,
           str(list(lost)[:3]))
+    new_only_controls(new)
+    print("live ledger: %d rows before, %d now (%d dated entries state reflex:; %d old rows moved as intended)"
+          % (len(lo), len(ln), len(ln) - len(lo), sum(explained.values())))
+    print("%d of 8 controls pass" % (8 - len(FAILS)))
+    return 1 if FAILS else 0
+
+
+def new_only_controls(new):
+    """Controls 7 and 8 need only the version under test."""
     # 7: the whole ledger is read - an entry past the old 200,000-char cap is found (it was not before 12 Oct)
     pad = "".join("- **2026-07-01 (pad %d)** filler line without a guard field\n" % i for i in range(5000))
     far = TEXT.split("## The corrections", 1)[0] + "## The corrections\n" + pad + \
@@ -118,10 +134,6 @@ def main():
         "- **2026-10-02 (prose)** \"z\" -> wrong: d; lesson: e; reflex: the reflex fired four times and was not heeded\n"
     rp = rows(new, prose)
     check("8 a prose word after 'reflex:' is not read as a reflex id", not any(r[1] == "the" for r in rp), str(rp))
-    print("live ledger: %d rows before, %d now (%d dated entries state reflex:; %d old rows moved as intended)"
-          % (len(lo), len(ln), len(ln) - len(lo), sum(explained.values())))
-    print("%d of 8 controls pass" % (8 - len(FAILS)))
-    return 1 if FAILS else 0
 
 
 if __name__ == "__main__":

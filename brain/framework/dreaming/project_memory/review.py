@@ -497,11 +497,12 @@ def read_offer(store: ProjectMemoryStore, token: str, shard_index: int | None = 
     if shard_index is None:
         lines = ["[project-memory] %d bounded shards cover %d occurrences. Read every shard:" %
                  (len(shards), int(row["occurrence_count"]))]
-        lines.extend("%s %s read-offer %s --shard %d" %
+        # quoted as hook.py quotes them: a home folder with a space (C:\Users\<first last>) broke the printed commands
+        lines.extend('"%s" "%s" read-offer %s --shard %d' %
                      (sys.executable, str(Path(__file__).resolve().parent.parent / "project_memory_cli.py"),
                       token, int(shard["shard_index"])) for shard in shards)
         lines.append("After every shard has been served, acknowledge with:")
-        lines.append("%s %s ack %s --occurrences %d --packet-sha256 %s" %
+        lines.append('"%s" "%s" ack %s --occurrences %d --packet-sha256 %s' %
                      (sys.executable, str(Path(__file__).resolve().parent.parent / "project_memory_cli.py"),
                       token, int(row["occurrence_count"]), str(row["packet_sha256"])))
         return "\n".join(lines) + "\n"

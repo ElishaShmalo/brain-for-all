@@ -49,8 +49,21 @@ def main():
     t0 = time.time()
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     metrics, lessons, tail = {}, [], []
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                         text=True, errors="replace", bufsize=1)
+    try:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True, errors="replace", bufsize=1)
+    except OSError as e:
+        # a command that cannot start (not on PATH, not executable) is a failed run, and the
+        # wrapper exists to record failures too
+        class _NoProcess:
+            returncode = 127
+            stdout = ()
+            def wait(self):
+                return self.returncode
+        p = _NoProcess()
+        tail.append("could not start %s: %s" % (cmd[0], e))
+        if not a.quiet:
+            print(tail[-1])
     for line in p.stdout:
         if not a.quiet:
             sys.stdout.write(line)

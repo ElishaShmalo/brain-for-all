@@ -5,7 +5,8 @@
 
 Measured 10 Nov 2026: of 37 REM sessions since 20 Oct, 15 ended on "You've hit your weekly limit" - the main login
 and both pool accounts were spent on the same nights, so no Claude arm could run and the night's consolidation was
-lost. run_dream.ps1 calls this as its last arm. It reads the REM prompt on stdin, runs one `codex exec` (gpt-6.1-sol,
+lost. On the Mac rem_dream.py calls this as its last arm when REM_CODEX_ARM_ON exists beside it (6 Dec 2026); run_dream.ps1
+does not call it. It reads the REM prompt on stdin, runs one `codex exec` (gpt-6.1-sol,
 high effort, normal speed, no window, BelowNormal), and prints ONE json object shaped like `claude -p --output-format
 json` gives: is_error, num_turns, total_cost_usd, result, session_id - so the caller's parsing and retry rules apply
 unchanged. The Codex log is kept in logs/rem_codex_<stamp>.log; the thread id it prints is in the json.

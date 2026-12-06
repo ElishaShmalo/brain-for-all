@@ -35,6 +35,7 @@ import re
 import sqlite3
 import sys
 import unicodedata
+from pathlib import Path
 
 PATH_KINDS = ("depends_on", "specializes", "generalizes", "proves", "refutes", "fails_under", "cites", "defines")
 _RECORD_LINE = re.compile(r"^(?:Posed (?:in|as)|Refers to the|No independent review|Status as recorded"
@@ -348,7 +349,10 @@ def source(st: Store, nid: str) -> str:
         lines.append("  " + warn)
     lines += _refused(st, cur)
     lines.append("  " + _card_line(v))
-    row = st.con.execute("SELECT * FROM claim_provenance WHERE claim_id = ?", (cur,)).fetchone()
+    # claim_provenance is not part of the store schema: it exists once provenance.write or the transport has run
+    has_provenance = st.con.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'claim_provenance'").fetchone()
+    row = has_provenance and st.con.execute("SELECT * FROM claim_provenance WHERE claim_id = ?", (cur,)).fetchone()
     if row:
         cols = [d[0] for d in st.con.execute("SELECT * FROM claim_provenance LIMIT 1").description]
         rec = dict(zip(cols, row))
@@ -456,6 +460,8 @@ def path(st: Store, a: str, b: str, kinds=PATH_KINDS, undirected=False, max_dept
         if w:
             lines.append("  " + w)
     va = st.node(a)
+    if va is None:
+        return "no such node: %s" % a
     lines += _refused(st, a)
     lines.append("  " + _card_line(va))
     for p, kind, arrow, x in hops:
@@ -562,6 +568,16 @@ def selftest() -> int:
     return 0 if ok else 1
 
 
+def _read_only_uri(db: str) -> str:
+    """A SQLite read-only URI for the path `db`, percent-encoded: a raw '#', '?' or '%' in the path would cut it
+    short and open the cut-off path read-write. A UNC path keeps its server in the path (file:////server/share/...),
+    since SQLite refuses a URI authority other than localhost."""
+    uri = Path(db).resolve().as_uri()
+    if not uri.startswith("file:///"):
+        uri = "file:////" + uri[len("file://"):]
+    return uri + "?mode=ro"
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if "--selftest" in argv:
@@ -570,7 +586,7 @@ def main(argv=None) -> int:
         print(__doc__)
         return 2
     db, cmd = argv[0], argv[1]
-    con = sqlite3.connect("file:%s?mode=ro" % db.replace("\\", "/"), uri=True, timeout=10)
+    con = sqlite3.connect(_read_only_uri(db), uri=True, timeout=10)
     st = Store(con, refusal=reader_refusal(db))
     if cmd == "history":
         print(history(st, argv[2]))

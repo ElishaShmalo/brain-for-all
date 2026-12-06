@@ -30,7 +30,11 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIR = os.path.abspath(sys.argv[sys.argv.index("--dir") + 1]) if "--dir" in sys.argv else HERE
 OLD = os.path.abspath(sys.argv[sys.argv.index("--old") + 1]) if "--old" in sys.argv else None
-SCANNER = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming", "scan_secrets.py")
+# the scanner beside the tools under test, so a checkout or a framework copy is tested with its own; the installed
+# one only when that folder has none
+SCANNER = os.path.join(DIR, "scan_secrets.py")
+if not os.path.exists(SCANNER):
+    SCANNER = os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming", "scan_secrets.py")
 BASH = shutil.which("bash") or r"C:\Program Files\Git\bin\bash.exe"
 NOWIN = 0x08000000 if os.name == "nt" else 0
 ENV = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
@@ -76,7 +80,10 @@ def rmtree(path):
     def clear(func, name, _exc):
         os.chmod(name, stat.S_IWRITE)
         func(name)
-    shutil.rmtree(path, onexc=clear)
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=clear)
+    else:   # onexc is new in 3.12; the installer accepts 3.11
+        shutil.rmtree(path, onerror=clear)
 
 
 def git(cwd, *args):
@@ -185,6 +192,7 @@ def run_all(tooldir, label):
     try:
         for tool in SCANNER_LINES:
             if not os.path.exists(os.path.join(tooldir, tool)):
+                print("note  %s %s is not in %s: not tested" % (label, tool, tooldir))
                 continue
             for mode in ("RACE", "STALE", "NORMAL"):
                 x = arm(td, tooldir, tool, mode)

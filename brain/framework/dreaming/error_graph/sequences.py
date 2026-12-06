@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 try:
@@ -110,7 +110,9 @@ def match_pattern(pattern: Pattern, history: Sequence[Event | Mapping[str, Any]]
     if not pattern.steps:
         return None
     cur = _view(current)
-    if pattern.steps[-1].same_action_as is None and not _step_matches(pattern.steps[-1], cur, ()):
+    # the last step's features are checked here; its same_action_as (an index into the chosen steps) is checked by
+    # complete_valid below, so it is left out of this first test rather than the whole step being skipped
+    if not _step_matches(replace(pattern.steps[-1], same_action_as=None), cur, ()):
         return None
     candidates = [_view(item) for item in history if _view(item)["event_ts"] <= cur["event_ts"]]
     candidates.append(cur)

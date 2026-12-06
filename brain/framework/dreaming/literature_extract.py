@@ -6,11 +6,12 @@ For every manifest row with a PDF on disk:
   lit_index.jsonl             one row per paper: id, domain, title, year, authors, abstract,
                               n_pages, n_chars, sha256, first_section_heads
 Then a BM25 index over title + abstract + body (own tokenizer, no external package) is written
-to lit_bm25.json.gz for `lit_recall.py`. Resumable: papers already extracted (same sha256) skip.
+to lit_bm25.json.gz for `literature_recall.py`. Resumable: papers already extracted (same sha256) skip; a paper
+whose extraction failed is tried again on the next run.
 
 Usage:
-  python extract.py            # extract everything new, rebuild the index
-  python extract.py --index    # rebuild the index only
+  python literature_extract.py            # extract everything new, rebuild the index
+  python literature_extract.py --index    # rebuild the index only
 """
 from __future__ import annotations
 
@@ -119,7 +120,9 @@ def main():
         for pid, r in rows.items():
             if r.get("status") not in ("downloaded", "have") or not r.get("pdf_path"):
                 continue
-            if pid in done and done[pid].get("sha256") == r.get("sha256"):
+            # a failed extraction is not done (6 Dec 2026): a first run without PyMuPDF closed every paper for good
+            if (pid in done and done[pid].get("sha256") == r.get("sha256")
+                    and done[pid].get("status") != "extract_failed"):
                 continue
             d = os.path.join(TEXT_DIR, r["domain"])
             os.makedirs(d, exist_ok=True)

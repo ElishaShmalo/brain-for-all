@@ -37,7 +37,7 @@ integrator ignores `.part` files. A bundle holds at most 200 entries; a contribu
         "source_id": "proofwiki:Definition:Group",
         "url": "https://proofwiki.org/wiki/Definition:Group",
         "revision": "as-read-2026-08-02",
-        "license": "CC-BY-SA-4.0",
+        "license": "CC-BY-SA-3.0",
         "excerpt": null
       }
     },
@@ -55,7 +55,7 @@ integrator ignores `.part` files. A bundle holds at most 200 entries; a contribu
         "source_id": "proofwiki:Lagrange's Theorem (Group Theory)",
         "url": "https://proofwiki.org/wiki/Lagrange%27s_Theorem_(Group_Theory)",
         "revision": "as-read-2026-08-02",
-        "license": "CC-BY-SA-4.0",
+        "license": "CC-BY-SA-3.0",
         "excerpt": null
       }
     }

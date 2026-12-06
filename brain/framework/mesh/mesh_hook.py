@@ -14,7 +14,7 @@ import os
 import sys
 from pathlib import Path
 
-from agent_mesh import Mesh, bounded, duration_seconds
+from agent_mesh import DEFAULT_DB, Mesh, bounded, duration_seconds
 
 
 def session_agent(runtime: str, data: dict) -> str:
@@ -55,7 +55,8 @@ def main() -> int:
     event = str(data.get("hook_event_name") or "")
     if not event:
         return 0
-    db = Path(args.db) if args.db else Path.home() / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "agents" / "coordination" / "agent_mesh.sqlite3"
+    # the CLI's default database (AGENT_MESH_HOME when set), so hook and CLI meet in one mesh
+    db = Path(args.db) if args.db else DEFAULT_DB
     mesh = None
     try:
         # Prompt hooks must never feel like a frozen terminal.  CLI workers keep

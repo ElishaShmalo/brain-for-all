@@ -229,7 +229,9 @@ def write_output(reference, local, output, hook):
     module.STORE = str(output.resolve())
     view = module.render(state)
     output.mkdir(parents=True, exist_ok=False)
-    (output / 'ledger.jsonl').write_text(''.join(canonical(e) + '\n' for e in events), encoding='utf-8')
+    # Each event keeps its own key order and the hook's spacing: task_checklist_hook._ledger_max_today finds today's
+    # highest id with the literal '"kind": "add", "id": ...', which the sorted compact form never matches.
+    (output / 'ledger.jsonl').write_text(''.join(json.dumps(e, ensure_ascii=False) + '\n' for e in events), encoding='utf-8')
     (output / 'state.json').write_text(json.dumps(state, ensure_ascii=False, sort_keys=True, indent=1) + '\n', encoding='utf-8')
     (output / 'CHECKLIST.md').write_text(view, encoding='utf-8')
     (output / 'MERGE_REPORT.json').write_text(json.dumps(audit, ensure_ascii=False, sort_keys=True, indent=2) + '\n', encoding='utf-8')

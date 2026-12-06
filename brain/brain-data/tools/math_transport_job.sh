@@ -7,13 +7,17 @@
 # so to hand it back to the dream also delete the "math transport" line in DREAM_STEPS_OFF.txt.
 D=$HOME/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming
 LOG=$D/logs/math_transport.log
-PY=/Library/Frameworks/Python.framework/Versions/3.13/bin/python3
+PY={{PYTHON}}
 [[ -e $D/MATH_TRANSPORT_OFF ]] && exit 0
 # stand aside while a dream holds dream.lock; the next run is 15 minutes away
 $PY -s -c 'import fcntl,sys
 f=open(sys.argv[1],"a+")
 try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-except OSError: sys.exit(3)' $D/dream.lock || exit 0
+except OSError: sys.exit(3)' $D/dream.lock
+rc=$?
+[[ $rc -eq 3 ]] && exit 0
+# any other failure (rc 127: no such interpreter) is not a dream holding the lock: say so and fail
+[[ $rc -ne 0 ]] && { print -r -- "$(date '+%Y-%m-%d %H:%M:%S') lock probe failed rc=$rc ($PY)" >> $LOG; exit 1; }
 cd $D || exit 1
 {
   print -r -- "$(date '+%Y-%m-%d %H:%M:%S') run"

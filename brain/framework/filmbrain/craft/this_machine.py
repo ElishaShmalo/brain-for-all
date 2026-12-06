@@ -10,11 +10,12 @@ it in from measurements taken here, and update it the moment a measurement contr
 
 How to take the measurements the nodes below want:
 
-    python tools/verify_tools.py          finds and RUNS each tool; records what actually works
-    python fbrun.py --kind render --tool <tool> -- <command>
+    python3 tools/verify_tools.py         finds and RUNS each tool; records what actually works
+    python3 fbrun.py --kind render --tool <tool> -- <command>
                                           wraps any render and records its real wall time, so the
                                           cost nodes fill themselves in from work you were doing
                                           anyway rather than from a benchmark nobody re-runs
+    (on Windows the command is python)
 
 Two rules this module exists to enforce.
 

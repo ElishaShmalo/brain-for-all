@@ -15,7 +15,7 @@ launch-one refuses in the Windows order, with the Windows exit codes nudge.py re
 (--force overrides); a live claude/codex process carries the id, or its transcript was written in the last 180 s, 3
 (--force only after you have checked those are dead); a launch lock under 10 minutes old, 4 (no bypass; a lock older
 than the last boot never blocks). A gentle claude resume runs detached with no window; an interactive or codex resume
-opens a Terminal window. relaunch opens a Terminal window for each dead enabled agent, as on Windows, behind a
+opens a Terminal window (a window that does not open is exit 1, with the lock released). relaunch opens a Terminal window for each dead enabled agent, as on Windows, behind a
 10-minute pass lock. --interactive here means every claude agent comes back as the pre-filled TUI; nothing presses
 Enter for you (the Windows keystroke injection is not ported). killall never touches its own session's ancestors or
 a dream.
@@ -205,8 +205,10 @@ def cmd_register(a):
     pick = lambda new, key: new if new else prev.get(key, "")
     mode = a.mode or prev.get("mode") or "gentle"
     disabled = True if a.disable else False if a.enable else bool(prev.get("disabled", False))
-    obj = {"id": a.id, "runtime": a.runtime or prev.get("runtime", ""), "title": pick(a.title, "title"),
-           "task": pick(a.task, "task"), "cwd": pick(a.cwd, "cwd"), "model": pick(a.model, "model"), "mode": mode,
+    # runtime and cwd keep what was registered unless passed (a codex agent re-registering only a checkpoint
+    # must stay codex in its own folder); a new entry defaults to claude in the home folder
+    obj = {"id": a.id, "runtime": a.runtime or prev.get("runtime") or "claude", "title": pick(a.title, "title"),
+           "task": pick(a.task, "task"), "cwd": pick(a.cwd, "cwd") or HOME, "model": pick(a.model, "model"), "mode": mode,
            "checkpoint": pick(a.checkpoint, "checkpoint"), "disabled": disabled,
            "updated": datetime.now().strftime("%Y-%m-%dT%H:%M:%S")}
     with open(path, "w", encoding="utf-8") as fh:
@@ -290,7 +292,16 @@ def cmd_launch_one(a):
     if runtime == "claude" and mode != "interactive":
         start_hidden(runner)
     else:
-        open_terminal(runner)
+        rc = open_terminal(runner)
+        if rc != 0:
+            # no window opened, so nothing started: say so, and free the lock so a retry is not refused
+            try:
+                os.remove(lock)
+            except OSError:
+                pass
+            L("FAILED: no Terminal window opened for %s (osascript exit %s; Automation permission for Terminal?) - "
+              "nothing launched, lock released" % (sid, rc))
+            return 1
     L("launched [%s/%s] %s  %s (10-min cooldown lock: %s)" % (runtime, amode, title, sid, lock))
     return 0
 
@@ -298,7 +309,8 @@ def cmd_launch_one(a):
 # ---------------------------------------------------------------- relaunch
 def _discover(minutes_back, L):
     cutoff = time.time() - minutes_back * 60
-    slug_dir = os.path.join(PROJROOT, HOME.replace("/", "-"))
+    # Claude names a project folder by its path with every character but a letter or digit made '-'
+    slug_dir = os.path.join(PROJROOT, re.sub(r"[^A-Za-z0-9]", "-", HOME))
     for f in glob.glob(os.path.join(slug_dir, "*.jsonl")):
         sid = os.path.basename(f)[:-6]
         if os.path.getmtime(f) <= cutoff or os.path.exists(os.path.join(REG, sid + ".json")):
@@ -378,7 +390,7 @@ def cmd_relaunch(a):
         if not todo:
             print("  (all enabled agents are already running)")
         return 0
-    waiting = []
+    waiting, failed = [], 0
     for e in todo:
         prompt = PRE_RELAUNCH + (e.get("task") or "Resume your task now.") + (CKPT + e["checkpoint"] if e.get("checkpoint") else "")
         runtime = e.get("runtime") or "claude"
@@ -387,17 +399,23 @@ def cmd_relaunch(a):
         runner = write_runner("relaunch_%s.sh" % e["id"][:8],
                               runner_body(e["id"], runtime, eff(e), e.get("title") or e["id"][:8], effective_cwd(e),
                                           line, banner))
-        open_terminal(runner)
+        rc = open_terminal(runner)
+        if rc != 0:
+            failed += 1
+            L("FAILED to open [%s] %s (osascript exit %s; Automation permission for Terminal?)"
+              % (runtime, e.get("title"), rc))
+            continue
         L("opened [%s] %s" % (runtime, e.get("title")))
         if interactive(e):
             waiting.append(e.get("title") or e["id"][:8])
         time.sleep(2)
-    L("=== done: %d opened, no keystroke injection ===" % len(todo))
-    if len(todo) - len(waiting):
-        L("  %d auto-submitting (gentle -p / codex) - nothing to press" % (len(todo) - len(waiting)))
+    L("=== done: %d opened%s, no keystroke injection ===" % (len(todo) - failed,
+                                                             ", %d FAILED to open" % failed if failed else ""))
+    if len(todo) - failed - len(waiting):
+        L("  %d auto-submitting (gentle -p / codex) - nothing to press" % (len(todo) - failed - len(waiting)))
     if waiting:
         L("  %d INTERACTIVE pre-filled - PRESS ENTER in each to resume: %s" % (len(waiting), ", ".join(waiting)))
-    return 0
+    return 1 if failed else 0
 
 
 # ---------------------------------------------------------------- killall, status
@@ -537,10 +555,10 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("register")
     r.add_argument("--id", required=True)
-    r.add_argument("--runtime", choices=("claude", "codex"), default="claude")
+    r.add_argument("--runtime", choices=("claude", "codex"), default="")
     for k in ("title", "task", "model", "checkpoint"):
         r.add_argument("--" + k, default="")
-    r.add_argument("--cwd", default=HOME)
+    r.add_argument("--cwd", default="")
     r.add_argument("--mode", choices=("interactive", "gentle"), default="")
     g = r.add_mutually_exclusive_group()
     g.add_argument("--disable", action="store_true")

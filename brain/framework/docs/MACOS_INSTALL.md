@@ -17,6 +17,9 @@ Claude Code itself reads stays in `~/.claude`.
   The `/usr/bin/python3` that ships with macOS is 3.9: the core brain installs and runs with it, but
   the math-brain checks fail on it (see "Check the install"). Install a newer Python from python.org or
   with Homebrew (`brew install python@3.13`) and use its absolute path everywhere below.
+  Homebrew's Python is marked externally managed (PEP 668), so pip refuses the optional installs below,
+  `--user` included; with it, add `--break-system-packages` to those pip lines (with `--user` they write
+  only to your user site), or use the python.org build, which has no such mark.
   If you leave out `--python`, the installer looks for a 3.11 or newer interpreter itself (on PATH, in
   Homebrew, python.org, pyenv and uv locations), wires the hooks to it and prints which one it chose.
   It takes the newest it finds, so pass `--python` if you want a particular one. With
@@ -195,15 +198,21 @@ publish it, and check coverage. The builder needs `sentence-transformers` in you
 "$BRAIN_PY" -m pip install --user sentence-transformers
 D=~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming
 BRAIN_MEMORY=~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/memory
-nice -n 15 "$BRAIN_PY" -s "$D/build_memory_embeddings.py" "$BRAIN_MEMORY" --out "$D/memory_embeddings.next.npz"
-"$BRAIN_PY" -s "$D/publish_memory_embeddings.py" --staged "$D/memory_embeddings.next.npz" --mem-dir "$BRAIN_MEMORY"
-"$BRAIN_PY" -s "$D/embedding_coverage.py" --mem-dir "$BRAIN_MEMORY" --require-complete --write-status
+nice -n 15 "$BRAIN_PY" "$D/build_memory_embeddings.py" "$BRAIN_MEMORY" --out "$D/memory_embeddings.next.npz"
+"$BRAIN_PY" "$D/publish_memory_embeddings.py" --staged "$D/memory_embeddings.next.npz" --mem-dir "$BRAIN_MEMORY"
+"$BRAIN_PY" "$D/embedding_coverage.py" --mem-dir "$BRAIN_MEMORY" --require-complete --write-status
 ```
+
+These three run without `-s`: `-s` hides the user site, where `--user` put sentence-transformers, numpy
+and onnxruntime.
 
 Pass the memory folder explicitly; not every builder reads the same environment variable.
 
 **A manual dream.** `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/run_dream.py --type nap` runs
-one mechanical consolidation pass and changes derived brain state. It carries on past a failed step,
+one consolidation pass and changes derived brain state. When it rebuilds the agenda it also starts the
+unattended REM session, a `claude -p --permission-mode dontAsk` run on your account that writes into
+the memory folder; a `REM_OFF` file in the dreaming folder turns that off and keeps the mechanical
+pass. It carries on past a failed step,
 so read its log under `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/logs/` for `STEP FAILED`,
 `STEP CAPPED` and `STEP SKIPPED` rather than trusting its exit code. A `STOP` file beside the runner
 stops the next cycle, not the current one. The `dream.lock` file is always there; its presence does

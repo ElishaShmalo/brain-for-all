@@ -28,7 +28,10 @@ QUIET_S = 600
 # 9 Oct 01:1x: only a launcher in COMMAND position counts - at the start of the command or after ; & | ( or a newline,
 # behind optional timeout N and VAR=value prefixes, and a script only as python's (or pythonw's) own argument. The first
 # version fired on a sed command that merely named drive_v2.py inside its quoted text.
-_AT = r"(?:^|[;&|(]\s*|\n\s*)(?:timeout\s+\d+\s+)?(?:\w+=\S*\s+)*"
+# The prefixes also take nice [-n N], nohup and env (a path before the name allowed): heavy work runs under nice here,
+# and `nice -n 10 codex exec -` is a launch too.
+_AT = (r"(?:^|[;&|(]\s*|\n\s*)(?:(?:[\w:/\\.-]*[/\\])?(?:timeout\s+\d+|nice(?:\s+-n\s*-?\d+|\s+-\d+)?|nohup|env)\s+"
+       r"|\w+=\S*\s+)*")
 _PY = _AT + r"[\w:/\\.\"'-]*?python[w3]?(?:\.exe)?[\"']?\s+(?:-[XWm]\s+\S+\s+|-\S+\s+)*[\"']?[^\s;&|\"']*?"
 LAUNCH = re.compile(
     _AT + r"[\w:/\\.\"'-]*?codex(?:\.exe|\.cmd)?[\"']?\s+(?:exec|e)\b"

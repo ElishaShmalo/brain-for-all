@@ -34,7 +34,10 @@ STOP = set("the a an and or of to in for on with is are was were be this that it
 
 
 def _norm(s):
-    return re.sub(r"[_-]20\d\d[_-]\d\d(?:[_-]\d\d)?$", "", s.strip().lower().rstrip(".md")).replace("-", "_")
+    s = s.strip().lower()
+    if s.endswith(".md"):   # the suffix, not rstrip(".md"), which strips any trailing m, d or . (spread -> sprea)
+        s = s[:-3]
+    return re.sub(r"[_-]20\d\d[_-]\d\d(?:[_-]\d\d)?$", "", s).replace("-", "_")
 
 
 def build_graph():

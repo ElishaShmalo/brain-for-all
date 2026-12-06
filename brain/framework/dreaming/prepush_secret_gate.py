@@ -105,6 +105,42 @@ def git_input(args, text, env):
 
 _OIDLINE = re.compile(r"^-?[0-9a-f]{40}([0-9a-f]{24})?$")
 
+# git's --no-lazy-fetch arrived in 2.45; an older git exits 129 on it, and every probe then failed, so a plain update of
+# an existing branch was refused with a message about the remote. main() sets this to [] on such a git, and refuses a
+# partial clone there, where a probe without the flag downloads history.
+NO_LAZY = ["--no-lazy-fetch"]
+
+
+def lazy_fetch_check(env):
+    """'' when the gate's probes are safe on this git; else why the push must be refused."""
+    global NO_LAZY
+    if git(["--no-lazy-fetch", "version"], env)[0] == 0:
+        return ""
+    NO_LAZY = []
+    rc, out = git(["config", "--get-regexp", r"^(extensions\.partialclone|remote\..*\.promisor)$"], env)
+    if rc == 0 and out:
+        return ("this git (%s) has no --no-lazy-fetch (git 2.45 or newer has it), and in a partial clone the gate's "
+                "probes would download history; upgrade git" % git(["version"], env)[1])
+    return ""
+
+
+EMPTY_BASE_ENV = {"GIT_AUTHOR_NAME": "prepush-gate", "GIT_AUTHOR_EMAIL": "prepush-gate@localhost",
+                  "GIT_COMMITTER_NAME": "prepush-gate", "GIT_COMMITTER_EMAIL": "prepush-gate@localhost",
+                  "GIT_AUTHOR_DATE": "1970-01-01T00:00:00 +0000", "GIT_COMMITTER_DATE": "1970-01-01T00:00:00 +0000"}
+
+
+def empty_base(env):
+    """(base, why) for a remote that advertises nothing: a parentless commit of the empty tree, the same object on
+    every run, so base..local_oid names every object of the pushed history (the scanner takes commit..commit only)."""
+    e = dict(env, **EMPTY_BASE_ENV)
+    rc, tree = git_input(["mktree"], "", e)
+    if rc == 0 and _OIDLINE.match(tree):
+        rc, oid = git_input(["commit-tree", "--no-gpg-sign", tree, "-m", "empty base for the pre-push secret scan"],
+                            "", e)
+        if rc == 0 and _OIDLINE.match(oid):
+            return oid, ""
+    return "", "the remote is empty and an empty base commit could not be made for the scan"
+
 
 def fresh_base(local_oid, where, env):
     """(base, why): a commit every object of which is on the remote now, chosen so base..local_oid is smallest (ties by
@@ -121,14 +157,16 @@ def fresh_base(local_oid, where, env):
     adv = advertised(where, env)
     if adv is None:
         return "", "the remote's refs could not be read (git ls-remote failed)"
+    if not adv:
+        return empty_base(env)   # an empty remote (a new repository's first push): the whole history is new
     # --no-lazy-fetch on both: in a partial clone an advertised id this clone lacks was downloaded with its whole
     # history (12 Nov 2026: a push sat 40 min while the hook fetched a 452,792-object pack). A missing id is skipped.
-    rc, out = git_input(["--no-lazy-fetch", "cat-file", "--batch-check=%(objectname) %(objecttype)"],
+    rc, out = git_input(NO_LAZY + ["cat-file", "--batch-check=%(objectname) %(objecttype)"],
                         "".join(oid + "^{commit}\n" for oid in adv), env)
     if rc == 0:
         commits = sorted({line.split()[0] for line in out.splitlines()
                           if line.endswith(" commit") and _OIDLINE.match(line.split()[0])})
-        rc, out = git_input(["--no-lazy-fetch", "rev-list", "--ignore-missing", "--boundary", local_oid, "--stdin"],
+        rc, out = git_input(NO_LAZY + ["rev-list", "--ignore-missing", "--boundary", local_oid, "--stdin"],
                             "".join("^" + oid + "\n" for oid in commits), env)
         lines = out.splitlines() if rc == 0 else []
         if rc == 0 and all(_OIDLINE.match(line) for line in lines):
@@ -158,7 +196,7 @@ def _fresh_base_by_id(local_oid, adv, env):
     best = None
     for oid in adv:
         # --no-lazy-fetch: a plain probe on a commit this partial clone lacks downloads its whole history (10 Nov 2026)
-        if git(["--no-lazy-fetch", "cat-file", "-e", oid + "^{commit}"], env)[0] != 0:
+        if git(NO_LAZY + ["cat-file", "-e", oid + "^{commit}"], env)[0] != 0:
             continue
         rc, mb = git(["merge-base", local_oid, oid], env)
         if rc != 0 or not mb:
@@ -181,6 +219,10 @@ def main():
     env["GCM_INTERACTIVE"] = "never"
     genv = graph_env(env)
     lines = [l.split() for l in sys.stdin.read().splitlines() if l.strip()]
+    why = lazy_fetch_check(genv)
+    if why:
+        print("pre-push secret gate: %s - push refused" % why, file=sys.stderr)
+        return 1
     for parts in lines:
         if len(parts) != 4:
             print("pre-push secret gate: an unreadable ref line - push refused", file=sys.stderr)
@@ -189,7 +231,7 @@ def main():
         if ZERO.match(local_oid):
             continue
         base = remote_oid
-        have = lambda oid: git(["--no-lazy-fetch", "cat-file", "-e", oid + "^{commit}"], genv)[0] == 0
+        have = lambda oid: git(NO_LAZY + ["cat-file", "-e", oid + "^{commit}"], genv)[0] == 0
         if not ZERO.match(remote_oid) and not have(remote_oid):
             # The remote ref moved after this clone's last fetch. Fetch that one commit by a normal fetch (a minute on
             # a slow box) instead of searching the other branches' tips for a base: on 12 Nov 2026 that search picked

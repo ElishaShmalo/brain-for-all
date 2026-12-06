@@ -30,7 +30,7 @@ H = os.path.expanduser("~")
 BIN = os.path.join(H, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "brain_graph", "bin")
 NEW = sys.argv[1] if len(sys.argv) > 1 else BIN
 OLD = sys.argv[2] if len(sys.argv) > 2 else None
-PROJ_LIVE = os.path.join(H, ".claude", "projects", (os.environ.get("BRAIN_SLUG") or os.path.expanduser("~").replace(":", "-").replace(chr(92), "-").replace("/", "-")))
+PROJ_LIVE = os.path.join(H, ".claude", "projects", "*")   # every project folder: a session lives under the folder it started in
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 fails, ran = [], []
 

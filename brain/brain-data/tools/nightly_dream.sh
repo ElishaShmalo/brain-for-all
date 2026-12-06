@@ -5,7 +5,7 @@
 # Switch off: touch ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/STOP (or launchctl bootout gui/$(id -u)/local.brain.dream).
 set -u
 D=$HOME/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming
-PY=/Library/Frameworks/Python.framework/Versions/3.13/bin/python3
+PY={{PYTHON}}
 STORE=$HOME/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/population/brain.sqlite3
 SNAPS=$HOME/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/snapshots/store
 LOG=$D/logs/nightly_dream.log

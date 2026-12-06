@@ -64,6 +64,13 @@ def hook_run(m, shadow, session, scratch):
     m.SESSION_CONTEXT = True      # off by default; on here so the session-context write is exercised in both arms
     m.HOME = scratch
     os.makedirs(os.path.join(scratch, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming"), exist_ok=True)
+    # these four are bound from the real HOME at import, so m.HOME alone left them on the live folders (a silent S2 run
+    # wrote its repeat memo into the live .math_sense_sessions)
+    sd = os.path.join(scratch, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming")
+    m.SESSION_STATE = os.path.join(sd, ".math_sense_session_state.json")
+    m.SESSION_DIR = os.path.join(sd, ".math_sense_sessions")
+    m.SESSION_CTX_DIR = os.path.join(sd, ".math_session_ctx")
+    m.SERVED_ARCHIVE = os.path.join(scratch, "math_served_archive.jsonl")
     m._remember_math_context = lambda sid, prompt: calls.append("context")
 
     def guard(session_id, node_ids, *, record=True):

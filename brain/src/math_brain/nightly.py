@@ -37,6 +37,45 @@ def now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+def _settle_torn_tail(path: Path) -> None:
+    """Before an append: cut off a last line that an interrupted append left without its newline.
+
+    The loader skips such a line, so cutting it loses nothing. Appending after it would glue the next event
+    onto it (that event is then skipped too) and the event after that would leave an unreadable line in the
+    middle of the file. A last line that does parse (a hand edit saved without the newline) gets its newline.
+    """
+    try:
+        fh = path.open("rb+")
+    except FileNotFoundError:
+        return
+    with fh:
+        size = fh.seek(0, os.SEEK_END)
+        if size == 0:
+            return
+        fh.seek(size - 1)
+        if fh.read(1) == b"\n":
+            return
+        start = size
+        while start > 0:
+            step = min(65536, start)
+            fh.seek(start - step)
+            cut = fh.read(step).rfind(b"\n")
+            if cut >= 0:
+                start = start - step + cut + 1
+                break
+            start -= step
+        fh.seek(start)
+        tail = fh.read()
+        try:
+            json.loads(tail.decode("utf-8"))
+        except ValueError:
+            fh.truncate(start)
+        else:
+            fh.write(b"\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
 @dataclass
 class QueuedProposal:
     id: str
@@ -104,6 +143,7 @@ class Queue:
     def _append(self, events: Iterable[dict[str, Any]]) -> None:
         events = list(events)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        _settle_torn_tail(self.path)
         with self.path.open("a", encoding="utf-8") as fh:
             for ev in events:
                 fh.write(json.dumps(ev, ensure_ascii=False, sort_keys=True) + "\n")

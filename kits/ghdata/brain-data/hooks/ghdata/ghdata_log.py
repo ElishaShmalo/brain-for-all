@@ -35,6 +35,13 @@ def now():
     return dt.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def young(p, hours=24):
+    try:
+        return (dt.datetime.now().astimezone() - dt.datetime.fromisoformat(p["ts"])).total_seconds() < hours * 3600
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def outcome(verb, text, failed, args=None, cwd=None):
     """ok when ghdata's own closing line is there, or a publish's files show it finished; error when the call exited
     non-zero; unknown when it exited 0 and its output was not seen (redirected or filtered)."""
@@ -89,7 +96,9 @@ def stop(d):
         code = G.exit_code(raw)
         text = G.strip_harness(raw)
         verb = p["verb"]
-        if code is None and path:
+        if code is None and (path or young(p)):
+            # its output file not found (the tasks glob is a guess on Windows) while a ghdata run goes on: kept, and
+            # logged as gone only a day later
             if running is None:
                 running = G.ghdata_running()
             if running:

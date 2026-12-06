@@ -127,7 +127,8 @@ Check 'registry mode drives the launch form (interactive)' (Has $o4 'claude/inte
 # (A bare resume in a side script is exactly the unguarded path that duplicated the fleet on 07-12.
 # NOTE: relaunch.ps1 regenerates fleet-root run_<first8>.ps1 bodies on a real launch; this check going
 # RED after a real relaunch means those runners need re-wrapping.) ---
-$wrapped = @(Get-ChildItem $fleet -Filter 'run_*.ps1' -ErrorAction SilentlyContinue | ForEach-Object Name) + @(Get-ChildItem $fleet -Filter 'restore_*.ps1' -ErrorAction SilentlyContinue | ForEach-Object Name)  # discovered, vacuous-safe
+# ($here, the fleet folder: $fleet is not defined in this script, so the listing used to be of the current folder)
+$wrapped = @(Get-ChildItem $here -Filter 'run_*.ps1' -ErrorAction SilentlyContinue | ForEach-Object Name) + @(Get-ChildItem $here -Filter 'restore_*.ps1' -ErrorAction SilentlyContinue | ForEach-Object Name)  # discovered, vacuous-safe
 $badParse = @(); $badBare = @(); $badRoute = @()
 foreach ($w in $wrapped) {
     $wp = Join-Path $here $w
@@ -138,9 +139,9 @@ foreach ($w in $wrapped) {
     if ($wc -match 'claude\s+--resume') { $badBare += $w }
     if ($wc -notmatch 'launch_one\.ps1') { $badRoute += $w }
 }
-Check "all 6 side scripts parse clean$(if($badParse.Count){' ['+($badParse -join ',')+']'})" (-not $badParse.Count)
+Check "all $($wrapped.Count) side scripts found parse clean$(if($badParse.Count){' ['+($badParse -join ',')+']'})" (-not $badParse.Count)
 Check "no side script carries a bare resume$(if($badBare.Count){' ['+($badBare -join ',')+']'})" (-not $badBare.Count)
-Check "all 6 side scripts route through launch_one$(if($badRoute.Count){' ['+($badRoute -join ',')+']'})" (-not $badRoute.Count)
+Check "all $($wrapped.Count) side scripts found route through launch_one$(if($badRoute.Count){' ['+($badRoute -join ',')+']'})" (-not $badRoute.Count)
 $tk = $null; $er = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($launchone, [ref]$tk, [ref]$er)
 Check 'launch_one.ps1 parses clean' (-not ($er -and $er.Count))
 $tk = $null; $er = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($relaunch, [ref]$tk, [ref]$er)

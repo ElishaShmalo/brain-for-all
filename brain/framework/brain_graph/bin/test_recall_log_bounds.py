@@ -44,8 +44,11 @@ def main():
     try:
         import subprocess
         repo = os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "brain-repo")
-        blob = subprocess.run(["git", "-C", repo, "show", "65c5995973:12_cognitive_architecture/brain_graph/live/graph_learn.py"],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+        got = subprocess.run(["git", "-C", repo, "show", "65c5995973:12_cognitive_architecture/brain_graph/live/graph_learn.py"],
+                             capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if got.returncode != 0 or not got.stdout.strip():
+            raise RuntimeError("commit 65c5995973 is not in %s" % repo)
+        blob = got.stdout
         p = os.path.join(tempfile.mkdtemp(prefix="gl_old_"), "graph_learn_old.py")
         open(p, "w", encoding="utf-8").write(blob)
         old_learn_fuse = load(p, "learn_old").fuse
@@ -100,10 +103,14 @@ def main():
     check("3 with the bounds, the cut lists give the whole lists' top 10 (%d rows)" % n, n > 0 and same_b == n,
           "%d of %d" % (same_b, n))
     check("4 without them the cut lists differ in some rows (the control can fail)", diff_nb > 0, "%d of %d" % (diff_nb, n))
-    check("5 without bounds the replay is what the previous graph_learn gave, but for the order of equal scores",
-          old_learn_fuse is not None and same_old == n,
-          "%d of %d" % (same_old, n))
-    print("%d of 5 controls pass" % (5 - len(FAILS)))
+    if old_learn_fuse is None:
+        # a brain-repo without that commit (the Mac's) cannot run control 5: said, not counted as a pass or a fail
+        print("SKIP 5: the previous graph_learn (brain-repo commit 65c5995973) is not on this machine")
+    else:
+        check("5 without bounds the replay is what the previous graph_learn gave, but for the order of equal scores",
+              same_old == n, "%d of %d" % (same_old, n))
+    total = 5 if old_learn_fuse is not None else 4
+    print("%d of %d controls pass" % (total - len(FAILS), total))
     return 1 if FAILS else 0
 
 

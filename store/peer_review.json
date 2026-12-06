@@ -63,7 +63,7 @@
   },
   "arxiv:0908.2925": {
    "status": "journal",
-   "venue": "arXiv: Combinatorics",
+   "venue": "Advances in Mathematics",
    "doi": "10.1016/J.AIM.2010.06.021",
    "evidence": "Semantic Scholar",
    "title": "On the optimality of the Arf invariant formula for graph polynomials"
@@ -700,7 +700,7 @@
   },
   "urn:masters-brain:paper:janssen-schaub-schmittmann-1989-short-time": {
    "status": "journal",
-   "venue": "Zeitschrift f�r Physik B Condensed Matter",
+   "venue": "Zeitschrift für Physik B Condensed Matter",
    "doi": "10.1007/bf01319383",
    "evidence": "source entry's stated venue; Crossref",
    "title": "New universal short-time scaling behaviour of critical relaxation processes"

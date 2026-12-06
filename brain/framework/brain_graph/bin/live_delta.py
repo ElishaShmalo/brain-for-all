@@ -616,8 +616,15 @@ def update(now=None):
             os.remove(tmp)
         except OSError:
             pass
-    olds = sorted(glob.glob(os.path.join(LIVE, "delta_*.sqlite")))
-    for p in olds[:-KEEP_FILES]:
+    # by write time, and never the file just written: the names are local time, so after a clock step back (DST) the
+    # new file sorted first and was the one removed
+    def _mt(p):
+        try:
+            return os.path.getmtime(p)
+        except OSError:
+            return 0.0
+    olds = sorted((p for p in glob.glob(os.path.join(LIVE, "delta_*.sqlite")) if os.path.basename(p) != name), key=_mt)
+    for p in olds[:max(0, len(olds) - (KEEP_FILES - 1))]:
         try:
             os.remove(p)                    # a rebuilt cache; a reader holding it open keeps it until it closes
         except OSError:

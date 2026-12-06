@@ -26,9 +26,11 @@ API = "https://en.wikipedia.org/api/rest_v1/page/summary/"
 UA = "math-brain-population/1.0 (local research corpus; polite rate with backoff)"
 RATE_S = 2.2
 MAX_RETRIES = 3
-# the inbox beside this repository (or MATH_BRAIN_INBOX)
-_INBOX = os.environ.get("MATH_BRAIN_INBOX") or os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "math-brain-inbox")
+# the inbox: MATH_BRAIN_INBOX, else brain-data/inbox in this repository, else math-brain-inbox beside it
+_REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_INBOX = os.environ.get("MATH_BRAIN_INBOX") or next(
+    (p for p in (os.path.join(_REPO, "brain-data", "inbox"),) if os.path.isdir(p)),
+    os.path.join(os.path.dirname(_REPO), "math-brain-inbox"))
 OUT_DIR = os.path.join(_INBOX, "wikipedia-harvester")
 MAX_STATEMENT = 1200
 MIN_STATEMENT = 80
@@ -260,7 +262,7 @@ def already_harvested() -> set[str]:
     import glob
 
     done: set[str] = set()
-    for path in glob.glob(OUT_DIR + r"\*.json") + glob.glob(OUT_DIR + r"\*.part"):
+    for path in glob.glob(os.path.join(OUT_DIR, "*.json")) + glob.glob(os.path.join(OUT_DIR, "*.part")):
         try:
             data = json.load(open(path, encoding="utf-8"))
             done.update(e["logical_name"] for e in data.get("entries", []))
@@ -357,7 +359,7 @@ def main() -> int:
             "entries": chunk,
             "relations": [],
         }
-        out_path = f"{OUT_DIR}\\bundle_{n:03d}.part"
+        out_path = os.path.join(OUT_DIR, f"bundle_{n:03d}.part")
         with open(out_path, "w", encoding="utf-8") as fh:
             json.dump(draft, fh, indent=1)
         print(f"wrote {out_path}: {len(chunk)} entries")

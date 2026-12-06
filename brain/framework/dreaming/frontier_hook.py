@@ -127,11 +127,13 @@ def _save(session8, st):
 
 
 def _prune(now):
-    """Drop other sessions' state older than STATE_TTL_S; cheap, and only when a delivery happens."""
+    """Drop other sessions' state older than STATE_TTL_S (and temp files a crash left): after a delivery, and when a
+    receiver re-reads its mesh task. Pruning only after a delivery left 713 files, 526 past the TTL, on a machine
+    where nothing had been delivered."""
     try:
         for name in os.listdir(STATE_DIR):
             p = os.path.join(STATE_DIR, name)
-            if name.endswith(".json") and now - os.path.getmtime(p) > STATE_TTL_S:
+            if name.endswith((".json", ".tmp")) and now - os.path.getmtime(p) > STATE_TTL_S:
                 os.remove(p)
     except Exception:
         pass
@@ -211,6 +213,7 @@ def _top200_part(text, task, st, now, brief_fn=None):
         h = hashlib.md5(body.encode("utf-8", "replace")).hexdigest()[:12]   # hash() is salted per process
         if last.get("hash") == h:
             seen[row] = {"at": now, "hash": h}
+            st["_unsaved"] = True        # the new time must reach the state file, or every later call rebuilds it
             continue
         seen[row] = {"at": now, "hash": h}
         if "No dossier yet" in body[:400]:
@@ -242,6 +245,8 @@ def decide(data, now=None, digest_mod=None):
         top = _top200_part(text, (st.get("mesh") or {}).get("task") or "", st, now)
     except Exception:
         top = ""
+    if st.pop("_unsaved", False) and not top:
+        _save(receiver, st)
     if top:
         _save(receiver, st)
         _log(now, receiver, ["top200"], len(top), "folder")
@@ -266,6 +271,7 @@ def decide(data, now=None, digest_mod=None):
         mesh = {"checked": now, "task": fd.mesh_task(session8, runtime)}
         st["mesh"] = mesh
         dirty = True
+        _prune(now)
     else:
         dirty = False
     named = fd.programs_of([mesh.get("task") or ""])

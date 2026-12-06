@@ -28,30 +28,33 @@ them, or they will modify the checkout you are testing.
 
 Discovered by reading the parsers, after four wrong guesses.
 
+Commands here are written `python3`; on Windows type `python` instead.
+
 ```
 # memory: build an index, then query it
-python dreaming/bm25.py build                  # NOT --build
-python dreaming/bm25.py query "some words"
-python dreaming/brain.py recall "some words"
+python3 dreaming/bm25.py build                  # NOT --build
+python3 dreaming/bm25.py query "some words"
+python3 dreaming/brain.py recall "some words"
 
 # agent mesh: claims are the point - a second agent must be refused
-python mesh/agent_mesh.py hello  --agent A --runtime claude --task "..."
-python mesh/agent_mesh.py claim  --agent A --resource topic:x --purpose "..." --mode exclusive
-python mesh/agent_mesh.py claim  --agent B --resource topic:x --purpose "..." --mode exclusive   # exit 3
-python mesh/agent_mesh.py release --agent A --resource topic:x
-python mesh/agent_mesh.py bye    --agent A --summary "..."      # --summary is required
+python3 mesh/agent_mesh.py hello  --agent A --runtime claude --task "..."
+python3 mesh/agent_mesh.py claim  --agent A --resource topic:x --purpose "..." --mode exclusive
+python3 mesh/agent_mesh.py claim  --agent B --resource topic:x --purpose "..." --mode exclusive   # exit 3
+python3 mesh/agent_mesh.py release --agent A --resource topic:x
+python3 mesh/agent_mesh.py bye    --agent A --summary "..."      # --summary is required
 
 # global workspace: broadcast and the shared intent ledger
-python workspace/global_workspace/workspace.py --db DB post --agent A \
+python3 workspace/global_workspace/workspace.py --db DB post --agent A \
     --kind found --body "..." --salience 4                      # --kind and --body, not --text
-python workspace/global_workspace/workspace.py --db DB stream
-python workspace/global_workspace/workspace.py --db DB intent-add --agent A --goal "..."
-python workspace/global_workspace/workspace.py --db DB intents
+python3 workspace/global_workspace/workspace.py --db DB stream
+python3 workspace/global_workspace/workspace.py --db DB intent-add --agent A --goal "..."
+python3 workspace/global_workspace/workspace.py --db DB intents
 
-# math brain
-python -m math_brain.cli init DB
-python -m math_brain.cli add-claim DB "statement" --kind theorem --domain optimization
-python -m math_brain.cli recall DB "query"
+# math brain: the package is in mathbrain/src, which is not on the path from framework/
+# (PowerShell: $env:PYTHONPATH = "mathbrain/src" once, then the commands without the prefix)
+PYTHONPATH=mathbrain/src python3 -m math_brain.cli init DB
+PYTHONPATH=mathbrain/src python3 -m math_brain.cli add-claim DB "statement" --kind theorem --domain optimization
+PYTHONPATH=mathbrain/src python3 -m math_brain.cli recall DB "query"
 ```
 
 `post --kind` accepts doing, found, decided, need, warning, done. `add-claim --kind` accepts

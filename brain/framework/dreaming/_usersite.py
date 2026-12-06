@@ -15,14 +15,16 @@ same way, so the same re-add applies when a package was installed with pip --use
 import os
 import sys
 
+_cands = []
 if os.name == "nt":
-    _p = os.path.join(os.path.expanduser("~"), "AppData", "Roaming", "Python",
-                      "Python%d%d" % sys.version_info[:2], "site-packages")
-else:
-    try:
-        import site
-        _p = site.getusersitepackages()
-    except Exception:
-        _p = ""
-if _p and os.path.isdir(_p) and _p not in sys.path:
-    sys.path.append(_p)
+    _cands.append(os.path.join(os.path.expanduser("~"), "AppData", "Roaming", "Python",
+                               "Python%d%d" % sys.version_info[:2], "site-packages"))
+try:
+    import site
+    # on Windows too: a Microsoft Store Python keeps its user site under %LOCALAPPDATA%\Packages\...\LocalCache
+    _cands.append(site.getusersitepackages())
+except Exception:
+    pass
+for _p in _cands:
+    if _p and os.path.isdir(_p) and _p not in sys.path:
+        sys.path.append(_p)

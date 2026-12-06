@@ -50,11 +50,24 @@ from math_brain.rendering import claim_hypotheses, claim_view, render_parts
 from math_brain.store import STORE_SCHEMA_VERSION, ResearchStore, StoreSchemaError
 
 # Two directories up from this file is the checkout root, so the default store
-# resolves in any clone without a home directory appearing in the source.
-STORE = Path(os.environ.get(
-    "MATH_BRAIN_STORE",
-    str(Path(__file__).resolve().parents[2] / "local" / "population" /
-        "brain.sqlite3")))
+# resolves in any clone without a home directory appearing in the source. The brain's own
+# variable is MATHBRAIN_STORE (settings env, math_recall), so it is read too; and the
+# framework (framework/mathbrain/src) and runtime (local/runtime/mathbrain/src) copies sit
+# four and five directories below the brain root, where the store is.
+def _default_store() -> Path:
+    env = os.environ.get("MATH_BRAIN_STORE") or os.environ.get("MATHBRAIN_STORE")
+    if env:
+        return Path(env)
+    here = Path(__file__).resolve()
+    roots = [p for i, p in enumerate(here.parents) if i in (2, 4, 5)]
+    for root in roots:
+        candidate = root / "local" / "population" / "brain.sqlite3"
+        if candidate.exists():
+            return candidate
+    return roots[0] / "local" / "population" / "brain.sqlite3"
+
+
+STORE = _default_store()
 
 EXIT_MEASURED, EXIT_CANNOT_OPEN, EXIT_EMPTY, EXIT_NONE_IN_SCOPE = 0, 2, 3, 4
 
@@ -161,10 +174,18 @@ def _fail(args: argparse.Namespace, status: str, message: str) -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--store", default=str(STORE))
-    ap.add_argument("--budget", type=int, default=320, help="max_text_chars at the live hook")
+    ap.add_argument("--budget", type=int, default=320,
+                    help="max_text_chars to render at (the live hook renders at MATHBRAIN_MAX_STATEMENT_CHARS, "
+                         "480 unless set)")
     ap.add_argument("--worst", type=int, default=10)
     ap.add_argument("--json", action="store_true", help="print one machine-readable result")
     args = ap.parse_args(argv)
+    if not args.json:
+        # titles and values carry Greek letters and math symbols; a piped stdout on Windows is cp1252
+        try:
+            sys.stdout.reconfigure(errors="backslashreplace")
+        except (AttributeError, ValueError):
+            pass
 
     try:
         with ResearchStore.open_read_only(args.store) as store:
@@ -192,7 +213,9 @@ def main(argv: list[str] | None = None) -> int:
         total += 1
         # rendered as the live hook renders it: a claim through its own statement and assumptions
         statement, assumptions = parts.get(n.id, ("", ()))
-        view = claim_view(n, statement, assumptions) if assumptions else n
+        # the hook renders every claim with a row through claim_view (math_sense _claim_view), which also folds in
+        # the node's metadata conditions; rendering only claims with assumptions measured another text
+        view = claim_view(n, statement, assumptions) if n.id in parts else n
         hypotheses = claim_hypotheses(assumptions)
         if hypotheses:
             a_carrying += 1

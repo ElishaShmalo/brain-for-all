@@ -246,15 +246,34 @@ def seed_tickets(problem_id: str = "furstenberg_x2x3") -> list[ProofTicket]:
                          f"Available: {list(SEEDS_BY_PROBLEM)}")
     out = []
     for tid, stmt in seeds:
+        # Ticket ids are global in the store and every problem's seeds are L1..Ln: when L1 already belongs to another
+        # problem, this problem's seed is "<problem>.L1" (a fresh L1 was refused as a stale revision, or would have
+        # overwritten the other problem's ticket).
         existing = load_ticket(tid)
         if existing is not None and existing.problem_id == problem_id:
             out.append(existing)
             continue
+        qualified = load_ticket(f"{problem_id}.{tid}")
+        if qualified is not None and qualified.problem_id == problem_id:
+            out.append(qualified)
+            continue
+        if existing is not None:
+            tid = f"{problem_id}.{tid}"
         t = ProofTicket(ticket_id=tid, problem_id=problem_id, statement_informal=stmt)
         t.log("seed", "created", "from problem card")
         save_ticket(t)
         out.append(t)
     return out
+
+
+def _problem_ticket(problem_id: str, ticket_id: str) -> ProofTicket | None:
+    """The ticket of this problem the navigator named: its id, or a seed's short name (L1) when the seed carries the
+    problem's name (seed_tickets). A ticket of another problem is not returned."""
+    for tid in (ticket_id, f"{problem_id}.{ticket_id}"):
+        ticket = load_ticket(tid)
+        if ticket is not None and ticket.problem_id == problem_id:
+            return ticket
+    return None
 
 
 # --- Main loop ---
@@ -280,8 +299,8 @@ def run(problem_id: str, max_rounds: int, mock: bool) -> dict:
                 # Pull blockers from the most recent referee_finding so Formalizer can repair.
                 for e in reversed(t.evidence):
                     if e.kind == "referee_finding":
-                        for iss in (e.metadata or {}).get("issues", []):
-                            if iss.get("severity") == "blocker":
+                        for iss in (e.metadata or {}).get("issues") or []:
+                            if isinstance(iss, dict) and iss.get("severity") == "blocker":
                                 referee_blockers.append(iss.get("description", ""))
                         break
             ticket_summary.append({
@@ -318,7 +337,8 @@ def run(problem_id: str, max_rounds: int, mock: bool) -> dict:
             summary["events"].append({"round": round_idx, "warn": "navigator returned no JSON",
                                       "text": nav_text[:300]})
             break
-        target = (dispatch.get("target") or "").strip().lower()
+        # model JSON: a field of another type (a number, a list, null) must not end the run in a traceback
+        target = str(dispatch.get("target") or "").strip().lower()
         # Normalize common variants the LLM emits.
         target_aliases = {
             "counterexample hunter": "counterexample", "counterexample_hunter": "counterexample",
@@ -326,8 +346,11 @@ def run(problem_id: str, max_rounds: int, mock: bool) -> dict:
         }
         target = target_aliases.get(target, target)
         ticket_id = dispatch.get("ticket_id")
-        instruction = dispatch.get("instruction", "")
-        ticket = load_ticket(ticket_id) if ticket_id else None
+        ticket_id = str(ticket_id) if ticket_id not in (None, "") else None
+        instruction = dispatch.get("instruction") or ""
+        if not isinstance(instruction, str):
+            instruction = json.dumps(instruction, ensure_ascii=False)
+        ticket = _problem_ticket(problem_id, ticket_id) if ticket_id else None
         summary["events"].append({"round": round_idx, "dispatch": dispatch,
                                   "nav_cost_usd": round(nav_cost, 4)})
         # Live progress output (otherwise stdout is buffered until end).
@@ -351,8 +374,11 @@ def run(problem_id: str, max_rounds: int, mock: bool) -> dict:
                                      if e.kind == "referee_finding"), None)
                 blockers = []
                 if last_referee:
-                    for iss in (last_referee.metadata or {}).get("issues", []):
-                        blockers.append(f"[{iss.get('severity')}] {iss.get('description')}")
+                    for iss in (last_referee.metadata or {}).get("issues") or []:
+                        if isinstance(iss, dict):
+                            blockers.append(f"[{iss.get('severity')}] {iss.get('description')}")
+                        else:
+                            blockers.append(str(iss))
                 extra = ("\n\n--- PRIOR LEAN STATEMENT (REFUTED) ---\n"
                          + ticket.statement_lean
                          + "\n\n--- REFEREE BLOCKERS (must address) ---\n"
@@ -456,8 +482,10 @@ def run(problem_id: str, max_rounds: int, mock: bool) -> dict:
         else:
             summary["events"].append({"round": round_idx, "warn": f"unknown target {target}"})
 
-        # Settlement check
-        all_settled = all(t.verdict not in (Verdict.OPEN,) for t in list_tickets(problem_id))
+        # Settlement check: the navigator's own stop rule. refuted_by_referee goes back to the formalizer for repair,
+        # so it is not settled, and neither is a latex_* review verdict.
+        settled = (Verdict.LEAN_VERIFIED, Verdict.CERTIFICATE_VERIFIED, Verdict.DISPROVEN, Verdict.NEEDS_HUMAN)
+        all_settled = all(t.verdict in settled for t in list_tickets(problem_id))
         if all_settled:
             summary["events"].append({"round": round_idx, "halt": "all tickets settled"})
             break

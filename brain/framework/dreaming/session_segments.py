@@ -48,7 +48,11 @@ def _scan(text):
     except Exception:
         # transcripts carry pasted keys; without the scanner no note is written
         raise SystemExit("refused: scan_secrets.py is not importable beside this file")
-    return scan(text)
+    try:
+        return scan(text)
+    except re.error:
+        # scan_secrets' patterns need Python 3.11 (possessive quantifiers); refuse as for a missing scanner
+        raise SystemExit("refused: scan_secrets.py needs Python 3.11 or newer to compile its patterns")
 
 
 def clean(s):

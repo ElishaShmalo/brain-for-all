@@ -97,6 +97,10 @@ def read_chain(tool_name, text):
 WORD = re.compile(r"[A-Za-z][A-Za-z0-9_.:/\\-]{1,63}")
 STOP = frozenset("the a an and or of to in on for by is are was were be this that with from as at do not never".split())
 OP_WORDS = "delete remove erase write edit change modify overwrite push publish release deploy launch start run execute invoke send message email upload download".split()
+# The prohibition's own words ("not", "never", the "don" of "don't") and bare quantifiers name no object. Left in
+# a clause's scope they kept an object-less prohibition ("Do not push.") from ever firing, and the word "not" in an
+# action could match one.
+SCOPE_FREE_WORDS = "not never don must should without any anything everything all".split()
 
 
 def keyed(key: bytes, domain: str, value: object) -> str:
@@ -308,7 +312,12 @@ def _mark_review_nag(session_hmac: str, windows: dict[str, str]) -> None:
         if not locked:
             return
         try:
-            state = json.loads(state_path.read_text(encoding="utf-8"))
+            try:
+                state = json.loads(state_path.read_text(encoding="utf-8"))
+            except (FileNotFoundError, ValueError):
+                # No drift state yet (only a scored progress call wrote it): start it here, or no stamp is ever
+                # kept and the line repeats on every tool call until one does.
+                state = {"schema": DRIFT_STATE_SCHEMA, "entries": {}}
             if state.get("schema") != DRIFT_STATE_SCHEMA:
                 return
             nags = state.setdefault("review_nags", {})
@@ -368,6 +377,7 @@ def main() -> int:
         op, progress, text = operation(str(data.get("tool_name") or "unknown"), data.get("tool_input") or {})
         action_features = features(key, text)
         op_features = {"lexh:" + keyed(key, "lexeme", word)[:24] for word in OP_WORDS}
+        free_features = {"lexh:" + keyed(key, "lexeme", word)[:24] for word in SCOPE_FREE_WORDS}
         violations = []
         support_scores: dict[str, float] = {}
         bloom_policy = body.get("bloom") or {}
@@ -377,13 +387,15 @@ def main() -> int:
             contracts = body.get("contracts", {}).get(project, ())
             best_overlap = 0.0
             for clause in contracts:
-                scope = {item for item in clause.get("features") or () if item.startswith("lexh:")} - op_features
+                scope = ({item for item in clause.get("features") or () if item.startswith("lexh:")} - op_features
+                         - free_features)
                 clause_lex = {item for item in clause.get("features") or () if item.startswith("lexh:")}
                 if clause_lex:
                     best_overlap = max(best_overlap, len(clause_lex & action_features) /
                                        float(max(1, min(len(clause_lex), len(action_features)))))
                 if (op in set(clause.get("forbidden_ops") or ()) and (progress or op == "read")
-                        and (not scope or scope & action_features)):
+                        and ((scope & action_features) if scope else (clause_lex & op_features))):
+                    # object-less: only a clause that names an operation ("Do not push.") applies everywhere
                     violations.append((project, clause["clause_id"]))
             encoded_bloom = (body.get("support_blooms") or {}).get(project)
             if encoded_bloom and body.get("support_clause_counts", {}).get(project) and action_features:
@@ -403,9 +415,21 @@ def main() -> int:
                   % ("BLOCKED" if policy.get("deny_exact_negative") else "WARNING", len(violations),
                      ", ".join("%s %d" % item for item in sorted(per_project.items())))]
                  if violations else [])
+        # The stale-cache and no-contract lines go through the review line's per-session cooldown too: the hourly
+        # runner defers while the owner works, so a stale cache stayed stale for hours and its line rode on every
+        # tool call. "contracts" holds a list per active project, so it is true even with no clause at all: the
+        # no-contract line now needs one clause somewhere.
+        notices = {}
         if stale:
+            notices["[stale-cache]"] = str(body.get("built_at"))
+        if progress and any(body.get("contracts", {}).values()) and not projects:
+            notices["[no-contract]"] = "unmatched"
+        if notices:
+            show = _review_nag_due(session_hmac, notices, float(policy.get("review_nag_cooldown_seconds", 3600)))
+            notices = {key: window for key, window in notices.items() if key in show}
+        if "[stale-cache]" in notices:
             lines.append("[prompt-contract] Signed contract cache is stale (%.0f seconds); exact checks used the last verified generation, but irreversible work should wait for hourly reconciliation." % cache_age)
-        if progress and body.get("contracts") and not projects:
+        if "[no-contract]" in notices:
             lines.append("[prompt-contract] No signed project contract matched this session or working directory; mutation coverage is unresolved. Reconcile project classification before irreversible work.")
         lines.extend("[prompt-contract] The current progress action is weakly connected to every open clause for %s. Re-read the prompt contract and reconnect the next action; persistent divergence is scored by the hourly graph." % project
                      for project in drift_due)
@@ -439,8 +463,10 @@ def main() -> int:
         sys.stdout.write(json.dumps({"hookSpecificOutput": output}, ensure_ascii=False))
         sys.stdout.flush()
         _mark_delivered(session_hmac, drift_due)
-        if due:
-            _mark_review_nag(session_hmac, due_windows)
+        stamped = dict(due_windows) if due else {}
+        stamped.update(notices)
+        if stamped:
+            _mark_review_nag(session_hmac, stamped)
     except Exception:
         sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
             "additionalContext": "[prompt-contract] Signed hot cache validation failed; avoid irreversible work until reconciliation."}}))

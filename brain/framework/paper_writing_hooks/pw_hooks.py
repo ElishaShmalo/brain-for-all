@@ -906,6 +906,8 @@ def f27(d):
 def f29(d):
     out = []
     for ln, s in d.sentences():
+        if s.count("&") >= 2:
+            continue        # a table or alignment body (cells split by &) is not a sentence to split
         w = len(C.plain(s).split())
         if w > 45:
             out.append((w, ln, s))
@@ -1180,7 +1182,7 @@ def f62(d):
     out, seen = [], set()
     for f in (folder,):
         for pat in SIDE:
-            for p in glob.glob(os.path.join(f, pat))[:6]:
+            for p in glob.glob(os.path.join(glob.escape(f), pat))[:6]:    # a [ or * in the folder name is literal
                 if p in seen or not os.path.isfile(p) or os.path.getsize(p) > 400000:
                     continue
                 seen.add(p)
@@ -1364,7 +1366,8 @@ def c71(ch, p, ctx):
 
 def c72(ch, p, ctx):
     d = ctx.get("dir") or ""
-    if not d or os.path.normcase(os.path.abspath(d)).startswith(os.path.normcase(os.path.abspath(SUB_DIR))):
+    sub = os.path.normcase(os.path.abspath(SUB_DIR))    # inside the record's folder, not a sibling sharing its prefix
+    if not d or (os.path.normcase(os.path.abspath(d)) + os.sep).startswith(sub.rstrip(os.sep) + os.sep):
         return None
     try:
         hit = [f for f in os.listdir(d) if re.match(r"(?i)submissions?[._-]|submission_(?:log|record|history)|where_submitted", f)]

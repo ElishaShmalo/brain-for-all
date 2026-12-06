@@ -39,7 +39,9 @@ from collections import Counter, defaultdict
 
 HOME = os.path.expanduser("~")
 DR = os.path.dirname(os.path.abspath(__file__))
-CLAUDE_DIR = os.path.join(HOME, ".claude", "projects", os.environ.get("BRAIN_SLUG", "default"))
+# Every Claude project folder: Claude Code files a session under the slug of the folder it started in, so the home
+# folder's slug alone (BRAIN_SLUG) held almost none of them and the ledger saw no transcript at all.
+CLAUDE_DIR = os.path.join(HOME, ".claude", "projects")
 CODEX_DIR = os.path.join(HOME, ".codex", "sessions")
 SURFACED = os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming", "surfaced.tsv")
 RETRIEVALS = os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "dreaming", "retrievals.tsv")
@@ -77,7 +79,7 @@ _RANKED_RECALL = re.compile(
 )
 _QUOTED_MD = re.compile(r"[\"']([^\"'\r\n]*?\.md)[\"']", re.I)
 _BARE_MD = re.compile(
-    r"(?<![A-Za-z0-9_])((?:[A-Za-z]:|~|\$HOME|\$env:USERPROFILE|\.\.?)[^\s;|,\"']*?\.md)\b",
+    r"(?<![A-Za-z0-9_])((?:[A-Za-z]:|~|\$HOME|\$env:USERPROFILE|\.\.?|/)[^\s;|,\"']*?\.md)\b",
     re.I,
 )
 _COMMAND_DQ = re.compile(r"\bcommand\s*:\s*(\"(?:\\.|[^\"\\])*\")", re.I | re.S)
@@ -136,6 +138,9 @@ def _cache_take(path, cutoff, end, stats, prefix):
         st = os.stat(path)
     except Exception:
         return None
+    # rows were kept only from the window the entry was scanned with: a wider window must read the file again
+    if not _covers(entry, cutoff):
+        return None
     if entry.get("size") == st.st_size and entry.get("mtime") == st.st_mtime:
         rows = _window_rows(entry.get("rows", []), cutoff, end)
         _CACHE["new"][path] = entry
@@ -161,6 +166,14 @@ def _cache_take(path, cutoff, end, stats, prefix):
             "pending": dict((k, tuple(v)) for k, v in (entry.get("pending") or {}).items())}
 
 
+def _covers(entry, cutoff):
+    """True when the entry's rows reach back at least to cutoff (None: all history)."""
+    if "cutoff" not in entry:
+        return False
+    have = entry["cutoff"]
+    return have is None or (cutoff is not None and have <= cutoff)
+
+
 def _window_rows(cached_rows, cutoff, end):
     rows = []
     for row in cached_rows:
@@ -183,14 +196,14 @@ def _tail_sha(fh, pos):
     return hashlib.sha256(fh.read(pos - lo)).hexdigest()[:16]
 
 
-def _cache_put(path, rows, mark=None, nrows=None, pending=None, fh=None, partial=False):
+def _cache_put(path, rows, mark=None, nrows=None, pending=None, fh=None, partial=False, cutoff=None):
     if not _CACHE["enabled"]:
         return
     try:
         st = os.stat(path)
     except Exception:
         return
-    entry = {"size": st.st_size, "mtime": st.st_mtime, "rows": [dict(r) for r in rows]}
+    entry = {"size": st.st_size, "mtime": st.st_mtime, "rows": [dict(r) for r in rows], "cutoff": cutoff}
     if mark is not None and fh is not None:
         try:
             scanned = fh.seek(0, 2) if partial else fh.tell()
@@ -637,13 +650,13 @@ def scan_claude(paths, cutoff=None, end=None):
                     handle(line_no, raw)
             except ScanBudgetExceeded:
                 # keep what this file got through, so the next run resumes here, not at byte 0
-                _cache_put(path, rows[start:], mark, None, pending, fh, partial=True)
+                _cache_put(path, rows[start:], mark, None, pending, fh, partial=True, cutoff=cutoff)
                 raise
             nrows, pend_at_mark = len(rows) - start, dict(pending)
             tail = mark.pop("tail", None)
             if tail is not None:
                 handle(*tail)
-            _cache_put(path, rows[start:], mark, nrows, pend_at_mark, fh)
+            _cache_put(path, rows[start:], mark, nrows, pend_at_mark, fh, cutoff=cutoff)
     stats["claude_rows"] = len(rows)
     return rows, stats
 
@@ -713,7 +726,7 @@ def scan_codex(paths, cutoff=None, end=None):
                             _text_content(payload.get("output")), call_epoch, call_session, "codex",
                             "brain_cli_codex", path, call_line, call_id,
                         ))
-        _cache_put(path, rows[start:])
+        _cache_put(path, rows[start:], cutoff=cutoff)
     stats["codex_rows"] = len(rows)
     return rows, stats
 
@@ -937,6 +950,10 @@ def _args(argv):
 def main(argv=None):
     args = _args(sys.argv[1:] if argv is None else argv)
     missing_roots = [path for path in (args.claude_dir, args.codex_dir) if not os.path.isdir(path)]
+    if args.codex_dir == CODEX_DIR and args.codex_dir in missing_roots:
+        # a machine that never ran Codex has no rollouts to read; the Claude and hook rows are still written
+        missing_roots.remove(args.codex_dir)
+        print("build_memory_access: no Codex sessions folder (%s); scanning Claude and hook rows only" % CODEX_DIR)
     if missing_roots:
         print("build_memory_access: required transcript root missing: %s" %
               ", ".join(os.path.abspath(path) for path in missing_roots))
@@ -947,7 +964,7 @@ def main(argv=None):
     # Claude subagents carry the parent sessionId in their own nested transcripts. Excluding them
     # erased most delegated Read/shell activity from the typed ledger while claiming actor coverage.
     claude_paths = _discover(args.claude_dir, True, cutoff)
-    codex_paths = _discover(args.codex_dir, True, cutoff)
+    codex_paths = _discover(args.codex_dir, True, cutoff) if os.path.isdir(args.codex_dir) else []
     _DEADLINE[0] = now + args.max_seconds if args.max_seconds > 0 else None
     if args.cache:
         _cache_load(args.cache)

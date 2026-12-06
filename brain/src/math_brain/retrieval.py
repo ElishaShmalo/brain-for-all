@@ -7,6 +7,7 @@ import math
 import os
 import re
 import unicodedata
+import urllib.parse
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from enum import StrEnum
@@ -703,7 +704,7 @@ def _store_generation(sidecar_path) -> str | None:
     if not os.path.isfile(store):
         return None
     try:
-        db = sqlite3.connect("file:%s?mode=ro" % store.replace("\\", "/"), uri=True)
+        db = sqlite3.connect("file:%s?mode=ro" % urllib.parse.quote(store.replace("\\", "/"), safe="/:"), uri=True)
         try:
             row = db.execute("SELECT max(created_at) FROM nodes").fetchone()
         finally:
@@ -870,7 +871,7 @@ def load_signal_db(path) -> bool:
         if not os.path.exists(path):
             return False
         import sqlite3
-        _SIGNAL_DB = sqlite3.connect("file:%s?mode=ro" % str(path).replace(os.sep, "/"), uri=True)
+        _SIGNAL_DB = sqlite3.connect("file:%s?mode=ro" % urllib.parse.quote(str(path).replace(os.sep, "/"), safe="/:"), uri=True)
         return True
     except Exception:
         _SIGNAL_DB = None
@@ -1666,7 +1667,10 @@ def retrieve(
     # family's members apart, and measured 2026-09-24 it moved the stored answer off first place on 8 of 40 such
     # locate questions that the lexical and tuple channels had right. MATH_BRAIN_SEMANTIC_MAX_NUMBERS (default 1)
     # is the most separate numbers a question may carry and still get the channel.
-    _max_numbers = int(os.environ.get("MATH_BRAIN_SEMANTIC_MAX_NUMBERS", "1") or 1)
+    try:
+        _max_numbers = int(os.environ.get("MATH_BRAIN_SEMANTIC_MAX_NUMBERS", "1") or 1)
+    except ValueError:
+        _max_numbers = 1
     _semantic_on = _semantic.enabled() if semantic_weight is None else semantic_weight > 0
     if _semantic_on and len(re.findall(r"\d+", query or "")) <= _max_numbers:
         try:

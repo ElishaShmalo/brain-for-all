@@ -80,7 +80,9 @@ def setup(root):
 
 
 def py(dr, home, code_or_argv):
-    env = dict(os.environ, HOME=home, BRAIN_SLUG="-brain-folder", PYTHONUTF8="1", JUDGED_INBOX=os.path.join(dr, "judged_inbox"))
+    # USERPROFILE too: on Windows expanduser reads it, not HOME
+    env = dict(os.environ, HOME=home, USERPROFILE=home, BRAIN_SLUG="-brain-folder", PYTHONUTF8="1",
+               JUDGED_INBOX=os.path.join(dr, "judged_inbox"))
     for k in ("INSTINCTS_OFF_PATH", "HEED_PATTERNS_PATH"):
         env.pop(k, None)
     argv = code_or_argv if isinstance(code_or_argv, list) else ["-c", code_or_argv]

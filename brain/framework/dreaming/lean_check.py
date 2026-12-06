@@ -294,7 +294,8 @@ def main(argv=None):
         receipt = check_source(raw, source_path=args.file, target=args.target,
                                reviewed_sha256=args.reviewed_sha256, timeout=args.timeout,
                                use_mathlib=not args.core)
-    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, ImportError) as exc:
+        # ImportError: psutil (optional at install) is missing - a setup failure, exit 2, not a Lean rejection (exit 1)
         print('SETUP_UNVERIFIED:', str(exc))
         if not _built(PROJECT):
             print('The Lean check is not set up: brain.py kit setup lean (kits/lean/SETUP.md).')

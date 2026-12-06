@@ -48,6 +48,10 @@ TOKEN = re.compile(r"[a-zA-Z][a-zA-Z0-9_]{2,}")
 MIN_FIRE_RATE = 0.40
 MIN_MISTAKE_RATE = 0.08
 MIN_TOPICS = 1500
+# 6 Dec (the owner's call, Q50 of the sweep): these three floors were sized on the source corpus and this brain sits
+# under two of them (1190 topics, 3% mistake-class fires on 6 Dec). They are reported, as BELOW, and no longer fail the
+# gate, so a FAIL verdict means one of the other checks failed. GATE_FLOORS_FAIL=1 makes them fail again.
+FLOOR_MISS = "FAIL" if os.environ.get("GATE_FLOORS_FAIL") == "1" else "BELOW"
 RACE_WORKERS = 8
 RACE_ROUNDS = 3
 
@@ -834,7 +838,7 @@ def check_keyword_artifact():
     record(
         "artifact",
         "topic count",
-        "PASS" if len(members) >= MIN_TOPICS else "FAIL",
+        "PASS" if len(members) >= MIN_TOPICS else FLOOR_MISS,
         "%d topics (floor %d)" % (len(members), MIN_TOPICS),
     )
 
@@ -1142,13 +1146,13 @@ def check_recall(n_prompts):
         record(
             "recall",
             "fire rate",
-            "PASS" if rate >= MIN_FIRE_RATE else "FAIL",
+            "PASS" if rate >= MIN_FIRE_RATE else FLOOR_MISS,
             "%.0f%% of %d (floor %.0f%%)" % (rate * 100, len(on), MIN_FIRE_RATE * 100),
         )
         record(
             "recall",
             "mistake-class fire rate",
-            "PASS" if mistake_rate >= MIN_MISTAKE_RATE else "FAIL",
+            "PASS" if mistake_rate >= MIN_MISTAKE_RATE else FLOOR_MISS,
             "%.0f%% (floor %.0f%%)" % (mistake_rate * 100, MIN_MISTAKE_RATE * 100),
         )
         lost = [a for a, b in zip(off, on) if a and not b]
@@ -1206,10 +1210,11 @@ def main():
     fails = [item for item in results if item[2] == "FAIL"]
     incomplete = [item for item in results if item[2] == "INCOMPLETE"]
     new = [item for item in results if item[2] == "NEW"]
+    below = [item for item in results if item[2] == "BELOW"]
     print(
-        "\n%d checks: %d pass, %d FAIL, %d INCOMPLETE, %d NEW"
-        % (len(results), len(results) - len(fails) - len(incomplete) - len(new), len(fails),
-           len(incomplete), len(new))
+        "\n%d checks: %d pass, %d FAIL, %d INCOMPLETE, %d NEW, %d BELOW a floor (reported, not failed)"
+        % (len(results), len(results) - len(fails) - len(incomplete) - len(new) - len(below), len(fails),
+           len(incomplete), len(new), len(below))
     )
     if fails:
         print("VERDICT: FAIL")

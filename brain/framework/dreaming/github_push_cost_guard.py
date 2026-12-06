@@ -265,6 +265,27 @@ DEFAULT_PRIVATE_PATTERNS = [
 PRIVATE_TEXT_SCAN_CAP = 40 * 1024 * 1024        # bytes of diff read; past it the push is refused as unscanned
 
 
+def pushed_commits(remote_url, local_sha, remote_sha, cwd=None):
+    """Revision arguments for every commit a push publishes: local_sha, less the remote's tip when this clone has it
+    and less what the tracking branches of the remote pushed to already hold. One net diff is not enough: an earlier
+    commit of the push, or a line one commit adds and a later one removes, is published in the history all the same.
+    Tracking branches of OTHER remotes are not subtracted (a commit on a private remote is not on the public one), and
+    a push with none of its own is read from the root."""
+    rev = [local_sha, "--not"]
+    if remote_sha != ZERO and git("cat-file", "-e", remote_sha + "^{commit}", cwd=cwd)[0] == 0:
+        rev.append(remote_sha)
+    rc, out = git("config", "--get-regexp", r"^remote\..*\.(url|pushurl)$", cwd=cwd)
+    names = []
+    for row in (out.splitlines() if rc == 0 else []):
+        key, _, url = row.partition(" ")
+        name = key[len("remote."):key.rfind(".")]
+        if name and name not in names and (url.strip() == remote_url or name == remote_url
+                                           or (repo_slug(url) and repo_slug(url) == repo_slug(remote_url))):
+            names.append(name)
+    rev.extend("--remotes=%s/*" % n for n in names)
+    return rev
+
+
 def private_text_rx(env):
     """The deny-list: BRAIN_PRIVATE_TEXT_PATTERNS names a file of regular expressions, one per line."""
     path = str(env.get("BRAIN_PRIVATE_TEXT_PATTERNS", "")).strip()
@@ -295,6 +316,7 @@ def private_text_check(remote_url, lines, env=None, cwd=None):
                        "(%r); nothing reaches %s unscanned." % (exc, slug)]
     if rx is None:
         return True, []
+    notes = []
     for line in lines:
         parts = line.split()
         if len(parts) != 4:
@@ -302,29 +324,47 @@ def private_text_check(remote_url, lines, env=None, cwd=None):
         local_ref, local_sha, remote_ref, remote_sha = parts
         if local_sha == ZERO:
             continue
-        base = push_base(local_sha, remote_ref, remote_sha, cwd=cwd)
-        args = ["diff", "-U0", "--no-color", "--no-renames", "--no-ext-diff", base, local_sha] if base else \
-            ["show", "-U0", "--no-color", "--format=", local_sha]
-        p = subprocess.run(["git"] + args, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        # every commit of the push, each against its first parent (merges too), not one net diff
+        head = ["log", "-p", "-U0", "--no-color", "--no-renames", "--no-ext-diff", "--diff-merges=first-parent",
+                "--format=%x00%H"]
+        rev = pushed_commits(remote_url, local_sha, remote_sha, cwd=cwd)
+        p = subprocess.run(["git"] + head + rev, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                            creationflags=0x08000000 if os.name == "nt" else 0)
         if p.returncode != 0:
             log("REFUSE private-text %s %s: diff failed" % (slug, remote_ref))
             return False, ["[push-privacy] REFUSED: could not read the diff of this push to %s; nothing private may "
                            "reach it unscanned." % slug]
+        # A FIRST PUSH OVER THE CAP IS NOT REFUSED (6 Dec 2026, the owner's "no" to keeping that, Q7 of the sweep).
+        # With no remote tip and no tracking ref to subtract, the whole history is read; when that passes the cap,
+        # the pushed commit alone is read, as before 6 Dec, and the message says the history was not.
+        if len(p.stdout) > PRIVATE_TEXT_SCAN_CAP and rev == [local_sha, "--not"]:
+            log("first push %s %s: history %d bytes over cap; reading the pushed commit only" % (slug, remote_ref,
+                                                                                                 len(p.stdout)))
+            notes.append("[push-privacy] first push to %s: its history is %d MB, past the %d MB scan, so only the "
+                         "pushed commit was scanned." % (slug, len(p.stdout) >> 20, PRIVATE_TEXT_SCAN_CAP >> 20))
+            p = subprocess.run(["git"] + head + ["-1", local_sha], cwd=cwd, stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, creationflags=0x08000000 if os.name == "nt" else 0)
+            if p.returncode != 0:
+                log("REFUSE private-text %s %s: diff failed" % (slug, remote_ref))
+                return False, ["[push-privacy] REFUSED: could not read the diff of this push to %s; nothing private "
+                               "may reach it unscanned." % slug]
         if len(p.stdout) > PRIVATE_TEXT_SCAN_CAP:
             log("REFUSE private-text %s %s: diff %d bytes over cap" % (slug, remote_ref, len(p.stdout)))
             return False, ["[push-privacy] REFUSED: this push to %s adds %d MB, more than the %d MB the privacy scan "
                            "reads. Push it in smaller pieces." % (slug, len(p.stdout) >> 20,
                                                                   PRIVATE_TEXT_SCAN_CAP >> 20)]
-        hits, path = [], "?"
+        hits, path, commit = [], "?", ""
         for raw in p.stdout.decode("utf-8", "replace").split("\n"):
+            if raw.startswith("\x00"):
+                commit, path = raw[1:13] + " ", "?"
+                continue
             if raw.startswith("+++ "):
                 path = raw[6:] if raw.startswith("+++ b/") else raw[4:]
                 continue
             if raw.startswith("+") and not raw.startswith("+++"):
                 m = rx.search(raw)
                 if m:
-                    hits.append("    %s: %r" % (path, m.group(0)))
+                    hits.append("    %s%s: %r" % (commit, path, m.group(0)))
                     if len(hits) >= 12:
                         break
         if hits:
@@ -333,7 +373,7 @@ def private_text_check(remote_url, lines, env=None, cwd=None):
                            "Remove it and push again. If a hit is reviewed and safe (a deny-list pattern quoted in "
                            "documentation, say): ALLOW_PRIVATE_TEXT=1 git push ..." % (slug, "\n".join(hits))]
         log("allow private-text-clean %s %s" % (slug, remote_ref))
-    return True, []
+    return True, notes
 
 
 def decide(remote_url, lines, env=None, cwd=None):
@@ -547,6 +587,23 @@ def selftest():
         PUBLIC.add("example-org/brain-public")
         check("private text: decide refuses a public-repository push that leaks",
               not decide(pub, line(home_leak), env=guard, cwd=repo)[0])
+        # every commit of a push is read, not one net diff
+        tip3 = commit_text("a lemma\n", parent=commit_text("a proof\n", parent=home_leak))
+        check("private text: a new branch whose earlier commit leaks is refused",
+              not private_text_check(pub, line(tip3, remote=ZERO, ref="refs/heads/x"), guard, cwd=repo)[0])
+        check("private text: a leak added and removed again in one push is refused",
+              not private_text_check(pub, line(commit_text("a theorem and its proof\n", parent=home_leak)), guard,
+                                     cwd=repo)[0])
+        g("remote", "add", "origin", pub)
+        g("update-ref", "refs/remotes/origin/main", home_leak)
+        check("private text: what the pushed-to remote already holds is not read again",
+              private_text_check(pub, line(clean, remote=ZERO, ref="refs/heads/y"), guard, cwd=repo)[0] and
+              private_text_check(pub, line(tip3, remote=ZERO, ref="refs/heads/y"), guard, cwd=repo)[0])
+        g("update-ref", "-d", "refs/remotes/origin/main")
+        g("remote", "add", "dev", "https://github.com/example-org/brain-dev.git")
+        g("update-ref", "refs/remotes/dev/main", home_leak)
+        check("private text: a commit already on another remote is still read",
+              not private_text_check(pub, line(tip3, remote=ZERO, ref="refs/heads/y"), guard, cwd=repo)[0])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("selftest %s: %d/%d" % ("ok" if all(ok) else "FAILED", sum(ok), len(ok)))

@@ -76,7 +76,11 @@ class Store:
         os.environ.update(BRAIN_MEM_DIR=self.mem, BRAIN_BM25_INDEX=os.path.join(self.td, "bm25_index.json.gz"),
                           BRAIN_DOC_EXPANSION="0", BRAIN_RECALL_REFRESH="0", RECALL_REWRITE_NO_LOG="1",
                           BRAIN_RECALL_LOG="1", BRAIN_RECALL_LOG_FULL="1", BRAIN_GRAPH_LAMBDA="0.1",
-                          BRAIN_RECALL_LOG_PATH=os.path.join(self.td, "recall_log.jsonl"))
+                          BRAIN_RECALL_LOG_PATH=os.path.join(self.td, "recall_log.jsonl"),
+                          # the segment-slot log and the recall cache too, or each run appends fixture rows to the live
+                          # segment_slot.jsonl and leaves a cache in recall_fastcache beside brain.py
+                          BRAIN_SEGMENT_SLOT_LOG=os.path.join(self.td, "segment_slot.jsonl"),
+                          BRAIN_RECALL_CACHE_DIR=os.path.join(self.td, "recall_fastcache"))
         if HERE not in sys.path:
             sys.path.insert(0, HERE)
         self.nd = load(os.path.join(HERE, "brain_node_documents.py"), "brain_node_documents")
@@ -125,9 +129,11 @@ def recall(brain_path, tag, env):
             os.environ[k] = v
     try:
         b = load(brain_path, "brain_head_%s" % tag)
-        live = os.path.join(os.path.expanduser("~"), ".claude")
+        # the brain home holds the live store since the 29 Nov move; ~/.claude held it before
+        lives = [os.path.join(os.path.expanduser("~"), ".claude"),
+                 os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}")]
         for where in (b.MEM, sys.modules["bm25"].MEM, sys.modules["bm25"].INDEX):
-            if os.path.abspath(where).lower().startswith(os.path.abspath(live).lower()):
+            if any(os.path.abspath(where).lower().startswith(os.path.abspath(live).lower()) for live in lives):
                 raise SystemExit("REFUSED: the recall under test would read the live store (%s)" % where)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):

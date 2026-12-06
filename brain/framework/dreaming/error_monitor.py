@@ -24,7 +24,7 @@ DEDUP = 120   # seconds; don't re-fire the same signature for this session that 
 # or when the command itself contains the very trigger it "matched" (self-referential).
 # ASYMMETRIC EXCEPTION: a possible-secret hit is NEVER suppressed - a missed leak is catastrophic, a
 # false secret alarm is one cheap message. Better to cry wolf on secrets than ever miss one.
-DISPLAY_CMD = re.compile(r"^\s*(sudo\s+)?(echo|printf|cat|type|head|tail|ls|dir|grep|rg|egrep|fgrep|"
+DISPLAY_CMD = re.compile(r"^\s*(?:(?:cd|pushd|Set-Location)\s+[^;&|\n]*?\s*(?:;|&&)\s*)*(sudo\s+)?(echo|printf|cat|type|head|tail|ls|dir|grep|rg|egrep|fgrep|"
                          r"findstr|select-string|awk|sed\s+-n|Get-Content|Write-Output|Write-Host|less|more)\b", re.I)
 # The brain's own introspection output states signature words BY DESIGN (ERN_LEARNING.md's header,
 # ern_learn's summary line, this hook's own injection quoted back in a transcript). Matching those
@@ -98,6 +98,16 @@ _GUESSED_FIELD = re.compile(r"KeyError: ['\"]|IndexError: list index out of rang
                             r"Cannot index into a null array")
 
 
+_SECRET_AT_REST = re.compile(r"sk-[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----"
+                             r"|\b\d{8,10}:[A-Za-z0-9_-]{35}\b"
+                             r"|(?<=://)[^/\s@]+(?=@)")       # the user:token part of a URL
+
+
+def _mask(text):
+    """Secrets masked before a ledger row is at rest."""
+    return _SECRET_AT_REST.sub("<masked>", text or "")
+
+
 def main():
     if any(a in ("-h", "--help") for a in sys.argv[1:]):
         # Discovery is not execution: this script writes, so a help request must
@@ -157,19 +167,20 @@ def main():
                 # whose output quotes a traceback) can never be tuned against ground truth - the
                 # ledger stored only cmds, so real-vs-mention was unmeasurable (2026-07-08). Secrets
                 # are masked before the snippet is at rest; everything else is already local-only.
-                snip = re.sub(r"sk-[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----"
-                              r"|\b\d{8,10}:[A-Za-z0-9_-]{35}\b", "<masked>", resp)[:200]
+                snip = _mask(resp)[:200]
+                # the command is masked too (a token in a push URL), and before the cut, so no part of one is kept
                 with io.open(os.path.join(HERE, "outcomes.jsonl"), "a", encoding="utf-8") as of:
                     of.write(json.dumps({"ts": time.time(), "sig": fresh, "tool": data.get("tool_name", ""),
                                          "session": sess,
-                                         "cmd": (((data.get("tool_input", {}) or {}).get("command", "")) or "")[:160],
+                                         "cmd": _mask(cmd)[:160],
                                          "resp": snip}) + "\n")
         except Exception:
             pass
         ctx = ("[unconscious] that just felt wrong - the last result shows " + "; ".join(fresh) +
                ". Post-error slowing: stop, read what actually happened, and fix it before the next "
                "step - don't build on a broken result. (If a secret leaked, do NOT push it.)")
-        sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse",
+        sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": data.get("hook_event_name")
+                                                            or "PostToolUse",
                                                             "additionalContext": ctx}}))
     except Exception:
         return

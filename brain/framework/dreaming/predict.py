@@ -56,11 +56,14 @@ def parse(mem_dir=MEM_DEFAULT):
             p = None
         claim = ""
         # the claim is the longest bare (key-less) segment
-        bare = [s.strip() for s in parts[1:] if ":" not in s.split(" ")[0]]
+        bare = [s.strip() for s in parts[1:] if ":" not in s.strip().split(" ")[0]]
         if bare:
             claim = max(bare, key=len)
+        outcome = (_field(parts, "outcome") or "").lower()
+        # an annotated outcome ("miss - the reason") is that outcome
+        oc = re.match(r"(hit|miss|void)\b", outcome)
         bets.append(dict(id=bid, done=(m.group(1) == "x"), scope=_field(parts, "scope") or "?",
-                         p=p, by=_field(parts, "by"), outcome=(_field(parts, "outcome") or "").lower(),
+                         p=p, by=_field(parts, "by"), outcome=oc.group(1) if oc else outcome,
                          claim=claim))
     return bets
 
@@ -96,6 +99,8 @@ def lint(bets):
             problems.append("%s: outcome:%s but checkbox still [ ]" % (b["id"], b["outcome"]))
         elif b["done"] and b["outcome"] in ("hit", "miss") and b["p"] is None:
             problems.append("%s: resolved %s but p missing/unparseable - unscoreable" % (b["id"], b["outcome"]))
+        elif b["outcome"] and b["outcome"] not in ("hit", "miss", "void"):
+            problems.append("%s: outcome %r is not hit, miss or void - unscored" % (b["id"], b["outcome"][:40]))
         if not re.match(r"^[a-z][a-z0-9_-]{1,15}$", b["scope"] or ""):
             problems.append("%s: malformed scope: field (%r...) - swallows the claim and garbles calibration"
                             % (b["id"], (b["scope"] or "?")[:40]))
@@ -282,6 +287,8 @@ def main():
                     "brain/PREDICTIONS.md.")
     ap.add_argument("memory_dir", nargs="?", default=MEM_DEFAULT,
                     help="directory containing PREDICTIONS.md (default: %(default)s)")
+    ap.add_argument("--views-dir", default="",
+                    help="also write PREDICTIONS.md here (the Mac dream passes local/brain-views, which the wake reads)")
     ap.add_argument("--dry-run", action="store_true",
                     help="score and report, but write no derived files")
     a = ap.parse_args()
@@ -297,6 +304,13 @@ def main():
         print("dry-run: %d bets parsed from %s; no files written" % (len(bets), mem))
         return
     write_outputs(bets, cal, problems)
+    # 6 Dec 2026: the Mac wake reads PREDICTIONS.md from local/brain-views, and this wrote it only to the brain-repo
+    # view folder, so the wake's forecast section was always empty there
+    if a.views_dir and os.path.isdir(a.views_dir):
+        import shutil
+        src = os.path.join(BRAIN_DEFAULT, "PREDICTIONS.md")
+        if os.path.exists(src):
+            shutil.copyfile(src, os.path.join(a.views_dir, "PREDICTIONS.md"))
     openb = sum(1 for b in bets if not b["done"])
     res = sum(1 for b in bets if b["brier"] is not None)
     calstr = ", ".join(f"{k}={v['bias']}" for k, v in cal.items()) or "no resolved bets yet"

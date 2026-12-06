@@ -163,8 +163,13 @@ def _wake_command() -> str:
     home = Path(os.environ.get("USERPROFILE") or str(Path.home()))
     wake = home / "{{BRAIN_PARENT}}" / "{{BRAIN_NAME}}" / "local" / "runtime" / "dreaming" / "codex_wake.py"
     if os.name == "nt":
-        return r'C:\Python314\python.exe -B "%s"' % (wake,)
-    # posix: there is no C:\Python314; the interpreter running this guard is the one the hooks use.
+        # the interpreter running this guard, not one machine's C:\Python314 (CARRY 101); a path with a space
+        # needs PowerShell's call operator, which the Codex shell on Windows is
+        exe = sys.executable or "python"
+        if " " in exe:
+            return '& "%s" -B "%s"' % (exe, wake)
+        return '%s -B "%s"' % (exe, wake)
+    # posix: the interpreter running this guard is the one the hooks use.
     return "%s -B %s" % (shlex.quote(sys.executable or "python3"), shlex.quote(str(wake)))
 
 

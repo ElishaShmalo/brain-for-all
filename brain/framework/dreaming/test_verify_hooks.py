@@ -89,6 +89,8 @@ def gate_cases(gate_path):
     g.STATE = os.path.join(td, "state.json")
     g.LOG = os.path.join(td, "log.jsonl")
     g.SHADOW = os.path.join(td, "no_shadow")
+    if hasattr(g, "TURN_CACHE"):   # the turn cache too, or each fixture transcript leaves a file beside the gate
+        g.TURN_CACHE = os.path.join(td, "turns")
     n = [0]
 
     def run(steps, final, session=None, runtime="claude", payload_final=False, active=False, prompt="do the work",

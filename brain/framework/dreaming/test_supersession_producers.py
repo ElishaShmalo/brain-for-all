@@ -59,12 +59,23 @@ class SupersessionProducerTests(unittest.TestCase):
             % (NEW, NEW, OLD, OLD), encoding="utf-8")
         self.old_env = os.environ.get("BRAIN_SUPERSEDED_INDEX")
         os.environ["BRAIN_SUPERSEDED_INDEX"] = str(self.ledger)
+        # live state the producers would otherwise touch: remember() starts a detached vector refresh in the live
+        # runtime, score_corpus replaces the lexical cache beside salience.py, and fok_probe writes a query memo
+        self.old_refresh = os.environ.get("BRAIN_REMEMBER_REFRESH")
+        os.environ["BRAIN_REMEMBER_REFRESH"] = "0"
+        self.old_lex = salience._LEX_CACHE
+        salience._LEX_CACHE = str(self.root / "cache" / "salience_lexical_counts.pkl")
 
     def tearDown(self):
         if self.old_env is None:
             os.environ.pop("BRAIN_SUPERSEDED_INDEX", None)
         else:
             os.environ["BRAIN_SUPERSEDED_INDEX"] = self.old_env
+        if self.old_refresh is None:
+            os.environ.pop("BRAIN_REMEMBER_REFRESH", None)
+        else:
+            os.environ["BRAIN_REMEMBER_REFRESH"] = self.old_refresh
+        salience._LEX_CACHE = self.old_lex
         self.tmp.cleanup()
 
     def test_routes_frontmatter_ledger_and_fail_open(self):
@@ -171,8 +182,13 @@ class SupersessionProducerTests(unittest.TestCase):
             "DREAM_TYPE": "sws",
             "PYTHONIOENCODING": "utf-8",
         })
+        # dream.py scores salience in its own process: its lexical cache is pointed into the temp folder before the
+        # script runs, or the agenda replaces the cache beside salience.py with this fixture's two memories
+        run_dream_py = ("import runpy, sys, salience; salience._LEX_CACHE = sys.argv.pop(1); sys.argv.pop(0); "
+                        "runpy.run_path(sys.argv[0], run_name='__main__')")
         proc = subprocess.run(
-            [sys.executable, str(HERE / "dream.py"), str(self.mem), str(out)],
+            [sys.executable, "-c", run_dream_py, str(self.root / "cache" / "salience_lexical_counts.pkl"),
+             str(HERE / "dream.py"), str(self.mem), str(out)],
             cwd=str(HERE), env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         agenda = out.read_text(encoding="utf-8")
@@ -230,6 +246,7 @@ class SupersessionProducerTests(unittest.TestCase):
 
         old_mem, old_sal, old_state = fok_probe.MEM, fok_probe.SAL, fok_probe.FONK_STATE
         old_know = fok_probe.KNOW_STATE
+        old_memo = getattr(fok_probe, "FOK_MEMO_DIR", None)
         old_stdin = sys.stdin
         try:
             bm25.BM25 = FixtureBM25
@@ -237,6 +254,7 @@ class SupersessionProducerTests(unittest.TestCase):
             fok_probe.SAL = str(sal_path)
             fok_probe.FONK_STATE = str(self.root / "fonk.json")
             fok_probe.KNOW_STATE = str(self.root / "fok_knowing.json")
+            fok_probe.FOK_MEMO_DIR = str(self.root / "fok_memo")
             sys.stdin = io.StringIO(json.dumps({
                 "hook_event_name": "UserPromptSubmit",
                 "prompt": "Which exact verified terminal crash recovery roots and safe protocol structure?",
@@ -250,6 +268,8 @@ class SupersessionProducerTests(unittest.TestCase):
             bm25.BM25 = live_bm25
             fok_probe.MEM, fok_probe.SAL, fok_probe.FONK_STATE = old_mem, old_sal, old_state
             fok_probe.KNOW_STATE = old_know
+            if old_memo is not None:
+                fok_probe.FOK_MEMO_DIR = old_memo
             # Each BM25 keeps its postings sidecar open; on Windows tearDown cannot remove the temp folder while it is
             # (PermissionError on bm25_index.json.gz.postings...sqlite, 13 Nov 2026). Close what this fixture opened.
             for bm in opened:

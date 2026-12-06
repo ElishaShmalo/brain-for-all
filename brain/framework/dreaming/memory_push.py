@@ -15,8 +15,9 @@ What goes up, per memory file (BRAIN_MEM_DIR, else the folder spread_recall.py n
     new           a dated name (slug ends _YYYY_MM_DD or carries a _YYYYMMDDTHHMMSS stamp) not at the target
     fast-forward  differs at the target, and the target still holds the version this computer last synced
     superset      differs at the target, and every line there is kept here or extended by a line here
-Anything else that differs is HELD and listed: both sides changed it, and a merge is a person's or an agent's job,
-not this script's. A file must have been still for --still seconds (default 120) so a half-edited memory waits.
+A file unchanged here since this computer last synced it is not sent, even when the target copy changed: that change
+was made on another computer. Anything else that differs is HELD and listed: both sides changed it, and a merge is a
+person's or an agent's job, not this script's. A file must have been still for --still seconds (default 120) so a half-edited memory waits.
 Never sent: upper-case index files (MEMORY.md and the like, each computer's own), undated names not already at the
 target (blank template seeds), files of 2 MB or more, files the secret scan flags. Nothing at the target is deleted.
 A listing that lacks over 10% of the names this computer synced before (or, with no history, an empty listing
@@ -123,7 +124,14 @@ class RepoTarget:
         try:
             link = os.path.join(stage, *self.folder.split("/"))
             os.makedirs(os.path.dirname(link), exist_ok=True)
-            os.symlink(os.path.abspath(mem), link)
+            try:
+                os.symlink(os.path.abspath(mem), link)
+            except OSError:
+                # Windows refuses a symlink without Developer Mode or admin rights (WinError 1314): copy the named
+                # files instead (push_paths_api reads only the paths it is given under --root)
+                os.makedirs(link, exist_ok=True)
+                for n in names:
+                    shutil.copyfile(os.path.join(mem, n), os.path.join(link, n))
             r = subprocess.run([sys.executable, os.path.join(HERE, "push_paths_api.py"), "--repo", self.repo,
                                 "--branch", self.branch, "--root", stage, "--message", message]
                                + ["%s/%s" % (self.folder, n) for n in names],
@@ -189,6 +197,8 @@ def plan(mem, remote, local, synced, target, now, still=120):
             send[n] = "new"
         elif synced.get(n) == remote[n]:
             send[n] = "fast-forward"
+        elif synced.get(n) == sha:
+            continue   # unchanged here since the last sync and changed at the target: the change is theirs, send nothing
         else:
             try:
                 ok = covered(lines(target.read_blob(remote[n])), lines(read_bytes(os.path.join(mem, n))))

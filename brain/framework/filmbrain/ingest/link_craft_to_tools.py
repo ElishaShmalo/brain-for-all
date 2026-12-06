@@ -13,7 +13,9 @@ wrong edge in a reference is worse than a missing one.
 import os
 import sys
 
-sys.path.insert(0, os.environ.get("FILMBRAIN_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# the code is imported from beside this file; FILMBRAIN_ROOT says where the store lives (fb_store.py),
+# which may be a folder that holds only the store
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fb_store import Store
 
 # craft concept -> the things on this machine that actually do it.
@@ -104,8 +106,12 @@ def main():
             missing += 1
             continue
         if not t:
-            # the harvest may name it slightly differently; try a search
-            cand = s.search(tool.rsplit(".", 1)[-1], limit=3, kind="param")
+            # the harvest may name it slightly differently; try a search, but take a hit only
+            # from the same tool (same id prefix) with the same last name: a text match on
+            # "render" or "camera" elsewhere is exactly the fuzzy edge this file refuses
+            last, prefix = tool.rsplit(".", 1)[-1], tool.split(".", 1)[0] + "."
+            cand = [c for c in s.search(last, limit=10, kind="param")
+                    if c["id"].startswith(prefix) and c["id"].rsplit(".", 1)[-1] == last]
             if cand:
                 t = cand[0]
                 tool = t["id"]
@@ -122,4 +128,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Discovery is not execution: this script writes the store, so a help request must exit
+    # before any work.
+    if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
+        print(__doc__ or os.path.basename(__file__))
+        raise SystemExit(0)
     main()
