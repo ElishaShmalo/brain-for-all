@@ -11,18 +11,17 @@ Each rule is marked with where it comes from: **[the author's rule]**, **[editor
 
 ## Why these exist
 
-11 Nov 2026. Probability Theory and Related Fields declined "Extreme least singular values with
-redundancy, radial ensembles, and quantitative stability of phase retrieval" on a quick opinion.
+A journal declined one of the author's papers on a quick opinion.
 The referee called the result significant and still said no, for three reasons that are one reason:
 
-1. the introduction did not say what was new against his own earlier paper (the square case);
+1. the introduction did not say what was new against the author's own earlier paper;
 2. a lemma of that earlier paper was reprinted where it should have been cited;
 3. the paper "does not appear to have undergone a thorough editing process", with one paragraph
-   quoted as the sample: a list of four labels ("marked-row construction", "two-normal estimate",
-   "good-overlap/bad-overlap decomposition", "stability base"), none defined before page 12, opened
+   quoted as the sample: a list of four labels ("pinned-column construction", "two-norm estimate",
+   "near-pair/far-pair decomposition", "anchor bound"), none defined before page 12, opened
    by "The present paper does not use the r = 0 theorem as a black box."
 
-An earlier referee (RMTA-D-26-00088) had said the same in other words: "generic and mechanical",
+An earlier referee, at another journal, had said the same in other words: "generic and mechanical",
 wanted "a more author-driven presentation".
 
 ## The author's standing requests
@@ -102,7 +101,7 @@ When the earlier paper is the author's own, this is the first thing an editor ch
 ### What every posted paper carries [the author's rule]
 - The funding statement and the AI acknowledgment; a paper without them is not finished (W51).
   A paper the author has ruled should carry none gets a file `NO_AI_DECLARATION` beside its .tex.
-- The finished grant NSF OISE-2401227 is not acknowledged in new work (W53).
+- A finished grant is not acknowledged in new work (W53; list your ended grants as one regex in PW_ENDED_GRANTS).
 - The Google Cloud education-credits sentence comes out of the acknowledgements
   and funding text (W73, reported, not a MUST). A posted paper gets its source
   and public repository fixed now and its hosted PDF at the next version.

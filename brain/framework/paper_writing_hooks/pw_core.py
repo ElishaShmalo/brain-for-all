@@ -36,7 +36,7 @@ OWN_INDEX = os.path.join(HERE, "own_index.json")
 MAX_OUT = 9000          # the harness hands the model at most 10,000 characters of one hook's output
 MAX_TEX = 5000000       # a longer paper is read up to here and the output says so; a file is never skipped for size
 TEXT_ON = ("draft", "compile", "publish", "submit")
-# The referee's reasons (PTRF, 11 Nov 2026) were all of this kind: what the introduction says is new, in which words,
+# The referee's reasons were all of this kind: what the introduction says is new, in which words,
 # against which earlier paper. These print right after the MUST findings and count at the push gate (W49).
 INTRO_GROUP = ("W16", "W17", "W19", "W21", "W08", "W09", "W11", "W12")
 MUST_TAG = "MUST: "      # a finding of a "should" hook that is a MUST in this place starts with this

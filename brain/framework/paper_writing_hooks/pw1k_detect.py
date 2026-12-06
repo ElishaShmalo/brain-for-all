@@ -1219,17 +1219,35 @@ def fn_self_cite_share(doc):
 
 
 # ---------------------------------------------------------------- declarations
+def _standing_funders():
+    # The funders every one of the user's funding paragraphs names: PW_STANDING_FUNDERS="label=regex;label=regex".
+    out = []
+    for part in os.environ.get("PW_STANDING_FUNDERS", "").split(";"):
+        if "=" not in part:
+            continue
+        w, rx = (x.strip() for x in part.split("=", 1))
+        try:
+            re.compile(rx)
+        except re.error:
+            continue
+        if w and rx:
+            out.append((w, rx))
+    return out
+
+
 def fn_funding_complete(doc):
     if _isbib(doc):
+        return None
+    funders = _standing_funders()
+    if not funders:
         return None
     u = _back(doc, r"Acknowledge?ments?|Funding")
     if not u:
         return None
     t = doc.raw[u[0]:u[1]]
-    if not re.search(r"101041711|European Research Council|\bERC\b|Simons", t):
+    if not any(re.search(rx, t) for _, rx in funders):
         return None
-    miss = [w for w, rx in (("ERC grant 101041711", r"101041711"), ("the Simons Foundation", r"Simons"),
-                            ("Google", r"Google")) if not re.search(rx, t)]
+    miss = [w for w, rx in funders if not re.search(rx, t)]
     if not miss:
         return None
     return (u[0], "missing " + _lst(miss, 4))

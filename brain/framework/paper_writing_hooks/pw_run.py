@@ -71,7 +71,7 @@ def _gate(raw):
 
 
 BAD = r"""\documentclass{amsart}
-\title{Extreme least singular values with redundancy, radial ensembles, and quantitative stability of phase retrieval}
+\title{Extreme singular values with sparsity, block structure, and quantitative stability of matrix recovery}
 \begin{document}
 \begin{abstract}
 We prove three things: (i) a law; (ii) a bound; (iii) a rate \cite{a}.
@@ -81,13 +81,13 @@ We prove three things: (i) a law; (ii) a bound; (iii) a rate \cite{a}.
 Random matrices have attracted considerable attention \cite{a,b,c,d,e,f,g}. It is well known that the smallest singular
 value is of order one over the square root of the dimension.
 The present paper does not use the $r=0$ theorem as a black box. The new ingredients are the rectangular hard-edge exponent
-$d_F(r+1)$, a $k=r+1$ marked-row construction, a two-normal estimate for $k$ simultaneous marked constraints, and a
-good-overlap/bad-overlap second-moment decomposition that remains uniform in the moderate range. These additions produce
-the fixed-redundancy laws below and explain exactly how fixed redundancy changes the stability base.
+$d_F(r+1)$, a $k=r+1$ pinned-column construction, a two-norm estimate for $k$ simultaneous pinned constraints, and a
+near-pair/far-pair second-moment decomposition that remains uniform in the moderate range. These additions produce
+the fixed-ratio laws below and explain exactly how a fixed ratio changes the anchor bound.
 Gaussianity is not the true source of the exponent! We found no later paper that draws the conclusion; the first version
 of this paper presented the operator as new. This was re-derived line by line by Claude in a later session. To be clear,
 we do not claim more. Remarkably, this sheds light on the problem, see Lemma~\ref{lem:missing}. TODO check the constant.
-\section{The pair-normal proofs}
+\section{The pair-norm proofs}
 Short.
 \section{Design rule for extra measurements}
 Short too.
@@ -160,7 +160,7 @@ def selftest():
                                "tool_input": {"file_path": os.path.join(tmp, "new", "main.tex"), "content": BAD}})
     want = {"W01", "W02", "W03", "W04", "W05", "W06", "W07", "W08", "W09", "W11", "W12", "W13", "W15", "W16", "W17", "W20",
             "W22", "W23", "W24", "W26", "W34", "W39", "W40", "W41", "W50"}
-    ok("FIRE bad paper written: the PTRF paragraph and the planted faults", want <= got, "missing %s" % sorted(want - got))
+    ok("FIRE bad paper written: the referee's paragraph and the planted faults", want <= got, "missing %s" % sorted(want - got))
     ok("channels draft+start on a new \\documentclass file", ch == {"draft", "start"}, str(ch))
     out = C.render(fired, ch, ctx, len(hooks))
     ok("render names lines, MUST first, and stays under the cap",
@@ -168,10 +168,10 @@ def selftest():
        out.index(" MUST |") < min(x for x in (out.find(" introduction |"), out.find(" should |"), len(out)) if x >= 0),
        "%d chars" % len(out))
     w16 = [f for h, f in fired if h["id"] == "W16"]
-    ok("W16 names the undefined labels of the PTRF paragraph", bool(w16) and "marked-row" in str(w16) and
-       "two-normal" in str(w16), str(w16)[:300])
+    ok("W16 names the undefined labels of the referee's paragraph", bool(w16) and "pinned-column" in str(w16) and
+       "two-norm" in str(w16), str(w16)[:300])
     w17 = [f for h, f in fired if h["id"] == "W17"]
-    ok("W17 sees two-normal and pair-normal as one thing", bool(w17) and "pair-normal" in str(w17), str(w17)[:300])
+    ok("W17 sees two-norm and pair-norm as one thing", bool(w17) and "pair-norm" in str(w17), str(w17)[:300])
     if "--show" in sys.argv:
         print(out)
     # 2. the clean paper is quiet on every text hook
@@ -228,7 +228,7 @@ def selftest():
                          "tool_input": {"command": "git push origin main"}})
     ok("QUIET push from a folder with no paper", not ch and not got, str(ch))
     got, ch, _, _ = ids({"hook_event_name": "PreToolUse", "tool_name": "mcp__claude-in-chrome__navigate", "session_id": "t8",
-                         "tool_input": {"url": "https://www.researchgate.net/publication/411189885_Extreme"}})
+                         "tool_input": {"url": "https://www.researchgate.net/publication/000000000_Example"}})
     ok("QUIET reading a ResearchGate page", not ch, str(ch))
     got, ch, _, _ = ids({"hook_event_name": "PreToolUse", "tool_name": "mcp__claude-in-chrome__navigate", "session_id": "t9",
                          "tool_input": {"url": "https://zenodo.org/uploads/new"}})
@@ -249,7 +249,7 @@ def selftest():
                                         "prompt": "This session is being continued from a previous conversation. referee paper"}),
             ("an unrelated prompt", {"hook_event_name": "UserPromptSubmit", "prompt": "check the backup jobs tonight"}),
             ("a brain memory about a paper", {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {
-                "command": "python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/brain.py remember ptrf_rejection --desc \"referee rejected the paper\""}}),
+                "command": "python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/brain.py remember journal_rejection --desc \"referee rejected the paper\""}}),
             ("ls", {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "ls -la"}}),
             ("a Write of a python file", {"hook_event_name": "PreToolUse", "tool_name": "Write",
                                           "tool_input": {"file_path": "C:/x/y.py", "content": "This paper does not"}}),
@@ -268,7 +268,7 @@ def selftest():
     d = C.Doc(BAD, bad)
     n, mids, n2, iids = H.must_count([d])
     ok("the lint counts MUST findings on the bad paper", n >= 8 and "W01" in mids, "%d %s" % (n, mids))
-    ok("the PTRF paragraph's labels are MUST on the first pages (W16)", "W16" in mids, "%s / %s" % (mids, iids))
+    ok("the referee's paragraph's labels are MUST on the first pages (W16)", "W16" in mids, "%s / %s" % (mids, iids))
     n, mids, n2, iids = H.must_count([C.Doc(GOOD, good)])
     ok("the lint is clean on the good paper", n == 0 and n2 == 0, "%d %s %d %s" % (n, mids, n2, iids))
     # 6. the audit of 12 Nov (F03-F06): a paper in several files, one lemma printed again, a long file, his own

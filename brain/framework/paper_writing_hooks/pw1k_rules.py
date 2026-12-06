@@ -1,5 +1,19 @@
 # -*- coding: utf-8 -*-
 import os
+import re as _re
+
+
+def _env_rx(name):
+    # A regex from the environment; unset or invalid, one that never matches.
+    rx = os.environ.get(name, "").strip()
+    try:
+        _re.compile(rx)
+    except _re.error:
+        rx = ""
+    return rx or r"(?!x)x"
+
+
+_ENDED = _env_rx("PW_ENDED_GRANTS")
 _PRIV_REPOS = os.environ.get("PW1K_PRIVATE_REPOS", "") or "(?!x)x"   # |-separated names of your private repositories
 _PRIV_HOSTS = os.environ.get("PW1K_PRIVATE_HOSTS", "") or "(?!x)x"   # |-separated names of your machines
 """Rule tables for pw1k.py (author an agent, 12 Nov 2026): GLOSS, RX, FN, EVENTS.
@@ -431,7 +445,7 @@ RX = [
     ("R2", r"\\(?:tiny|scriptsize|footnotesize)\b", r"Type size reduced by hand in the body; a table or formula that does not fit is reshaped.", 2),
 
     ("#", "repository and declarations"),
-    ("W", r"OISE[-\s]?2401227", r"The finished grant NSF OISE-2401227 is acknowledged; it is not named in new papers.", 9),
+    ("W", _ENDED, r"A finished grant (PW_ENDED_GRANTS) is acknowledged; it is not named in new papers.", 9),
     ("p", r"\bavailable (?:up)?on (?:reasonable )?request\b|\bfrom the authors? (?:up)?on request\b", r"'Available on request'; put the code and data in the repository and give the address.", 6),
     ("p", r"\b(?:code|data|software|implementation|scripts?|notebooks?) (?:will be|is to be|shall be) (?:released|made (?:publicly )?available|published|open[- ]sourced|uploaded|shared)\b"
           r"|\bwill be (?:released|made available) (?:upon|after|on) (?:publication|acceptance)\b", r"'Code will be released'; release it with the paper and cite the commit.", 6),
@@ -540,7 +554,7 @@ FN = [
     ("fn_bib_journal_mixed", "citations", "One journal is named two ways in the bibliography", 4),
     ("fn_bib_title_case", "citations", "Titles in the bibliography mix title case and sentence case", 3),
     ("fn_self_cite_share", "citations", "Most references are to the author's own work", 4),
-    ("fn_funding_complete", "repository and declarations", "The funding paragraph is missing one of its standing parts (the author's standing list of funders)", 6),
+    ("fn_funding_complete", "repository and declarations", "The funding paragraph is missing one of its standing parts (the funders listed in PW_STANDING_FUNDERS)", 6),
     ("fn_ai_declaration", "repository and declarations", "The AI declaration reads as a diary. It is a short record of which system did what", 7),
     ("fn_data_availability", "repository and declarations", "Computations are reported and no sentence says where the code and output are", 5),
 ]
@@ -591,7 +605,7 @@ EVENTS = [
     ("publish", "A public paper links only public things: no private repository, no internal problem number, no machine or agent name."),
     ("publish", "The posted PDF is the one compiled from the pushed source; rebuild it after the last edit and compare the dates."),
     ("publish", "The declaration says the paper is part of a broader research project on AI proving problems; keep it to that and the list of systems."),
-    ("publish", "The funding paragraph is the standing one; the finished grant NSF OISE-2401227 is not in it."),
+    ("publish", "The funding paragraph is the standing one; a finished grant (PW_ENDED_GRANTS) is not in it."),
     ("publish", "Run python pw1k.py lint FILE once more on the exact file being pushed; a rule of weight 7 or more is fixed before the push."),
     ("publish", "The abstract on the hosting page (GitHub, Zenodo, ResearchGate) is the abstract of the paper, with formulas written so that they read as plain text."),
     ("publish", "Check the code in the repository runs from a clean clone and prints the numbers in the paper."),

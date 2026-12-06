@@ -7,7 +7,7 @@ must (True: paper_lint exits 1), and either pat (a regex, searched line by line)
 min = how many findings before it speaks; skip_decl = lines inside an acknowledgment or declaration section do not count;
 skip_ack = only an acknowledgment or funding section is exempt (a declaration may not narrate the manuscript either).
 
-Where the rules come from: the opinion Probability Theory and Related Fields sent on 11 Nov 2026 (the novelty named in
+Where the rules come from: a journal's opinion on one of the author's papers (the novelty named in
 labels nobody outside the paper knows, old proofs carried over, "does not appear to have undergone a thorough editing
 process"), an earlier referee's "generic and mechanical", and the author's standing rules on papers
 (PAPER_RULES.md).
@@ -320,8 +320,8 @@ COMMON = re.compile(
     r"gaussian|exponential|linear|convex|concave|stable|uniform|normalized|adapted|optimal|sharp|tight|asymptotic|"
     r"negative|positive|zero|trivial|empty|degenerate|singular|random|deterministic|standard|classical|density|"
     r"concentrated|concave|bound|bounds|moments|tails|entries|case)(?:$|/)")
-# Emphasis alone defines nothing: \emph{marked-row construction} is still a bare label. Emphasis followed by what the
-# word means ("a row is \emph{marked} if ...") is a definition.
+# Emphasis alone defines nothing: \emph{pinned-column construction} is still a bare label. Emphasis followed by what the
+# word means ("a column is \emph{pinned} if ...") is a definition.
 DEFCUE = re.compile(r"\bwe call\b|\bcalled\b|\bsaid to be\b|\brefer(?:red)? to as\b|\btermed\b|\bdefin(?:e|ed|es|ition)\b|"
                     r"\bby which we mean\b|\bmeaning (?:that|a|an|the)\b|\bthat is,|\bi\.e\.|\bnamely\b|\bintroduced (?:by|in)\b|"
                     r"\\cite|\bCITE\b|\\(?:emph|textit|textsl)\{[^}]*\}[^.]{0,80}\b(?:if|when|means|denotes|stands for)\b",
@@ -365,7 +365,7 @@ def f16(d):
         out.append((ln, "%s\"%s %s\" is used here and nothing near it says what it is"
                     % (C.MUST_TAG if pos - a < 7000 else "", lab, noun)))
     # a sentence of the abstract or introduction that lists three or more tools by name, hyphenated or not, and neither
-    # cites nor defines any of them (the paragraph the PTRF referee quoted, in any wording)
+    # cites nor defines any of them (the paragraph the referee quoted, in any wording)
     la, lb = d.line_of(a), d.line_of(b)
     got = set(l for l, _ in out)
     for ln, s in sents:
@@ -532,7 +532,7 @@ def f19(d):
     own = own_keys(d) if d.words >= 600 else []
     if own:
         # the paper has an earlier paper by the same author in its references: the introduction must set itself
-        # against it in so many words (the first reason the PTRF editors gave)
+        # against it in so many words (the first reason the editors gave)
         said = False
         for _, s in intro:
             if CMP.search(s) and any(k.strip() in own for m in CITE_KEYS.finditer(s) for k in m.group(1).split(",")):
@@ -801,9 +801,21 @@ def f52(d):
     return out[:6]
 
 
+def _ended_grants():
+    # The user's grants that have ended, as one regex (PW_ENDED_GRANTS, e.g. "ABC[-\s~]*1234567"); unset, W53 is silent.
+    rx = os.environ.get("PW_ENDED_GRANTS", "").strip()
+    try:
+        return re.compile(rx) if rx else None
+    except re.error:
+        return None
+
+
 def f53(d):
+    rx = _ended_grants()
+    if rx is None:
+        return []
     return [(d.nc_line(m.start()), "the finished grant is named: %s" % C.excerpt(d.nc[max(0, m.start() - 40): m.end() + 10], 80))
-            for m in re.finditer(r"OISE[-\s~]*2401227|2401227", d.nc)][:3]
+            for m in rx.finditer(d.nc)][:3]
 
 
 COMMENT_SAYS = re.compile(r"\b(?:TODO|FIXME|XXX)\b|\b(?:Claude|Codex|ChatGPT|GPT-?\d|Gemini|LLM|subagents?|referee agents?|"
@@ -1410,7 +1422,7 @@ TEXT = [
       "citation, under 200 words", fn=f15),
     T(16, "doc", "a label of our own, used before it is defined",
       "the first time a name of ours appears, define it in that sentence or the next, or show the estimate itself; the "
-      "PTRF referee: \"written in terms of jargon that is not explained in the introduction\"", fn=f16),
+      "a referee: \"written in terms of jargon that is not explained in the introduction\"", fn=f16),
     T(17, "doc", "one object under several names",
       "one name per object, everywhere: section titles, appendix titles and running text (a referee's complaint)", fn=f17),
     T(18, "doc", "the same formula defined again and again",
@@ -1423,7 +1435,7 @@ TEXT = [
       "why the earlier argument fails without it", True, pat=P20, skip_ack=True),
     T(21, "doc", "sentences reused from his earlier papers",
       "cite the earlier lemma by number instead of reprinting it; a referee who finds an old lemma verbatim concludes the "
-      "paper is the old one again (PTRF, 11 Nov 2026)", True, fn=f21),
+      "paper is the old one again (a referee's reason)", True, fn=f21),
     T(22, "doc", "the outline looks generated",
       "a mathematics paper has an introduction, preliminaries, the proofs, and at most a short closing section; cut "
       "\"template\", \"design rule\", \"takeaways\", and fold one-page sections into their neighbours", fn=f22),
@@ -1471,7 +1483,7 @@ TEXT = [
       "write the kind the statement has: Lemma~\\ref{lem:...}, Proposition~\\ref{prop:...}; or use \\cref and let the "
       "label decide", fn=f52),
     T(53, "line", "a finished grant in the funding line",
-      "funding lists current support only; NSF OISE-2401227 has ended and is never named", True, fn=f53),
+      "funding lists current support only; a grant that has ended (PW_ENDED_GRANTS) is never named", True, fn=f53),
     T(54, "line", "a comment in the source that talks about the process",
       "delete it: the .tex is public on arXiv and GitHub, and a comment about a model, an audit, an earlier draft or "
       "how the text should sound is read by whoever opens the source", True, fn=f54),
@@ -1641,7 +1653,7 @@ EVENT = [
       "in the last three years, and your recommendation; never submit on your own", on=("submit",)),
     T(45, "event", "pages one to three, read as the referee reads them",
       "before this goes out, answer from the first three pages alone: what is the theorem, what was known, why is the "
-      "extension not routine. If the pages do not answer, rewrite them (the PTRF referee stopped on page 3)",
+      "extension not routine. If the pages do not answer, rewrite them (a referee stopped on page 3)",
       on=("publish", "submit"), cool=3600),
     T(46, "event", "the cover letter and his earlier paper",
       "when the paper extends a paper of his, the letter and the introduction say so in one plain sentence each, with "

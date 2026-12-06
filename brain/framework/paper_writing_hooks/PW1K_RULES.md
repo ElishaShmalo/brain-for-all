@@ -998,7 +998,7 @@ The fault these rules catch most often is one object called by several names.
 
 ## repository and declarations (18)
 
-- P0965 The finished grant NSF OISE-2401227 is acknowledged; it is not named in new papers.
+- P0965 A finished grant (PW_ENDED_GRANTS) is acknowledged; it is not named in new papers.
 - P0966 'Available on request'; put the code and data in the repository and give the address.
 - P0967 'Code will be released'; release it with the paper and cite the commit.
 - P0968 A link to a private repository in a public paper; the reader gets a 404. Point to the public repository of the paper.
@@ -1117,7 +1117,7 @@ The fault these rules catch most often is one object called by several names.
 
 ## repository and declarations (18)
 
-- P1051 The funding paragraph is missing one of its standing parts (the author's standing list of funders)
+- P1051 The funding paragraph is missing one of its standing parts (the funders listed in PW_STANDING_FUNDERS)
 - P1052 The AI declaration reads as a diary. It is a short record of which system did what
 - P1053 Computations are reported and no sentence says where the code and output are
 
@@ -1167,7 +1167,7 @@ The fault these rules catch most often is one object called by several names.
 - P1095 A public paper links only public things: no private repository, no internal problem number, no machine or agent name.
 - P1096 The posted PDF is the one compiled from the pushed source; rebuild it after the last edit and compare the dates.
 - P1097 The declaration says the paper is part of a broader research project on AI proving problems; keep it to that and the list of systems.
-- P1098 The funding paragraph is the standing one; the finished grant NSF OISE-2401227 is not in it.
+- P1098 The funding paragraph is the standing one; a finished grant (PW_ENDED_GRANTS) is not in it.
 - P1099 Run python pw1k.py lint FILE once more on the exact file being pushed; a rule of weight 7 or more is fixed before the push.
 - P1100 The abstract on the hosting page (GitHub, Zenodo, ResearchGate) is the abstract of the paper, with formulas written so that they read as plain text.
 - P1101 Check the code in the repository runs from a clean clone and prints the numbers in the paper.

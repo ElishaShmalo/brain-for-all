@@ -229,6 +229,10 @@ PACKAGE_OWN = {
     "framework/fleet/supervisor/integration_probe.py": "the Mac port (kits/fleet)",
     "framework/dreaming/push_reminder.py": "the live copy's routing text is the owner's own (his mirrors and names); the package says push each repository to its own remote and names <brain>/PUSH_ROUTING.md",
 }
+# The paper-writing hooks: the source's copies carry the original author's grant numbers, journal records and paper
+# title; the package's copies are neutral and read the user's own grants from PW_ENDED_GRANTS and PW_STANDING_FUNDERS.
+for _f in ("PAPER_RULES.md", "PW1K_RULES.md", "pw1k_detect.py", "pw1k_rules.py", "pw_core.py", "pw_hooks.py", "pw_run.py"):
+    PACKAGE_OWN["framework/paper_writing_hooks/" + _f] = "neutral copy: no grant numbers, journal records or paper title"
 
 
 def patch(rel, text):
