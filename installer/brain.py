@@ -7,6 +7,14 @@
     python <brain folder>/brain.py ingest --only masters-brain      land the inbox's bundles (bin/ingest on both systems)
     python <brain folder>/brain.py his <tool> [args]               one library tool on this store (bin/his)
     python <brain folder>/brain.py doctor
+    python <brain folder>/brain.py fix-reports [off|ask|auto|collect]   show or change how fix reports go out
+    python <brain folder>/brain.py report "<title>" --details "<text>" [--error "<text>"] [--fix "<text>"]
+                                         [--file <package file>] [--yes]
+    python <brain folder>/brain.py report list | report send [--yes]
+
+A fix report tells the package's GitHub repository about a bug the brain met in one of the package's files and fixed
+locally. It goes out as a public issue, scrubbed first (home folder, user, brain and partner names, secret-looking
+lines), and only as the user chose at install (local/fix_reports/config.json): off (the default), ask, auto or collect.
 
 A feature is flipped through the switch it already has (features.json, copied into the brain folder at install):
 a flag file, a line in DREAM_STEPS_OFF.txt (keyed by the dream step's name), or on Windows the scheduled task
@@ -228,6 +236,7 @@ def doctor():
     for fid, e in sorted(last.items()):
         if "no switch this tool can flip" in str(e.get("result", "")) and e.get("to") != rows.get(fid, {}).get("state"):
             line(None, "%s: '%s' not applied" % (fid, e.get("to")), "set it by hand (features.json, switch)")
+    line(None, "fix reports", fix_reports_state())
     for f in load()["features"]:
         st = state(f)
         missing = [e for e in f.get("evidence", []) if not e.startswith(("~", "docs/", "kits/"))
@@ -606,9 +615,533 @@ def run_store_tool(argv, ingest):
     return subprocess.call(cmd, cwd=HERE, env=env)
 
 
+# ---- fix reports ----------------------------------------------------------------------------------------------------
+# The user chooses at install (INSTALL.md, "Fix reports"); nothing goes out while the mode is off, the default.
+FIX_MODES = ("off", "ask", "auto", "collect")
+AUTO_PER_DAY = 3                    # auto mode: at most this many reports sent a day; the rest wait in the queue
+FIELD_CAP = {"title": 100, "details": 3000, "error": 2000, "fix": 1500}
+BODY_CAP = 6000                     # an issue body
+LINK_BODY_CAP = 1500                # a prefilled link (browsers and GitHub refuse very long URLs)
+# where the framework installer puts framework subfolders (installer/sync_from_source.py, INSTALLED): a file fixed in
+# the installed place is reported under the package path it came from
+INSTALLED_PLACES = (("local/runtime/dreaming/", "framework/dreaming/"),
+                    ("local/runtime/brain_graph/", "framework/brain_graph/"),
+                    ("local/runtime/fleet/", "framework/fleet/"), ("local/runtime/mathbrain/", "framework/mathbrain/"),
+                    ("local/framework-tree/", "framework/"))
+TOP_FILES = {"brain.py": "installer/brain.py", "jobs.json": "installer/jobs.json", "features.json": "features.json"}
+# used when the framework's own secret scanner (framework/dreaming/scan_secrets.py) cannot be loaded, and always
+# alongside it
+FALLBACK_SECRETS = (
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
+    r"\bgh[pousr]_[A-Za-z0-9]{20,}", r"github_pat_[A-Za-z0-9_]{20,}",
+    r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_\-]{16,}",
+    r"AKIA[0-9A-Z]{16}", r"xox[baprs]-[A-Za-z0-9-]{10,}", r"AIza[0-9A-Za-z_\-]{30,}",
+    r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}",
+    r"(?i)\bbearer\s+[A-Za-z0-9._~+/\-]{16,}",
+    r"(?i)(api[_-]?key|secret|token|passw(or)?d|credential)['\"]?\s*[:=]\s*\S{8,}",
+    r"[A-Za-z][A-Za-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@",
+    r"(?i)\bauthorization\s*:\s*\S+\s+\S{8,}",
+    # base64 after "Basic": a digit, + or / in it, or = padding (so "basic configuration" stays)
+    r"(?i)\bbasic\s+(?:(?=[A-Za-z0-9+/]*[0-9+/])[A-Za-z0-9+/]{12,}={0,2}|[A-Za-z0-9+/]{12,}={1,2})",
+)
+# words too common to stand in for a name (a brain called "brain" is not private, and scrubbing it would garble text)
+GENERIC_NAMES = {"brain", "brains", "mind", "minds", "home", "user", "users", "test", "projects", "documents",
+                 "desktop", "your", "partner", "the", "and", "laptop", "macbook", "local", "localhost", "computer",
+                 "workstation", "win", "mac", "imac", "macmini", "pro", "air", "research", "work", "code", "src"}
+
+
+def fr_dir():
+    return os.path.join(HERE, "local", "fix_reports")
+
+
+def fr_config():
+    try:
+        with io.open(os.path.join(fr_dir(), "config.json"), encoding="utf-8") as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        cfg = {}
+    if cfg.get("mode") not in FIX_MODES or (cfg.get("mode") != "off" and not cfg.get("repo")):
+        cfg["mode"] = "off"
+    return cfg
+
+
+def fr_write(name, data):
+    os.makedirs(fr_dir(), exist_ok=True)
+    p = os.path.join(fr_dir(), name)
+    tmp = p + ".tmp"
+    with io.open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        if isinstance(data, list):
+            f.write("".join(json.dumps(x) + "\n" for x in data))
+        else:
+            f.write(json.dumps(data, indent=1) + "\n")
+    os.replace(tmp, p)
+
+
+def fr_read(name):
+    out = []
+    try:
+        for ln in io.open(os.path.join(fr_dir(), name), encoding="utf-8"):
+            try:
+                out.append(json.loads(ln))
+            except ValueError:
+                pass
+    except OSError:
+        pass
+    return out
+
+
+def quiet_run(cmd, **kw):
+    """A child process with its output captured and, on Windows, no console window."""
+    import subprocess
+    if os.name == "nt":
+        kw["creationflags"] = kw.get("creationflags", 0) | 0x08000000      # CREATE_NO_WINDOW
+    if "input" not in kw:
+        kw.setdefault("stdin", subprocess.DEVNULL)
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", **kw)
+
+
+def parse_github(url):
+    """owner/name of a GitHub remote URL (https, ssh or scp form), or None for any other host."""
+    m = re.match(r"^(?:https?://(?:[^@/\s]+@)?github\.com/|ssh://git@github\.com(?::\d+)?/|git@github\.com:)"
+                 r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/*$", (url or "").strip(), re.I)
+    return "%s/%s" % (m.group(1), m.group(2)) if m else None
+
+
+def repo_from_remote(pkg):
+    """The GitHub repository the package clone at `pkg` came from (its origin remote), or None."""
+    if not pkg or not os.path.isdir(pkg):
+        return None
+    try:
+        # the package folder must be the top of its own clone: git walks up, so a package unpacked inside some
+        # other repository (a dotfiles home, another project) would otherwise report that repository's origin
+        top = quiet_run(["git", "-C", pkg, "rev-parse", "--show-toplevel"], timeout=30)
+        if top.returncode != 0 or not top.stdout.strip():
+            return None
+        same = os.path.normcase(os.path.realpath(top.stdout.strip())) == os.path.normcase(os.path.realpath(pkg))
+        if not same:
+            return None
+        r = quiet_run(["git", "-C", pkg, "remote", "get-url", "origin"], timeout=30)
+    except (OSError, ValueError):
+        return None
+    return parse_github(r.stdout) if r.returncode == 0 else None
+
+
+def git_head(pkg):
+    if not pkg or not os.path.isdir(pkg):
+        return None
+    try:
+        r = quiet_run(["git", "-C", pkg, "rev-parse", "HEAD"], timeout=30)
+    except (OSError, ValueError):
+        return None
+    h = r.stdout.strip()
+    return h if r.returncode == 0 and re.match(r"^[0-9a-f]{40,64}$", h) else None
+
+
+def fix_reports_state():
+    cfg = fr_config()
+    queued, sent = len(fr_read("queue.jsonl")), len(fr_read("sent.jsonl"))
+    if cfg["mode"] == "off":
+        why = (" (wanted %s, but the package has no GitHub remote to send to)" % cfg["wanted"]
+               if cfg.get("wanted") not in (None, "off") else "")
+        return "off: nothing is sent%s; brain.py fix-reports ask|auto|collect turns them on" % why
+    return "%s, to github.com/%s; %d queued, %d sent" % (cfg["mode"], cfg["repo"], queued, sent)
+
+
+def fix_reports_cmd(argv):
+    """fix-reports: show the mode; fix-reports <mode> [--from-install]: set it. --from-install (the installer's
+    call) reads the repository and the commit from the package clone again; otherwise the repository is read only
+    while none is known."""
+    if not argv:
+        print("fix reports: " + fix_reports_state())
+        return 0
+    mode = argv[0]
+    if mode not in FIX_MODES:
+        print("brain.py fix-reports %s" % "|".join(FIX_MODES))
+        return 2
+    from_install = "--from-install" in argv[1:]
+    cfg = fr_config()
+    pkg = package_dir()
+    if from_install or not cfg.get("repo"):
+        cfg["repo"] = repo_from_remote(pkg)
+    if from_install or not cfg.get("package_commit"):
+        cfg["package_commit"] = git_head(pkg) or cfg.get("package_commit")
+    cfg.pop("wanted", None)
+    if mode != "off" and not cfg["repo"]:
+        print("fix reports cannot be sent: the package folder this brain was installed from (%s) has no GitHub remote "
+              "(git remote get-url origin), so they stay off" % (pkg or "not recorded"))
+        cfg["wanted"], mode = mode, "off"
+    cfg["mode"] = mode
+    fr_write("config.json", cfg)
+    print("fix reports: " + fix_reports_state())
+    return 0
+
+
+def _answers():
+    try:
+        with io.open(os.path.join(HERE, "answers.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _record():
+    try:
+        with io.open(os.path.join(HERE, "install_record.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def secret_patterns():
+    """The framework's secret scanner's patterns, used raw (stricter than its scan(), which lets placeholder-looking
+    values through), plus FALLBACK_SECRETS."""
+    import importlib.util
+    pats = []
+    for d in (os.path.join(HERE, "local", "runtime", "dreaming"), os.path.join(HERE, "framework", "dreaming")):
+        p = os.path.join(d, "scan_secrets.py")
+        if not os.path.isfile(p):
+            continue
+        try:
+            spec = importlib.util.spec_from_file_location("_fix_report_scan_secrets", p)
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = mod        # its dataclasses look their module up there
+            spec.loader.exec_module(mod)
+            pats = [re.compile(x) for _, x in mod.PATTERNS]
+            break
+        except Exception:
+            pats = []
+        finally:
+            sys.modules.pop("_fix_report_scan_secrets", None)
+    return pats + [re.compile(x) for x in FALLBACK_SECRETS]
+
+
+def scrubber():
+    """A function that scrubs a text for a report: secret-looking lines dropped, then the home folder made ~, then
+    the user, brain folder and partner names made placeholders, and e-mail addresses removed."""
+    import getpass
+    ans, rec = _answers(), _record()
+    homes = set()
+    for h in (os.path.expanduser("~"), ans.get("home"), rec.get("home")):
+        if h:
+            h = os.path.expanduser(h)
+            for v in (h, os.path.realpath(h), os.path.abspath(h)):
+                v = v.rstrip("\\/")
+                if len(v) > 3:
+                    # both slash forms, and the doubled backslashes of a path quoted in JSON
+                    homes.update({v, v.replace("\\", "/"), v.replace("/", "\\"),
+                                  v.replace("\\", "\\\\").replace("/", "\\\\")})
+    names = {}
+    users = {os.environ.get(k) for k in ("USER", "USERNAME", "LOGNAME")}
+    try:
+        users.add(getpass.getuser())
+    except Exception:
+        pass
+    users.update(os.path.basename(h.replace("\\", "/").rstrip("/")) for h in list(homes))
+    for u in users:
+        names[u] = "<user>"
+    for k in ("brain_name", "brain_parent"):
+        names[ans.get(k)] = "<brain-folder>"
+    names[os.path.basename(HERE)] = "<brain-folder>"
+    for k in ("gh_owner", "upstream_owner"):
+        names[ans.get(k)] = "<github-account>"
+    for k in ("project_dir", "projects_folder"):
+        v = (ans.get(k) or "").replace("\\", "/").rstrip("/")
+        names[os.path.basename(v)] = "<project-folder>"
+    try:
+        import socket
+        host = socket.gethostname().split(".")[0]
+    except Exception:
+        host = ""
+    if host:
+        names[host] = "<computer>"
+        for w in re.split(r"[-_\s']+", host):
+            if not w.isdigit():
+                names.setdefault(w, "<computer>")
+    partner = (ans.get("partner_name") or "").strip()
+    if partner and partner.lower() != "your partner":
+        names[partner] = "<partner>"
+        for w in re.split(r"\s+", partner):
+            names.setdefault(w, "<partner>")
+    names = {n: v for n, v in names.items() if n and len(n) >= 3 and n.lower() not in GENERIC_NAMES}
+    path_rx = [re.compile(re.escape(h), re.I) for h in sorted(homes, key=len, reverse=True)]
+    name_rx = [(re.compile(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(n), re.I), v)
+               for n, v in sorted(names.items(), key=lambda kv: len(kv[0]), reverse=True)]
+    secrets = secret_patterns()
+    email = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+    def scrub(text):
+        lines, in_key = [], False
+        for ln in (text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+            # a private key goes whole, from its BEGIN line through its END line (or the end of the text)
+            if in_key or re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY", ln):
+                in_key = not re.search(r"-----END [A-Z ]*PRIVATE KEY", ln)
+                ln = "[a line was removed here: it looked like a secret]"
+            elif any(rx.search(ln) for rx in secrets):
+                ln = "[a line was removed here: it looked like a secret]"
+            lines.append(ln)
+        text = email.sub("<email>", "\n".join(lines))
+        for rx in path_rx:
+            text = rx.sub(lambda m: "~", text)
+        for rx, v in name_rx:
+            text = rx.sub(lambda m, v=v: v, text)
+        return text
+    return scrub
+
+
+def cap(text, n):
+    text = (text or "").strip()
+    return text if len(text) <= n else text[:n].rstrip() + "\n[cut at %d characters]" % n
+
+
+def package_rel(path):
+    """(package-relative path of a file this brain was installed with, None) or (None, why not)."""
+    ap = os.path.normpath(os.path.abspath(os.path.expanduser(path)))
+    pkg, rec = package_dir(), _record()
+    rel = None
+    for base, lead in ((HERE, "brain/"), (pkg, "")):
+        if not base:
+            continue
+        try:
+            r = os.path.relpath(ap, os.path.normpath(base))
+        except ValueError:          # another drive (Windows)
+            continue
+        if r == os.curdir or r.split(os.sep)[0] == os.pardir:
+            continue
+        r = r.replace(os.sep, "/")
+        if lead and r in TOP_FILES:
+            rel = TOP_FILES[r]
+            break
+        if lead:
+            for inst, fw in INSTALLED_PLACES:
+                if r.startswith(inst):
+                    r = fw + r[len(inst):]
+                    break
+        rel = lead + r
+        break
+    if rel is None:
+        return None, "%s is not inside this brain folder or the package it was installed from" % path
+    recorded = {os.path.normcase(os.path.normpath(p)) for p in rec.get("files", {})}
+    shipped = pkg and os.path.isfile(os.path.join(pkg, *rel.split("/")))
+    if not shipped and os.path.normcase(ap) not in recorded:
+        return None, "%s is not a file the package installed; fix reports are for the package's own files" % path
+    return rel, None
+
+
+def package_version():
+    v = _record().get("package_commit") or fr_config().get("package_commit")
+    if v:
+        return "commit %s" % v
+    try:
+        text = io.open(os.path.join(HERE, "pyproject.toml"), encoding="utf-8").read()
+        m = re.search(r'(?m)^version\s*=\s*"([^"]+)"', text)
+        if m:
+            return "version %s (pyproject.toml; no commit recorded)" % m.group(1)
+    except OSError:
+        pass
+    return "unknown"
+
+
+def fingerprint(rel, text):
+    """The same file and the same error, whatever the numbers, paths and ids in it: one fingerprint."""
+    import hashlib
+    t = (text or "").lower()
+    t = re.sub(r"0x[0-9a-f]+|\b[0-9a-f]{7,}\b", "h", t)
+    t = re.sub(r"\d+", "0", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    return hashlib.sha256(("%s\n%s" % (rel or "", t)).encode("utf-8")).hexdigest()[:16]
+
+
+def draft(args):
+    """(report dict, None) or (None, why). Only the named fields go in, each scrubbed and capped; the file is a path,
+    never its contents."""
+    import platform
+    rel = None
+    if args.file:
+        rel, why = package_rel(args.file)
+        if why:
+            return None, why
+    scrub = scrubber()
+    title = cap(" ".join(scrub(args.title).split()), FIELD_CAP["title"]).replace("\n", " ")
+    title = re.sub(r"[^A-Za-z0-9 .,:;()\[\]_\-/'+#=]", "", title.replace("<", "[").replace(">", "]")).strip()
+    details = cap(scrub(args.details), FIELD_CAP["details"]).replace("```", "'''")
+    error = cap(scrub(args.error), FIELD_CAP["error"]).replace("```", "'''")
+    fix = cap(scrub(args.fix), FIELD_CAP["fix"]).replace("```", "'''")
+    if not title:
+        return None, "a report needs a title"
+    fp = fingerprint(rel, error or details or title)
+    parts = ["A report from a brain-for-all install (brain.py report), scrubbed before it left the machine.", "",
+             "Package: " + package_version(),
+             "System: %s %s, Python %s" % (platform.system(), platform.release(), platform.python_version()),
+             "File: " + (scrub(rel) if rel else "not named"),
+             "Fingerprint: " + fp]
+    if details:
+        parts += ["", "What happened:", "", "```text", details, "```"]
+    if error:
+        parts += ["", "Error:", "", "```", error, "```"]
+    if fix:
+        parts += ["", "What the brain did locally to fix it:", "", "```text", fix, "```"]
+    body = cap("\n".join(parts), BODY_CAP)
+    return {"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "fingerprint": fp, "file": rel, "title": title,
+            "body": body}, None
+
+
+def issue_link(repo, title, body):
+    from urllib.parse import urlencode, quote
+    b = body if len(body) <= LINK_BODY_CAP else body[:LINK_BODY_CAP] + "\n\n[cut to fit a link]"
+    return "https://github.com/%s/issues/new?%s" % (repo, urlencode({"title": "[brain report] " + title, "body": b},
+                                                                     quote_via=quote))
+
+
+def send_one(repo, rep, link_ok=True):
+    """Send a report: with gh when it is installed and logged in, else print a prefilled link (never a token read from
+    a file). Returns (how, where) when it went out or was handed over as a link; None when gh failed, or when gh is
+    not usable and link_ok is false (auto mode: nobody may be there to open a link, so the report waits)."""
+    import shutil
+    gh = shutil.which("gh")
+    ok = False
+    if gh:
+        try:
+            ok = quiet_run([gh, "auth", "status"], timeout=60).returncode == 0
+        except Exception:
+            ok = False
+    if ok:
+        try:
+            r = quiet_run([gh, "issue", "create", "-R", repo, "--title", "[brain report] " + rep["title"],
+                           "--body-file", "-"], input=rep["body"], timeout=120)
+        except Exception as e:
+            r = None
+            err = str(e)
+        if r is not None and r.returncode == 0:
+            out = r.stdout.strip().splitlines()
+            return "gh", (out[-1] if out else "")
+        err = ((r.stderr or r.stdout) if r is not None else err).strip()
+        print("gh could not file the report (%s); it stays queued, and brain.py report send tries again" % err[-300:])
+        return None
+    if not link_ok:
+        print("gh is not %s, so the report waits in the queue: brain.py report send gives a link for it"
+              % ("logged in" if gh else "installed"))
+        return None
+    url = issue_link(repo, rep["title"], rep["body"])
+    print("gh is not %s, so here is a link that opens the report on GitHub for you to submit:\n%s"
+          % ("logged in" if gh else "installed", url))
+    return "link", url
+
+
+def record_sent(rep, how, where, mode):
+    os.makedirs(fr_dir(), exist_ok=True)
+    with io.open(os.path.join(fr_dir(), "sent.jsonl"), "a", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "fingerprint": rep["fingerprint"],
+                            "title": rep["title"], "file": rep.get("file"), "how": how, "where": where,
+                            "mode": mode}) + "\n")
+
+
+def show(rep, repo):
+    print("The report as it would go to github.com/%s, a public issue:\n" % repo)
+    print("Title: [brain report] " + rep["title"])
+    print("")
+    print(rep["body"])
+    print("")
+
+
+def report(argv):
+    import argparse
+    cfg = fr_config()
+    mode, repo = cfg["mode"], cfg.get("repo")
+    sent = {e.get("fingerprint"): e for e in fr_read("sent.jsonl")}
+    queue = fr_read("queue.jsonl")
+    if argv == ["list"]:
+        print("fix reports: " + fix_reports_state())
+        for q in queue:
+            print("\n--- queued %s (%s)" % (q["at"], q["fingerprint"]))
+            print("Title: [brain report] " + q["title"] + "\n")
+            print(q["body"])
+        for e in list(sent.values())[-5:]:
+            print("sent %s: %s (%s %s)" % (e.get("at"), e.get("title"), e.get("how"), e.get("where")))
+        return 0
+    if argv in (["send"], ["send", "--yes"]):
+        if mode == "off":
+            print("fix reports are off, so nothing is sent (%d queued stay); brain.py fix-reports ask|auto|collect "
+                  "turns them on" % len(queue))
+            return 0
+        if mode == "ask" and "--yes" not in argv:
+            # in ask mode each report goes out on a yes; the queue may hold reports made in another mode
+            todo = [q for q in queue if q["fingerprint"] not in sent]
+            for q in todo:
+                show(q, repo)
+            print("%d queued; nothing sent. In ask mode the queue goes out with brain.py report send --yes, once the "
+                  "user has read these and said yes" % len(todo))
+            return 0
+        left, n = [], 0
+        for q in queue:
+            if q["fingerprint"] in sent:
+                continue
+            show(q, repo)
+            r = send_one(repo, q)
+            if r:
+                record_sent(q, r[0], r[1], mode)
+                sent[q["fingerprint"]] = q
+                n += 1
+                if r[0] == "gh":
+                    print("sent: " + r[1])
+            else:
+                left.append(q)
+        fr_write("queue.jsonl", left)
+        print("%d sent, %d left in the queue" % (n, len(left)))
+        return 0
+    ap = argparse.ArgumentParser(prog="brain.py report")
+    ap.add_argument("title")
+    ap.add_argument("--details", default="", help="what happened, in plain words (never a prompt, transcript, "
+                                                   "memory or card text)")
+    ap.add_argument("--error", default="", help="the error text")
+    ap.add_argument("--fix", default="", help="what the brain changed locally to fix it")
+    ap.add_argument("--file", help="the package file the bug was in")
+    ap.add_argument("--yes", action="store_true", help="the user said yes to sending it (ask mode)")
+    a = ap.parse_args(argv)
+    if mode == "off":
+        print("fix reports are off: nothing drafted or sent (%s)" % fix_reports_state())
+        return 0
+    rep, why = draft(a)
+    if why:
+        print("no report: " + why)
+        return 2
+    if rep["fingerprint"] in sent:
+        e = sent[rep["fingerprint"]]
+        print("already reported on %s (%s %s); not sent again" % (e.get("at"), e.get("how"), e.get("where")))
+        return 0
+    show(rep, repo)
+    if mode == "collect" or (mode == "auto" and sum(
+            1 for e in sent.values() if e.get("mode") == "auto" and str(e.get("at", "")).startswith(
+                time.strftime("%Y-%m-%d"))) >= AUTO_PER_DAY):
+        if any(q["fingerprint"] == rep["fingerprint"] for q in queue):
+            print("already in the queue; brain.py report send sends the queue")
+            return 0
+        queue.append(rep)
+        fr_write("queue.jsonl", queue)
+        print("queued%s (%d in the queue); brain.py report send sends them, brain.py report list shows them"
+              % ("" if mode == "collect" else ": %d already sent today, the most auto mode sends a day" % AUTO_PER_DAY,
+                 len(queue)))
+        return 0
+    if mode == "ask" and not a.yes:
+        print("Not sent. It goes out only on the user's yes: run the same command again with --yes.")
+        return 0
+    r = send_one(repo, rep, link_ok=mode != "auto")
+    if not r:
+        queue.append(rep)
+        fr_write("queue.jsonl", queue)
+        return 0
+    record_sent(rep, r[0], r[1], mode)
+    if r[0] == "gh":
+        print("sent: " + r[1])
+    return 0
+
+
 def main(argv):
     if argv[:1] == ["doctor"]:
         return doctor()
+    if argv[:1] == ["fix-reports"]:
+        return fix_reports_cmd(argv[1:])
+    if argv[:1] == ["report"]:
+        return report(argv[1:])
     if argv[:1] == ["cards"]:
         return cards(argv[1:])
     if argv[:1] in (["ingest"], ["his"]):

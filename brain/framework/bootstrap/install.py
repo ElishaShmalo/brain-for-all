@@ -160,8 +160,9 @@ def portable_hooks(wiring, python, wake, fold=True, keep=()):
     there is neither a "python" nor a "powershell" on PATH. Measured 5 Nov 2026 on a fresh macOS
     install into an empty HOME: all 12 hook commands named a program that did not exist, so the
     brain installed cleanly and then no hook ever fired. Here every entry gets the interpreter
-    the installer ran under (--python), its args folded into the command, forward slashes off
-    Windows, and, off Windows, the installed wake_brain.py --part N (wake: the path main() copies
+    the installer ran under (--python), its args folded into the command, forward slashes on
+    every system (on Windows Claude Code runs the command through Git Bash, where a backslash is
+    an escape), and, off Windows, the installed wake_brain.py --part N (wake: the path main() copies
     hooks/wake_brain.py to) in place of wake_brain.ps1 -Part N.
 
     fold=False is for dreaming/hook_dispatch_list.json, which the dispatcher reads itself and
@@ -206,7 +207,13 @@ def portable_hooks(wiring, python, wake, fold=True, keep=()):
     win = os.name == "nt"
 
     def join(argv):
-        return subprocess.list2cmdline(argv) if win else " ".join(shlex.quote(x) for x in argv)
+        if not win:
+            return " ".join(shlex.quote(x) for x in argv)
+        # Git Bash parses the command on Windows: a word with anything but plain path characters goes in double
+        # quotes with $ ` " escaped, which bash reads literally (a home folder named O'Brien, R&D or a(b)) and which
+        # still holds a path with a space together for cmd
+        return " ".join(x if re.fullmatch(r"[\w@%+=:,./-]+", x) else
+                        '"%s"' % re.sub(r'([$`"])', r"\\\1", x) for x in argv)
 
     keep = sorted({k for k in keep if k and re.search(r"\s", k)}, key=len, reverse=True)
     n = 0
@@ -228,13 +235,14 @@ def portable_hooks(wiring, python, wake, fold=True, keep=()):
                     argv = [cmd] + [str(x) for x in args]
                 if not argv:
                     continue
-                if not win:
-                    argv = [x.replace(chr(92), "/") for x in argv]
                 if argv[0] in ("python", "python3", "py"):
                     argv[0] = python
                 elif argv[0] == "powershell" and not win:
                     part = argv[argv.index("-Part") + 1] if "-Part" in argv else None
                     argv = [python, "-s", wake] + (["--part", part] if part else [])
+                # forward slashes on every system, the interpreter too: Claude Code on Windows runs a hook command
+                # through Git Bash, which takes a backslash as an escape (C:/Users/... works there and in cmd)
+                argv = [x.replace(chr(92), "/") for x in argv]
                 new = join(argv)
                 if new != cmd or args is not None:
                     h["command"] = new

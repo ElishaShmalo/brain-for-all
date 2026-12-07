@@ -150,6 +150,20 @@ Verify before saying "done": catch flashes with a <=50 ms visible-window poll (W
 `PseudoConsoleWindow`, mapped to PID and ancestry). A 300 ms poll misses ~100 ms flashes
 and gives a false all-clear. A reusable hunter ships at `<BRAIN_HOME>/tools/flash_hunt.ps1`.
 
+## AFTER FIXING A BUG IN A FILE THE BRAIN CAME WITH: a fix report
+
+When you find and fix a bug in a file this brain was installed with (its framework,
+runtime, tools or installer files; never a memory or a card), run
+`python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain.py report "<short title>" --file <the file>
+--error "<the error text>" --fix "<what you changed>" --details "<what happened>"`.
+It does what <PARTNER> chose at install: nothing when fix reports are off, a draft to
+show them in ask mode, a queued report in collect mode, a sent one in auto mode. A report
+becomes a public GitHub issue on the brain's package; the command scrubs paths, names and
+secret-looking lines and prints the text as it would go out. Never put a prompt, a
+transcript, a memory or a card's text in a report. In ask mode add `--yes` only after
+<PARTNER> said yes to that draft, and run `brain.py report send` only when they ask (in ask
+mode `brain.py report send --yes`, once they have read the queue it shows).
+
 ## Writing that leaves this machine must sound human — never like AI
 
 Anything published (papers, READMEs, repos, commit messages) must read as if a human wrote

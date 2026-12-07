@@ -84,13 +84,19 @@ def check_merge_env(install):
         if not ok:
             print("FAILED: merging the settings environment, %s: got %r, file now %r" % (label, got, after))
             sys.exit(1)
-    # top-level defaults (autoCompactWindow): added where absent, a value the user set is kept, and a file that
-    # already has every key is not rewritten
-    top = {"autoCompactWindow": 300000}
-    tcases = [("no file", None, 3, {"env": {"A": "1", "B": "2"}, "autoCompactWindow": 300000}),
-              ("a value of the user's", b'{"autoCompactWindow": 200000, "env": {}}', 2,
-               {"autoCompactWindow": 200000, "env": {"A": "1", "B": "2"}}),
-              ("everything set", b'{"autoCompactWindow": 1, "env": {"A": "x", "B": "y"}}', 0, None)]
+    # top-level defaults (autoCompactWindow, advisorModel, promptSuggestionEnabled): added where absent, a value the
+    # user set is kept (false counts as set), and a file that already has every key is not rewritten
+    top = {"autoCompactWindow": 300000, "advisorModel": "fable", "promptSuggestionEnabled": False}
+    tcases = [("no file", None, 5, {"env": {"A": "1", "B": "2"}, "autoCompactWindow": 300000, "advisorModel": "fable",
+                                    "promptSuggestionEnabled": False}),
+              ("a value of the user's", b'{"autoCompactWindow": 200000, "advisorModel": "opus", "env": {}}', 3,
+               {"autoCompactWindow": 200000, "advisorModel": "opus", "promptSuggestionEnabled": False,
+                "env": {"A": "1", "B": "2"}}),
+              ("suggestions left on by the user", b'{"promptSuggestionEnabled": true, "env": {"A": "x", "B": "y"}}', 2,
+               {"promptSuggestionEnabled": True, "autoCompactWindow": 300000, "advisorModel": "fable",
+                "env": {"A": "x", "B": "y"}}),
+              ("everything set", b'{"autoCompactWindow": 1, "advisorModel": "x", "promptSuggestionEnabled": false, '
+                                 b'"env": {"A": "x", "B": "y"}}', 0, None)]
     for label, raw, want, want_json in tcases:
         for f in os.listdir(d):
             os.remove(os.path.join(d, f))
@@ -105,21 +111,32 @@ def check_merge_env(install):
             sys.exit(1)
     shutil.rmtree(d)
     print("settings environment: merged into a file with a byte order mark, unreadable files left alone, "
-          "autoCompactWindow added only where absent (%d cases)" % (len(cases) + len(tcases)))
+          "autoCompactWindow, advisorModel and promptSuggestionEnabled added only where absent (%d cases)"
+          % (len(cases) + len(tcases)))
 
 
 def check_settings_merge(env):
-    """With merge_settings the installer itself writes settings.json: autoCompactWindow is set to 300000 where the
-    file has no value, a value the user set is kept, and "auto_compact_window": 0 in the answers leaves it unset. The
-    interview's answer to the settings_merge feature counts as merge_settings and wins over the key. Each
-    case is a separate scratch home (a merge install takes seconds; no jobs are loaded)."""
+    """With merge_settings the installer itself writes settings.json: autoCompactWindow 300000, advisorModel "fable"
+    and promptSuggestionEnabled false where the file has no value; a value the user set is kept, with one line that
+    suggests the package's; "auto_compact_window": 0, "advisor_model": "" and "prompt_suggestions": true in the answers
+    leave each unset, and another advisor_model sets that model. The interview's answer to the settings_merge feature
+    counts as merge_settings and wins over the key. Each case is a separate scratch home (a merge install takes
+    seconds; no jobs are loaded)."""
     import shutil
-    cases = [("no settings.json", None, {}, 300000),
-             ("a value of the user's", {"autoCompactWindow": 200000, "model": "x"}, {}, 200000),
-             ("the answers say 0", None, {"auto_compact_window": 0}, None),
+    absent = object()
+    dflt = {"advisorModel": "fable", "promptSuggestionEnabled": False}
+    # (label, settings.json before, answers, autoCompactWindow, the other two, suggestion lines printed)
+    cases = [("no settings.json", None, {}, 300000, dflt, 0),
+             ("values of the user's", {"autoCompactWindow": 200000, "model": "x", "advisorModel": "opus",
+                                       "promptSuggestionEnabled": True}, {}, 200000,
+              {"advisorModel": "opus", "promptSuggestionEnabled": True}, 2),
+             ("the answers opt out", None, {"auto_compact_window": 0, "advisor_model": "", "prompt_suggestions": True},
+              None, {"advisorModel": absent, "promptSuggestionEnabled": absent}, 0),
+             ("the answers name another advisor", None, {"advisor_model": "opus"}, 300000,
+              {"advisorModel": "opus", "promptSuggestionEnabled": False}, 0),
              ("the interview's yes to settings_merge", None,
-              {"merge_settings": False, "features": {"settings_merge": "on"}}, 300000)]
-    for label, pre, extra, want in cases:
+              {"merge_settings": False, "features": {"settings_merge": "on"}}, 300000, dflt, 0)]
+    for label, pre, extra, want, want2, n_suggest in cases:
         home = tempfile.mkdtemp(prefix="bfa_merge_")
         os.makedirs(os.path.join(home, "work"))
         sp = os.path.join(home, ".claude", "settings.json")
@@ -134,15 +151,263 @@ def check_settings_merge(env):
         out = step("merge install, %s" % label, [sys.executable, INSTALL, ans, "--apply"],
                    dict(env, HOME=home, USERPROFILE=home))
         got = json.load(open(sp, encoding="utf-8-sig")) if os.path.isfile(sp) else {}
-        note = any(ln.startswith("automatic compaction: not set up") for ln in out)
-        if got.get("autoCompactWindow") != want or note or not got.get("hooks") or \
-                (pre and any(got.get(k) != v for k, v in pre.items() if k != "autoCompactWindow")):
-            print("FAILED: merge install, %s: autoCompactWindow %r (want %r), setup note printed: %s"
-                  % (label, got.get("autoCompactWindow"), want, note))
+        note = [ln for ln in out if re.match(r"(automatic compaction|advisor|prompt suggestions): not set up", ln)]
+        suggest = [ln for ln in out if re.match(r"(advisor|prompt suggestions): yours is ", ln)]
+        wrong = [k for k, v in want2.items() if got.get(k, absent) != v]
+        if got.get("autoCompactWindow") != want or note or wrong or len(suggest) != n_suggest or \
+                not got.get("hooks") or (pre and any(got.get(k) != v for k, v in pre.items())):
+            print("FAILED: merge install, %s: autoCompactWindow %r (want %r), wrong: %s, setup notes: %s, "
+                  "suggestions: %s" % (label, got.get("autoCompactWindow"), want, wrong, note, suggest))
             sys.exit(1)
         shutil.rmtree(home, ignore_errors=True)
-    print("settings merge: autoCompactWindow set where absent, the user's value kept, 0 leaves it unset (%d installs)"
-          % len(cases))
+    print("settings merge: autoCompactWindow, advisorModel and promptSuggestionEnabled set where absent, the user's "
+          "values kept with a suggestion, the answers' opt-outs leave them unset (%d installs)" % len(cases))
+
+
+# portable_hooks on Windows, run on any system: it is string work only, so a child process that says it is Windows
+# (os.name) turns Windows-shaped wiring into what a Windows install writes. argv[1]: the framework installer to load.
+PORTABLE_CHILD = r'''
+import importlib.util, json, os, sys
+spec = importlib.util.spec_from_file_location("fw_install", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+os.name = "nt"
+home = "C:\\Users\\user name"
+rt = home + "\\Brain\\b\\local\\runtime"
+py = "C:\\Program Files\\Python313\\python.exe"
+wiring = {"hooks": {
+    "PreToolUse": [{"hooks": [{"type": "command", "command": "python -s " + rt + "\\dreaming/hook_dispatch.py"}]}],
+    "SessionStart": [{"hooks": [
+        {"type": "command", "command": "powershell",
+         "args": ["-NoProfile", "-File", rt + "\\wake_brain.ps1", "-Part", "1"]},
+        {"type": "command", "command": "python", "args": ["-s", rt + "\\dreaming\\job_cycle\\job_reseed.py"]}]}]}}
+dl = {"PreToolUse": [{"hooks": [{"type": "command", "command": "python", "args": ["-s", rt + "\\dreaming\\x.py"]}]}]}
+m.portable_hooks(wiring, py, "unused", keep=[home, rt])
+m.portable_hooks(dl, py, "unused", fold=False)
+print(json.dumps({"wired": [h["command"] for gs in wiring["hooks"].values() for g in gs for h in g["hooks"]],
+                  "dispatch": dl["PreToolUse"][0]["hooks"][0]}))
+'''
+
+
+def check_windows_hook_paths(brain, env):
+    """The hook commands a Windows install wires into settings.json have forward slashes only, the interpreter too
+    (Claude Code runs them through Git Bash, which eats backslashes); the dispatch list keeps its backslashes (the
+    dispatcher runs it as an argument list). Then verify_install's Windows pieces: the check that fails on a
+    backslash command, and the Git Bash lookup (from CLAUDE_CODE_GIT_BASH_PATH, or beside git in either layout, never
+    a bare bash)."""
+    fw = os.path.join(brain, "framework", "bootstrap", "install.py")
+    r = subprocess.run([sys.executable, "-c", PORTABLE_CHILD, fw], env=env, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    try:
+        got = json.loads(r.stdout)
+    except ValueError:
+        print("FAILED: portable_hooks on Windows did not run: %s" % (r.stderr or r.stdout)[-800:])
+        sys.exit(1)
+    first = '"C:/Program Files/Python313/python.exe" -s "C:/Users/user name/Brain/b/local/runtime/dreaming/hook_dispatch.py"'
+    dsp = got["dispatch"]
+    if any("\\" in c for c in got["wired"]) or got["wired"][0] != first or len(got["wired"]) != 3 or \
+            dsp["command"] != "C:\\Program Files\\Python313\\python.exe" or "\\" not in dsp["args"][1]:
+        print("FAILED: Windows hook commands: %s; dispatch entry %s" % (got["wired"], dsp))
+        sys.exit(1)
+    sys.path.insert(0, os.path.join(PKG, "tests", "install"))
+    import verify_install as vi
+    ok = {"E": [(None, first, 30)]}
+    bad = {"E": [(None, first, 30), (None, "C:\\Py\\python.exe -s C:\\Users\\username\\hook.py", 30)]}
+    if vi.backslash_commands(ok) or vi.backslash_commands(bad) != [bad["E"][1][1]]:
+        print("FAILED: verify_install's backslash check: %s, %s" % (vi.backslash_commands(ok),
+                                                                     vi.backslash_commands(bad)))
+        sys.exit(1)
+    import tempfile as tf
+    d = tf.mkdtemp(prefix="gitbash_")
+    try:
+        def make(*parts):
+            p = os.path.join(d, *parts)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            open(p, "w").close()
+            os.chmod(p, 0o755)
+            return p
+        git = "git.exe" if os.name == "nt" else "git"
+        git_cmd = make("A", "Git", "cmd", git)
+        bash_a = make("A", "Git", "bin", "bash.exe")
+        git_mingw = make("B", "Git", "mingw64", "bin", git)
+        bash_b = make("B", "Git", "usr", "bin", "bash.exe")
+        own = make("C", "bash.exe")
+        cases = [("git in Git/cmd", {"PATH": os.path.dirname(git_cmd)}, bash_a),
+                 ("git in Git/mingw64/bin", {"PATH": os.path.dirname(git_mingw)}, bash_b),
+                 ("CLAUDE_CODE_GIT_BASH_PATH", {"PATH": os.path.dirname(git_cmd), "CLAUDE_CODE_GIT_BASH_PATH": own},
+                  own),
+                 ("no git, a bash on PATH", {"PATH": os.path.dirname(own)}, None)]
+        for label, e, want in cases:
+            got_b = vi.git_bash(e)
+            if (os.path.realpath(got_b) if got_b else None) != (os.path.realpath(want) if want else None):
+                print("FAILED: Git Bash lookup, %s: %s, not %s" % (label, got_b, want))
+                sys.exit(1)
+    finally:
+        import shutil
+        shutil.rmtree(d, ignore_errors=True)
+    print("Windows hook paths: settings.json commands have forward slashes only, the dispatch list keeps its own; "
+          "verify fails on a backslash command and finds Git Bash beside git (%d layouts)" % len(cases))
+
+
+def check_uninstall_stops(install):
+    """What uninstall stops, with every outside program replaced by a fake, so this runs anywhere and touches no real
+    job or process. Jobs: every name the package or a kit may have used is looked up, not only the recorded ones; a
+    launchd job is booted out only when loaded from a plist inside the brain or one the record lists; a task is
+    ended before it is deleted, and only when it runs from this brain. Processes: those whose program or script lies
+    in the brain folder are stopped, never one that only mentions it, one in a folder whose name starts the same,
+    this process or its ancestors; a dry run stops nothing."""
+    import subprocess as sp
+    brain = "/h/Minds/b"
+    rec = {"brain_folder": brain, "files": {"/h/Library/LaunchAgents/local.brain.dream.plist": "x"},
+           "jobs": {"launchd_loaded": [], "tasks_registered": []}}
+    loaded = {"local.brain.dream": "/h/Library/LaunchAgents/local.brain.dream.plist",       # recorded
+              "local.brain.clusterwatch": brain + "/local/scheduler/off/local.brain.clusterwatch.plist",   # a kit's
+              "local.brain.governor": "/other/Library/LaunchAgents/local.brain.governor.plist"}   # another brain's
+
+    def fake_launchctl(calls):
+        def run(cmd, **kw):
+            calls.append(cmd[1:])
+            label = cmd[2].rsplit("/", 1)[-1]
+            if cmd[1] == "print":
+                p = loaded.get(label)
+                return sp.CompletedProcess(cmd, 0 if p else 113, "\tpath = %s\n" % p if p else "", "")
+            return sp.CompletedProcess(cmd, 0, "", "")
+        return run
+    for apply_ in (False, True):
+        calls = []
+        out = install.stop_jobs(rec, apply_, run=fake_launchctl(calls), system="mac")
+        booted = sorted(c[1].rsplit("/", 1)[-1] for c in calls if c[0] == "bootout")
+        looked = {c[1].rsplit("/", 1)[-1] for c in calls if c[0] == "print"}
+        want = ["local.brain.clusterwatch", "local.brain.dream"] if apply_ else []
+        if booted != want or not {"local.brain.governor", "local.brain.fleet.supervisor",
+                                  "local.brain.recallkeeper"} <= looked or \
+                not any("local.brain.governor: left loaded" in ln for ln in out):
+            print("FAILED: stopping the launchd jobs (apply %s): booted out %s, looked up %d labels, said %s"
+                  % (apply_, booted, len(looked), out))
+            sys.exit(1)
+
+    def xml(folder):
+        return ('<Exec><Arguments>"%s\\local\\scheduler\\run_hidden.vbs" x</Arguments></Exec>' % folder).encode("utf-16")
+    tasks = {"\\BrainDream": xml("D:\\Minds\\b"), "\\Brain\\brain-clusterwatch": xml("D:\\Minds\\b"),
+             "\\ComputeGovernor": xml("D:\\Minds\\b10")}
+    wrec = {"brain_folder": "D:\\Minds\\b", "files": {}, "jobs": {"tasks_registered": []}}
+    for apply_ in (False, True):
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append((cmd[1], cmd[3]))
+            if cmd[1] == "/query":
+                x = tasks.get(cmd[3])
+                return sp.CompletedProcess(cmd, 1 if x is None else 0, x or b"", b"")
+            # /end of a task that is not running fails; the delete must still happen
+            return sp.CompletedProcess(cmd, 1 if cmd[1] == "/end" else 0, "", "")
+        install.stop_jobs(wrec, apply_, run=run, system="windows")
+        acted = [c for c in calls if c[0] != "/query"]
+        want = ([("/end", "\\BrainDream"), ("/delete", "\\BrainDream"), ("/end", "\\Brain\\brain-clusterwatch"),
+                 ("/delete", "\\Brain\\brain-clusterwatch")] if apply_ else [])
+        if sorted(acted) != sorted(want) or len([c for c in calls if c[0] == "/query"]) < 15 or \
+                (apply_ and acted.index(("/end", "\\BrainDream")) > acted.index(("/delete", "\\BrainDream"))):
+            print("FAILED: stopping the tasks (apply %s): %s" % (apply_, acted))
+            sys.exit(1)
+    # runs_from: (command line, Windows-shaped, folders, expected)
+    mac, win = ["/h/Minds/b"], ["C:\\Users\\user name\\Minds\\b"]
+    rf = [("/usr/bin/python3 -s /h/Minds/b/local/runtime/dreaming/recall_server.py --port 0", False, mac, True),
+          ("/h/Minds/b/local/runtime/bin/tool --x", False, mac, True),
+          ("/bin/bash /h/Minds/b/brain-data/tools/nightly_dream.sh", False, mac, True),
+          ("/bin/zsh -c cd /h/Minds/b && python3 x.py", False, mac, False),
+          ("/bin/bash -c /h/Minds/b/x.sh", False, mac, False),
+          ("/bin/bash -lc cat /h/Minds/b/local/runtime/x.py", False, mac, False),
+          ("/usr/bin/python3 -Bc import runpy /h/Minds/b/x.py", False, mac, False),
+          ("/bin/bash -l /h/Minds/b/brain-data/tools/job.sh", False, mac, True),
+          ("vim /h/Minds/b/local/runtime/x.py", False, mac, False),
+          ("/usr/bin/python3 /h/Minds/b10/x.py", False, mac, False),
+          ("/usr/bin/python3 /other/tool.py /h/Minds/b/x.py", False, mac, False),
+          ("/usr/bin/python3 -c import x /h/Minds/b/x.py", False, mac, False),
+          ("/usr/bin/python3 /H/MINDS/B/spread_server.py", False, mac, True),
+          ('"C:\\Program Files\\Python313\\pythonw.exe" "C:\\Users\\user name\\Minds\\b\\local\\runtime\\dreaming\\'
+           'brain_recall_server.py" --port 0', True, win, True),
+          ('wscript.exe "C:/Users/user name/Minds/b/local/scheduler/run_hidden.vbs" pythonw x', True, win, True),
+          ("powershell -NoProfile -ExecutionPolicy Bypass -File C:\\Users\\user name\\Minds\\b\\x.ps1", True, win, True),
+          ('powershell -NoProfile -Command "Get-Item C:\\Users\\user name\\Minds\\b\\x.ps1"', True, win, False),
+          ('notepad.exe "C:\\Users\\user name\\Minds\\b\\x.py"', True, win, False),
+          ('"C:\\Program Files\\Python313\\python.exe" "C:\\Users\\user name\\Minds\\b-dev\\x.py"', True, win, False)]
+    for cmd, w, folders, want in rf:
+        if install.runs_from(cmd, folders, win=w) != want:
+            print("FAILED: runs_from(%r) should be %s" % (cmd, want))
+            sys.exit(1)
+    me = os.getpid()
+    parent = os.getppid()
+    pb = "C:\\h\\Minds\\b" if os.name == "nt" else brain      # a full path on this system
+    rows = [(parent, 1, "/usr/bin/python3 %s/brain.py uninstall" % pb),                # an ancestor: spared
+            (me, parent, "/usr/bin/python3 %s/x.py" % pb),                             # this process: spared
+            (900001, 1, "/usr/bin/python3 %s/local/runtime/recall_server.py" % pb),
+            (900002, 1, "/usr/bin/python3 /h/Other/recall_server.py"),
+            (900003, 1, "/bin/sh -c ls %s/x.py" % pb)]
+    out = install.stop_processes(pb, True, procs=lambda: [], kill=lambda pid: None, win=False, wait_s=0)
+    if not any("came back empty" in ln for ln in out):
+        print("FAILED: an empty process list should be said, not taken for nothing to stop: %s" % out)
+        sys.exit(1)
+    for apply_ in (False, True):
+        killed = []
+        live = list(rows)
+
+        def kill(pid):
+            killed.append(pid)
+            live[:] = [r for r in live if r[0] != pid]
+        out = install.stop_processes(pb, apply_, procs=lambda: list(live), kill=kill, win=False, wait_s=2)
+        if killed != ([900001] if apply_ else []) or not any("900001" in ln for ln in out) or \
+                any("still running" in ln for ln in out):
+            print("FAILED: stopping processes (apply %s): stopped %s, said %s" % (apply_, killed, out))
+            sys.exit(1)
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append((cmd, kw.get("creationflags")))
+        if cmd[0] == "powershell":
+            return sp.CompletedProcess(cmd, 0, json.dumps({"ProcessId": 900004, "ParentProcessId": 4, "CommandLine":
+                                                           "pythonw.exe C:\\Minds\\b\\spread_server.py"}), "")
+        return sp.CompletedProcess(cmd, 0, "", "")
+    install.stop_processes("C:\\Minds\\b" if os.name == "nt" else "/Minds/b", True, run=run, win=True, wait_s=0)
+    if os.name != "nt":     # the folder is a Windows path only on Windows; elsewhere the listing alone is checked
+        calls = [c for c in calls if c[0][0] == "powershell"]
+    if not calls or any(flags != install.NO_WINDOW for _, flags in calls) or \
+            install.list_processes(run, win=True) != [(900004, 4, "pythonw.exe C:\\Minds\\b\\spread_server.py")]:
+        print("FAILED: the Windows process listing or taskkill: %s" % calls)
+        sys.exit(1)
+    if os.name == "nt" and not any(c[0][:2] == ["taskkill", "/pid"] and "/t" in c[0] for c in calls):
+        print("FAILED: taskkill was not called: %s" % calls)
+        sys.exit(1)
+
+    def bom_run(cmd, **kw):
+        return sp.CompletedProcess(cmd, 0, "﻿" + json.dumps([{"ProcessId": 7, "ParentProcessId": 4,
+                                                                  "CommandLine": "x"}]), "")
+    if install.list_processes(bom_run, win=True) != [(7, 4, "x")]:
+        print("FAILED: a PowerShell listing that starts with a byte-order mark was not read")
+        sys.exit(1)
+    # a brain folder that is the home folder (or holds it) would match everything run from home: nothing is stopped
+    home = os.path.expanduser("~")
+    for wide in (home, os.path.dirname(home)):
+        calls, killed = [], []
+        out = install.stop_jobs({"brain_folder": wide, "files": {}, "jobs": {}}, True, run=fake_launchctl(calls),
+                                system="mac")
+        out += install.stop_processes(wide, True, procs=lambda: [(900005, 1, "/usr/bin/python3 %s/x.py" % wide)],
+                                      kill=killed.append, win=False, wait_s=0)
+        if calls or killed or sum("too wide" in ln for ln in out) != 2:
+            print("FAILED: a brain folder of %s should stop no job or process: %s %s %s" % (wide, calls, killed, out))
+            sys.exit(1)
+    for name in (".", ".."):
+        tmp = os.path.join(tempfile.mkdtemp(prefix="bfa_answers_"), "answers.json")
+        json.dump({"system": "mac", "brain_parent": "x", "brain_name": name, "project_dir": "p", "timezone": "UTC"},
+                  open(tmp, "w", encoding="utf-8"))
+        try:
+            install.load_answers(tmp)
+            print("FAILED: brain_name %r was accepted" % name)
+            sys.exit(1)
+        except SystemExit as e:
+            if "not '.' or '..'" not in str(e):
+                raise
+    print("uninstall stops: launchd jobs and tasks of this brain only (every package and kit name looked up, tasks "
+          "ended before removal), processes run from the brain folder only, nothing in a dry run")
 
 
 def check_switched_hooks(brain, env):
@@ -343,6 +608,7 @@ def check_task_xml(brain, home, env):
     print("templates parsed: %d, task names as the installer registers them, every target present" % len(names))
     check_retire_old_task(install)
     check_merge_env(install)
+    check_uninstall_stops(install)
     if os.name != "nt":
         return
     sched = os.path.join(brain, "local", "scheduler")
@@ -735,6 +1001,38 @@ def check_new_switches(brain, env):
     print("off switches: each hook is quiet with its flag present")
 
 
+def check_fix_reports(brain, env):
+    """The install wrote the fix-report choice: off (the answers have none) and the repository of this clone's origin
+    remote, read here on its own; then the fix-report test (tests/install/test_fix_reports.py: scrubbing, de-duplication,
+    the rate limit, the modes, with a fake gh)."""
+    try:
+        with open(os.path.join(brain, "local", "fix_reports", "config.json"), encoding="utf-8") as fh:
+            cfg = json.load(fh)
+    except (OSError, ValueError) as e:
+        print("FAILED: the install wrote no readable local/fix_reports/config.json (%s)" % e)
+        sys.exit(1)
+    r = subprocess.run(["git", "-C", PKG, "remote", "get-url", "origin"], capture_output=True, text=True)
+    m = re.search(r"github\.com[:/]+([^/\s]+)/([^/\s]+?)(?:\.git)?/*$", r.stdout.strip()) if r.returncode == 0 else None
+    want = "%s/%s" % (m.group(1), m.group(2)) if m else None
+    if cfg.get("mode") != "off" or cfg.get("repo") != want:
+        print("FAILED: fix reports should be off with repository %s, the config says %s" % (want, cfg))
+        sys.exit(1)
+    print("fix reports: off, repository %s (from this clone's remote)" % want)
+    # the agent instructions the install rendered tell an agent to report a bug it fixed in a package file
+    home = os.path.dirname(os.path.dirname(brain))      # <home>/<brain_parent>/<brain_name>
+    try:
+        with open(os.path.join(home, ".claude", "CLAUDE.md"), encoding="utf-8") as fh:
+            ci = fh.read()
+    except OSError as e:
+        ci = ""
+        print("could not read the rendered CLAUDE.md: %s" % e)
+    want_cmd = os.path.join(brain, "brain.py").replace(os.sep, "/")
+    if "brain.py report" not in ci or "{{" in ci or want_cmd.replace(home.replace(os.sep, "/"), "~") not in ci:
+        print("FAILED: the rendered ~/.claude/CLAUDE.md should name %s report, with every token filled" % want_cmd)
+        sys.exit(1)
+    step("fix reports", [sys.executable, os.path.join(PKG, "tests", "install", "test_fix_reports.py")], env)
+
+
 def check_cards(brain, env):
     """brain.py cards install from a card export named by BFA_CARDS_EXPORT: a folder store/export_cards.py --export
     writes, or the release file (CI downloads release cards-v1); without it this step is skipped. Then a second
@@ -866,23 +1164,45 @@ def main():
     # the caller's own brain settings (MATHBRAIN_*, BRAIN_*) would point the installed copy at a live store
     env = {k: v for k, v in os.environ.items() if not k.startswith(("MATHBRAIN_", "BRAIN_"))}
     env.update(HOME=home, USERPROFILE=home, PYTHONUTF8="1")
+    fake_log = None
+    if os.name != "nt":
+        # launchd is one per user, and this Mac may run a brain with the same job labels: everything here sees a fake
+        # launchctl that knows no job and refuses every change, and logs each call
+        fake_bin, fake_log = os.path.join(home, "fakebin"), os.path.join(home, "fake_launchctl.log")
+        os.makedirs(fake_bin)
+        with open(os.path.join(fake_bin, "launchctl"), "w") as fh:
+            fh.write('#!/bin/sh\necho "$@" >> "%s"\ncase "$1" in\n  print) echo "Could not find service" >&2; '
+                     'exit 113;;\n  list) exit 0;;\n  *) echo "fake launchctl: $1 refused" >&2; exit 1;;\nesac\n'
+                     % fake_log)
+        os.chmod(os.path.join(fake_bin, "launchctl"), 0o755)
+        env["PATH"] = fake_bin + os.pathsep + env.get("PATH", "")
     brain = os.path.join(home, "Minds", "testbrain")
     step("dry run", [sys.executable, INSTALL, ans], env)
     if os.path.exists(brain):
         print("FAILED: the dry run wrote %s" % brain)
         sys.exit(1)
-    step("install", [sys.executable, INSTALL, ans, "--apply"], env)
+    out = step("install", [sys.executable, INSTALL, ans, "--apply"], env)
+    # not merged into settings.json here: the two suggested settings say they are not set up
+    for k in ("advisor: not set up", "prompt suggestions: not set up"):
+        if not any(ln.startswith(k) for ln in out):
+            print("FAILED: the install did not say %r" % k)
+            sys.exit(1)
     out = step("smoke tests from the installed copy",
                [sys.executable, os.path.join("framework", "scripts", "smoke_framework.py")], env, cwd=brain)
     print("smoke: %s" % (out[-1] if out else "?"))
     check_wired_scripts(brain, home, "after install")
+    check_windows_hook_paths(brain, env)
     check_settings_merge(env)
     check_switched_hooks(brain, env)
     with open(os.path.join(brain, "settings_env.generated.json"), encoding="utf-8") as fh:
-        if json.load(fh).get("autoCompactWindow") != 300000:
-            print("FAILED: settings_env.generated.json should carry autoCompactWindow 300000 by default")
+        g = json.load(fh)
+        if g.get("autoCompactWindow") != 300000 or g.get("advisorModel") != "fable" or \
+                g.get("promptSuggestionEnabled") is not False:
+            print("FAILED: settings_env.generated.json should carry autoCompactWindow 300000, advisorModel fable and "
+                  "promptSuggestionEnabled false by default: %s" % {k: v for k, v in g.items() if k != "env"})
             sys.exit(1)
     check_new_switches(brain, env)
+    check_fix_reports(brain, env)
     check_cards(brain, env)
     check_landing(brain, env)
     check_jobs(brain, home)
@@ -935,7 +1255,68 @@ def main():
     rec_path = os.path.join(brain, "install_record.json")
     with open(rec_path, encoding="utf-8") as fh:
         recorded = json.load(fh)["files"]
-    step("uninstall", [sys.executable, INSTALL, "--uninstall", brain, "--apply"], env)
+    # the skill and command folders the install and the kits made: the uninstall must not leave them empty
+    cl_roots = [os.path.join(home, ".claude", d) for d in ("skills", "commands")]
+    sub_before = [os.path.join(r, d) for r in cl_roots if os.path.isdir(r) for d in os.listdir(r)
+                  if os.path.isdir(os.path.join(r, d))]
+    if not sub_before:
+        print("FAILED: no skill or command folder under %s before the uninstall, so the empty-folder check could not "
+              "fail" % os.path.join(home, ".claude"))
+        sys.exit(1)
+    # the control for the processes: a sleeper started from a script inside the brain folder must be stopped, a decoy
+    # from outside it (still in the scratch home) must not; the dry run stops neither
+    sleeper_src = "import time\ntime.sleep(900)\n"
+    inside = os.path.join(brain, "local", "runtime", "bfa_uninstall_sleeper.py")
+    outside = os.path.join(home, "bfa_uninstall_decoy.py")
+    for p in (inside, outside):
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write(sleeper_src)
+    procs = []
+    try:
+        procs = [subprocess.Popen([sys.executable, p], stdin=subprocess.DEVNULL) for p in (inside, outside)]
+        sleeper, decoy = procs
+        out = step("uninstall dry run", [sys.executable, INSTALL, "--uninstall", brain], env)
+        said = [ln for ln in out if ln.startswith("process ")]
+        if sleeper.poll() is not None or decoy.poll() is not None or \
+                not any(("process %d: would be stopped" % sleeper.pid) in ln for ln in said) or \
+                any(("process %d:" % decoy.pid) in ln for ln in said):
+            print("FAILED: the uninstall dry run should name the sleeper %d and not the decoy %d, and stop neither: %s"
+                  % (sleeper.pid, decoy.pid, said))
+            sys.exit(1)
+        step("uninstall", [sys.executable, INSTALL, "--uninstall", brain, "--apply"], env)
+        try:
+            sleeper.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            print("FAILED: the uninstall left the sleeper %d running from the brain folder" % sleeper.pid)
+            sys.exit(1)
+        if decoy.poll() is not None:
+            print("FAILED: the uninstall stopped the decoy %d, which runs from outside the brain folder" % decoy.pid)
+            sys.exit(1)
+        print("uninstall: stopped the process run from the brain folder, left the one outside it")
+    finally:
+        for p in procs:      # only this test's own children
+            if p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+        if os.path.exists(inside):
+            os.remove(inside)
+    if fake_log:
+        calls = open(fake_log, encoding="utf-8").read().split("\n") if os.path.exists(fake_log) else []
+        changes = [c for c in calls if c.split(" ")[0] in ("bootout", "bootstrap", "load", "unload")]
+        looked = [c for c in calls if c.startswith("print ")]
+        if changes or len(looked) < 10:
+            print("FAILED: launchctl (the fake) was asked to change %s, and looked up %d labels" % (changes, len(looked)))
+            sys.exit(1)
+    empty = [dp for r in cl_roots if os.path.isdir(r) for dp, dn, fn in os.walk(r) if dp != r and not dn and not fn]
+    if empty:
+        print("FAILED: the uninstall left empty folders: %s" % empty[:10])
+        sys.exit(1)
+    print("uninstall: no empty skill or command folder left (%d there before, %d still there: %s)"
+          % (len(sub_before), sum(os.path.isdir(p) for p in sub_before),
+             ", ".join(os.path.relpath(p, home) for p in sub_before[:6])))
     left = [os.path.join(r, f) for r, _, fs in os.walk(brain) for f in fs if "__pycache__" not in r]
     print("\nfiles left in the brain folder after uninstall: %d" % len(left))
     for p in left[:20]:

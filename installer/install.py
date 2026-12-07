@@ -13,9 +13,9 @@ file. Steps:
      the state folders, the seed memories and the hook wiring, and expands its own tokens;
   4. write install_record.json (every file written, with its sha256) and answers.json into the brain folder.
 Uninstall removes the files the record lists whose content is unchanged since install and leaves everything else:
-memories, cards, any file changed since and the dated backups of the user's settings. It first unloads the jobs and
-removes the tasks the install started, and takes the hooks that run from the brain folder out of the settings files
-it leaves.
+memories, cards, any file changed since and the dated backups of the user's settings. It first unloads the brain's
+jobs and ends and removes its tasks, stops every process still running a program or script from the brain folder (the
+recall servers, for one), and takes the hooks that run from the brain folder out of the settings files it leaves.
 """
 import argparse
 import hashlib
@@ -55,6 +55,13 @@ REPLACED_TASKS = {
 VBS_PLACES = {"run_graph.vbs": ("local", "runtime", "brain_graph", "bin")}
 # Claude Code's autoCompactWindow, in tokens (framework/docs/COMPACTION.md)
 AUTO_COMPACT_WINDOW = 300000
+# two more top-level settings the package recommends, set where absent: the advisor model (the brain's checks use the
+# advisor) and prompt suggestions off (so the automatic compaction works as the package expects). Each with the line
+# printed when the user's settings lack it or hold another value.
+ADVISOR_MODEL = "fable"
+RECOMMENDED_WHY = {"advisorModel": "the brain's checks use the advisor",
+                   "promptSuggestionEnabled": "recommended off so the automatic compaction works as the package expects"}
+RECOMMENDED_NAME = {"advisorModel": "advisor", "promptSuggestionEnabled": "prompt suggestions"}
 # every scheduled job, with what it does and its files on each system (the interview lists them; INSTALL.md step 3)
 JOBS_FILE = os.path.join(PKG, "installer", "jobs.json")
 # Hook sets the maker's brain runs behind a flag file (features.json: citation_hooks, common_sense_hooks,
@@ -301,13 +308,19 @@ def load_answers(path):
     if bad:
         raise SystemExit("answers file is missing: %s" % ", ".join(bad))
     for k in ("brain_parent", "brain_name"):
-        if not SAFE.match(a[k]):
-            raise SystemExit("%s %r: use letters, digits, '.', '_' or '-' only" % (k, a[k]))
+        if not SAFE.match(a[k]) or set(a[k]) == {"."}:
+            raise SystemExit("%s %r: use letters, digits, '.', '_' or '-' only, and not '.' or '..'" % (k, a[k]))
     if a["system"] not in ("mac", "windows"):
         raise SystemExit("system must be mac or windows, not %r" % a["system"])
     for k in ("gh_owner", "upstream_owner", "projects_folder"):
         if a.get(k) and not SAFE.match(a[k]):
             raise SystemExit("%s %r: use letters, digits, '.', '_' or '-' only" % (k, a[k]))
+    if "advisor_model" in a and not isinstance(a["advisor_model"], str):
+        raise SystemExit("advisor_model must be a model name, or \"\" to leave the advisor unset")
+    if "prompt_suggestions" in a and not isinstance(a["prompt_suggestions"], bool):
+        raise SystemExit("prompt_suggestions must be true (leave them alone) or false (turn them off)")
+    if (a.get("fix_reports") or "off") not in ("off", "ask", "auto", "collect"):
+        raise SystemExit("fix_reports must be off, ask, auto or collect, not %r" % a["fix_reports"])
     if "jobs" in a:
         known = {j["id"] for j in jobs_manifest()}
         if not isinstance(a["jobs"], dict):
@@ -564,6 +577,7 @@ def install(a, apply_):
     if not apply_:
         on, _, _ = chosen_jobs(a, a["system"])
         print("scheduled jobs that would be on: %s" % (", ".join(on) or "none"))
+        print("fix reports: %s" % (a.get("fix_reports") or "off"))
         print("\ndry run: nothing written")
         return 0
     wire_switched_hooks(dest)
@@ -587,6 +601,8 @@ def install(a, apply_):
     # live brain may already use.
     if a["system"] == "mac":
         agents = os.path.join(home, "Library", "LaunchAgents")
+        # launchd is one per user, outside any folder: a sandbox install (installer/sandbox.py) never loads a job
+        load_here = bool(a.get("load_jobs")) and home == os.path.expanduser("~") and not os.environ.get("BFA_SANDBOX")
         jobs_dir = os.path.join(PKG, "installer", "schedulers", "launchd")
         for fn in sorted(os.listdir(jobs_dir)):
             if not fn.endswith(".plist"):
@@ -613,7 +629,7 @@ def install(a, apply_):
                 continue
             io.open(d, "w", encoding="utf-8").write(text)
             copied.append(d)
-            if a.get("load_jobs") and home == os.path.expanduser("~"):
+            if load_here:
                 rb = subprocess.run(["launchctl", "bootstrap", "gui/%d" % os.getuid(), d], capture_output=True,
                                     text=True)
                 if rb.returncode:
@@ -623,7 +639,7 @@ def install(a, apply_):
                     jobs["launchd_loaded"].append(d)
         if job_files:
             print("launchd jobs written: %s" % ("loaded %d" % len(jobs["launchd_loaded"])
-                                                if a.get("load_jobs") and home == os.path.expanduser("~")
+                                                if load_here
                                                 else "not loaded"))
     off_ids = [j["id"] for j in manifest if j.get(a["system"]) and j["id"] not in job_ids]
     if job_ids:
@@ -651,7 +667,7 @@ def install(a, apply_):
         sched = os.path.join(dest, "local", "scheduler")
         jobs_dir = os.path.join(PKG, "installer", "schedulers", "windows")
         os.makedirs(sched, exist_ok=True)
-        register = (bool(a.get("load_jobs")) and os.name == "nt"
+        register = (bool(a.get("load_jobs")) and os.name == "nt" and not os.environ.get("BFA_SANDBOX")
                     and os.path.normcase(home) == os.path.normcase(os.path.expanduser("~")))
         xml_tok = windows_xml_tokens(tok)
         # the launchers get Windows paths too, not XML-escaped
@@ -725,6 +741,12 @@ def install(a, apply_):
     # where settings.json has no value of its own; "auto_compact_window": 0 in the answers leaves it unset.
     want = a.get("auto_compact_window", AUTO_COMPACT_WINDOW)
     top = {"autoCompactWindow": want} if want else {}
+    # the advisor and prompt suggestions, the same way: "advisor_model": "" leaves the advisor unset (another name
+    # sets that model), "prompt_suggestions": true leaves suggestions alone
+    if a.get("advisor_model", ADVISOR_MODEL):
+        top["advisorModel"] = a.get("advisor_model", ADVISOR_MODEL)
+    if not a.get("prompt_suggestions", False):
+        top["promptSuggestionEnabled"] = False
     if not (merge and merge_env(sp, env, top) is not None):
         ep = os.path.join(dest, "settings_env.generated.json")
         body = json.dumps(dict({"env": env}, **top), indent=2) + "\n"
@@ -733,12 +755,22 @@ def install(a, apply_):
         copied.append(ep)
         print("settings environment written beside the brain: %s" % ep)
     try:
-        acw = json.load(io.open(sp, encoding="utf-8-sig")).get("autoCompactWindow")
-    except (OSError, ValueError, AttributeError):
-        acw = None
-    if acw is None and want:
+        cur = json.load(io.open(sp, encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        cur = None
+    cur = cur if isinstance(cur, dict) else {}
+    if cur.get("autoCompactWindow") is None and want:
         print("automatic compaction: not set up. Add \"autoCompactWindow\": %s at the top level of %s, or every "
               "session opens with a setup warning (framework/hooks/README.md)" % (json.dumps(want), sp))
+    for k in ("advisorModel", "promptSuggestionEnabled"):
+        if k not in top:
+            continue
+        if k not in cur:
+            print("%s: not set up. Add \"%s\": %s at the top level of %s (%s)" % (
+                RECOMMENDED_NAME[k], k, json.dumps(top[k]), sp, RECOMMENDED_WHY[k]))
+        elif cur[k] != top[k]:
+            print("%s: yours is \"%s\": %s, kept; the package suggests %s (%s)" % (
+                RECOMMENDED_NAME[k], k, json.dumps(cur[k]), json.dumps(top[k]), RECOMMENDED_WHY[k]))
     # the three-hourly recall refresh for either system (the Mac also has embedding_refresh_job.sh)
     jr = os.path.join(dest, "brain-data", "tools", "embedding_refresh_job.py")
     os.makedirs(os.path.dirname(jr), exist_ok=True)
@@ -783,6 +815,11 @@ def install(a, apply_):
         # an answer that asks for the state the feature ships in needs no switch
         if fid in (a.get("features") or {}) and "no switch this tool can flip" in out and val != shipped.get(fid):
             not_applied.append("%s %s" % (fid, val))
+    # fix reports (INSTALL.md, "Fix reports"): the user's choice, off when the answers have none, and the GitHub
+    # repository this package was cloned from, written to <brain folder>/local/fix_reports/config.json
+    r4 = subprocess.run([sys.executable, os.path.join(dest, "brain.py"), "fix-reports", a.get("fix_reports") or "off",
+                         "--from-install"], capture_output=True, text=True)
+    print((r4.stdout or r4.stderr).strip())
     # created: removed again by uninstall when unchanged. changed: files that were there before (a merged
     # settings.json); uninstall never removes them, the framework installer kept a dated backup of each.
     io.open(os.path.join(dest, "answers.json"), "w", encoding="utf-8").write(json.dumps(a, indent=1))
@@ -800,51 +837,292 @@ def install(a, apply_):
 def launchd_job_path(label, run=subprocess.run):
     """The plist path launchd loaded the job `label` from, or None when it is not loaded (launchctl print, read
     only)."""
-    r = run(["launchctl", "print", "gui/%d/%s" % (os.getuid(), label)], capture_output=True, text=True)
+    try:
+        r = run(["launchctl", "print", "gui/%d/%s" % (getattr(os, "getuid", lambda: 0)(), label)], capture_output=True,
+                text=True)
+    except OSError:         # no launchctl (not a Mac)
+        return None
     if r.returncode:
         return None
     m = re.search(r"^\s*path = (.+)$", r.stdout or "", re.M)
     return m.group(1).strip() if m else None
 
 
-def stop_jobs(rec, apply_, run=subprocess.run):
-    """Unload the launchd jobs and remove the scheduled tasks this install started (install_record.json "jobs"), so
-    nothing keeps running files the uninstall deletes, and a later install can use the names. A launchd job is booted
-    out only while the job loaded under its label is the plist this install wrote; a task only while it runs from this
-    brain folder (the names are global: another brain may own one). Returns the lines printed."""
+def job_names(rec):
+    """Every launchd label and Task Scheduler name this brain's jobs may run under: the package's job files
+    (installer/jobs.json and the scheduler folders), the names earlier installs used (REPLACED_TASKS), the kits' jobs
+    (kits/*/kit.json) and the jobs the record lists. A job turned on after the install, or a kit's job registered by
+    hand, is not in the record. Returns (labels, task names)."""
+    import glob
+    labels, tasks = set(), set()
+    try:
+        for j in jobs_manifest():
+            labels |= {f[:-len(".plist")] for f in j.get("mac", []) if f.endswith(".plist")}
+            tasks |= {task_name(f[:-len(".xml")]) for f in j.get("windows", []) if f.endswith(".xml")}
+    except (OSError, ValueError, KeyError):
+        pass
+    sched = os.path.join(PKG, "installer", "schedulers")
+    for sub, ext in (("launchd", ".plist"), ("windows", ".xml")):
+        try:
+            names = [f[:-len(ext)] for f in os.listdir(os.path.join(sched, sub)) if f.endswith(ext)]
+        except OSError:
+            names = []
+        if sub == "launchd":
+            labels.update(names)
+        else:
+            tasks.update(task_name(n) for n in names)
+    tasks.update(REPLACED_TASKS.values())
+    for kj in glob.glob(os.path.join(PKG, "kits", "*", "kit.json")):
+        try:
+            jobs = json.load(io.open(kj, encoding="utf-8")).get("jobs") or {}
+        except (OSError, ValueError, AttributeError):
+            continue
+        mac, win = jobs.get("mac") or {}, jobs.get("windows") or {}
+        if str(mac.get("to", "")).endswith(".plist"):
+            labels.add(re.split(r"[\\/]", mac["to"])[-1][:-len(".plist")])
+        if win.get("task"):
+            tasks.add(win["task"])
+    jobs = rec.get("jobs") or {}
+    labels.update(os.path.basename(d)[:-len(".plist")] for d in jobs.get("launchd_loaded", []))
+    labels.update(os.path.basename(p)[:-len(".plist")] for p in rec.get("files") or {} if p.endswith(".plist"))
+    tasks.update(jobs.get("tasks_registered", []))
+    return sorted(labels), sorted(tasks)
+
+
+def wide_folder(folder, home=None):
+    """Why `folder` is too wide for the uninstall to stop jobs and processes by it (a root, the home folder or a
+    folder that holds it: everything run from under home would match), or None."""
+    n = os.path.normcase(os.path.realpath(os.path.expanduser(folder)))
+    if os.path.dirname(n) == n:
+        return "it is a root"
+    for h in {home or "", os.path.expanduser("~")}:
+        if h:
+            hn = os.path.normcase(os.path.realpath(os.path.expanduser(h)))
+            if hn == n or hn.startswith(n.rstrip(os.sep) + os.sep):
+                return "it is the home folder or holds it"
+    return None
+
+
+def _inside(path, folder):
+    f = os.path.normcase(os.path.normpath(folder))
+    return os.path.normcase(os.path.normpath(path)).startswith(f + os.sep)
+
+
+def stop_jobs(rec, apply_, run=subprocess.run, system=None, home=None):
+    """Unload the launchd jobs and end and remove the scheduled tasks of this brain, so nothing keeps running files
+    the uninstall deletes, and a later install can use the names. Every name the package or a kit may have used is
+    looked up (job_names), not only those the record lists. The names are global and another brain may own one, so a
+    launchd job is booted out only while launchd loaded it from a plist inside the brain folder or one the record
+    lists, and a task only while it runs from this brain folder. A running task is ended first (schtasks /end):
+    deleting a task does not stop it. Returns the lines printed."""
+    system = system or ("windows" if os.name == "nt" else "mac")
+    brain = rec["brain_folder"]
+    why = wide_folder(brain, home or rec.get("home"))
+    if why:
+        out = ["jobs: none stopped, the brain folder %s is too wide to tell this brain's jobs by (%s)" % (brain, why)]
+        print(out[0])
+        return out
+    labels, tasks = job_names(rec)
     jobs, out = rec.get("jobs") or {}, []
-    for d in jobs.get("launchd_loaded", []):
-        label = os.path.basename(d)[:-len(".plist")]
-        loaded = launchd_job_path(label, run)
-        if loaded is None:
-            continue
-        if os.path.normpath(loaded) != os.path.normpath(d):
-            out.append("job %s: left loaded, it runs from %s, not this install's plist" % (label, loaded))
-            continue
-        if apply_:
-            r = run(["launchctl", "bootout", "gui/%d/%s" % (os.getuid(), label)], capture_output=True, text=True)
-            out.append("job %s: %s" % (label, "unloaded" if r.returncode == 0 else "not unloaded: " +
-                                       ((r.stderr or r.stdout) or "").strip()))
-        else:
-            out.append("job %s: would be unloaded" % label)
-    for tn in jobs.get("tasks_registered", []):
-        ours = task_runs_from(tn, rec["brain_folder"], run)
-        if not ours:
-            if ours is False:
-                out.append("task %s: left as it is, it does not run from %s" % (tn, rec["brain_folder"]))
-            continue
-        if apply_:
-            r = run(["schtasks", "/delete", "/tn", tn, "/f"], capture_output=True, text=True, stdin=subprocess.DEVNULL)
-            out.append("task %s: %s" % (tn, "removed" if r.returncode == 0 else "not removed: " +
-                                        ((r.stderr or r.stdout) or "").strip()))
-        else:
-            out.append("task %s: would be removed" % tn)
+    if system == "mac":
+        recorded = {os.path.normpath(p) for p in list(jobs.get("launchd_loaded", [])) + list(rec.get("files") or {})
+                    if p.endswith(".plist")}
+        for label in labels:
+            loaded = launchd_job_path(label, run)
+            if loaded is None:
+                continue
+            if os.path.normpath(loaded) not in recorded and not _inside(loaded, brain):
+                out.append("job %s: left loaded, it runs from %s, not a plist of this install (unload it by hand if "
+                           "it is this brain's)" % (label, loaded))
+                continue
+            if apply_:
+                r = run(["launchctl", "bootout", "gui/%d/%s" % (getattr(os, "getuid", lambda: 0)(), label)],
+                        capture_output=True, text=True)
+                out.append("job %s: %s" % (label, "unloaded" if r.returncode == 0 else "not unloaded: " +
+                                           ((r.stderr or r.stdout) or "").strip()))
+            else:
+                out.append("job %s: would be unloaded" % label)
+    else:
+        for tn in tasks:
+            ours = task_runs_from(tn, brain, run)
+            if not ours:
+                if ours is False:
+                    out.append("task %s: left as it is, it does not run from %s" % (tn, brain))
+                continue
+            if apply_:
+                # /end fails when the task is not running, which is fine: the delete below is what counts
+                run(["schtasks", "/end", "/tn", tn], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+                r = run(["schtasks", "/delete", "/tn", tn, "/f"], capture_output=True, text=True,
+                        stdin=subprocess.DEVNULL)
+                out.append("task %s: %s" % (tn, "ended and removed" if r.returncode == 0 else "not removed: " +
+                                            ((r.stderr or r.stdout) or "").strip()))
+            else:
+                out.append("task %s: would be ended and removed" % tn)
     for ln in out:
         print(ln)
     return out
 
 
-def uninstall(folder, apply_):
+# no console window for the helper programs the uninstall starts on Windows (subprocess.CREATE_NO_WINDOW)
+NO_WINDOW = 0x08000000
+SCRIPT_EXT = (".py", ".pyw", ".sh", ".bash", ".zsh", ".ps1", ".vbs", ".js")
+INTERPRETER = re.compile(r"^(python[0-9.]*w?|py|pyw|bash|sh|zsh|dash|ksh|fish|powershell|pwsh|wscript|cscript|node|"
+                         r"perl|ruby|osascript)(\.exe)?$")
+# a shell or interpreter given a command string, not a script: what follows only mentions paths
+INLINE_FLAGS = {"-c", "-command", "/c", "/k", "-encodedcommand"}
+
+
+def list_processes(run=subprocess.run, win=None):
+    """[(pid, parent pid, command line)] of every process this user can see: ps on a Mac or Linux, Win32_Process
+    through PowerShell on Windows (no console window)."""
+    win = os.name == "nt" if win is None else win
+    out = []
+    if win:
+        try:
+            r = run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                     "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process | "
+                     "Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress"],
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                    creationflags=NO_WINDOW, timeout=120)
+            # Windows PowerShell may start UTF-8 output with a byte-order mark, which json refuses
+            rows = json.loads((r.stdout or "").lstrip("﻿") or "[]")
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            rows = []
+        for d in [rows] if isinstance(rows, dict) else rows or []:
+            try:
+                out.append((int(d.get("ProcessId")), int(d.get("ParentProcessId") or 0), d.get("CommandLine") or ""))
+            except (TypeError, ValueError, AttributeError):
+                pass
+        return out
+    r = run(["ps", "-axww", "-o", "pid=,ppid=,command="], capture_output=True, text=True, errors="replace")
+    for ln in (r.stdout or "").splitlines():
+        parts = ln.split(None, 2)
+        if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
+            out.append((int(parts[0]), int(parts[1]), parts[2] if len(parts) > 2 else ""))
+    return out
+
+
+def runs_from(cmdline, folders, win=None):
+    """Whether a process's command line runs a program or a script inside one of `folders`: its program word lies in
+    the folder, or it is an interpreter (python, a shell, powershell, wscript) whose first script argument does. A
+    shell given a command string (-c, -Command) only mentions what is in it and does not count; neither does an
+    editor or a viewer of a file in the folder. Case and slashes are ignored, and the folder must be followed by a
+    separator (b1 is not b10)."""
+    import shlex
+    win = os.name == "nt" if win is None else win
+    t = (cmdline or "").replace("\\", "/").lower()
+    hold = "\0brain\0"
+    for f in folders:
+        f = f.replace("\\", "/").rstrip("/").lower()
+        if f:
+            t = t.replace(f + "/", hold + "/")      # a folder with a space in it stays one word below
+    try:
+        words = shlex.split(t, posix=False) if win else t.split()
+    except ValueError:
+        words = t.split()
+    words = [w.strip("\"'") for w in words]
+    if not words:
+        return False
+
+    def under(w):
+        return w.startswith(hold + "/")
+    if under(words[0]):
+        return True
+    prog = INTERPRETER.match(words[0].rsplit("/", 1)[-1])
+    if not prog:
+        return False
+    # bash -lc, sh -ec, python -Bc: a cluster of short flags with c in it takes a command string too (not PowerShell,
+    # whose flags are whole words: -ExecutionPolicy is no -c)
+    cluster = re.compile(r"^-[a-z]*c[a-z]*$") if prog.group(1) not in (
+        "powershell", "pwsh", "wscript", "cscript") else None
+    for w in words[1:]:
+        if w in INLINE_FLAGS or (cluster and cluster.match(w)):
+            return False
+        if w.endswith(SCRIPT_EXT):
+            return under(w)
+    return False
+
+
+def stop_processes(folder, apply_, run=subprocess.run, procs=None, kill=None, win=None, wait_s=5.0, home=None):
+    """Stop every process that runs a program or script inside the brain folder (runs_from): the recall servers, the
+    spread server, a task's pythonw that outlived its task. Never this process or one of its ancestors (the shell or
+    session that started the uninstall). SIGTERM on a Mac or Linux; taskkill /t /f on Windows, with no console window.
+    Without apply_ it only says what it would stop. procs, when given, is called for the process list. Returns the
+    lines printed."""
+    win = os.name == "nt" if win is None else win
+    out = []
+    norm = os.path.normpath(folder or ".")
+    if not folder or not os.path.isabs(folder) or os.path.dirname(norm) == norm:
+        out.append("processes: not looked for, the brain folder %r is not a full path below a root" % folder)
+        print(out[0])
+        return out
+    why = wide_folder(folder, home)
+    if why:
+        out.append("processes: none stopped, the brain folder %s is too wide to tell this brain's processes by (%s)"
+                   % (folder, why))
+        print(out[0])
+        return out
+    folders = {folder, os.path.realpath(folder)}
+    lister = procs or (lambda: list_processes(run, win))
+    rows = lister()
+    if not rows:        # never empty when it works: this process is in it
+        out.append("processes: the process list came back empty, so none was stopped; stop any left from %s by hand"
+                   % folder)
+    parent = {pid: ppid for pid, ppid, _ in rows}
+    spare, p = set(), os.getpid()
+    while p and p not in spare:         # the seen-set guards against a stale parent id that points back
+        spare.add(p)
+        p = parent.get(p)
+    hits = [(pid, cmd) for pid, _, cmd in rows if pid not in spare and runs_from(cmd, folders, win)]
+
+    def short(cmd):     # the end of a long command line names the script
+        return cmd if len(cmd) <= 160 else "..." + cmd[-157:]
+    for pid, cmd in hits:
+        if not apply_:
+            out.append("process %d: would be stopped (%s)" % (pid, short(cmd)))
+            continue
+        try:
+            if kill is not None:
+                kill(pid)
+            elif win:
+                run(["taskkill", "/pid", str(pid), "/t", "/f"], capture_output=True, text=True,
+                    stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+            else:
+                import signal
+                os.kill(pid, signal.SIGTERM)
+            out.append("process %d: stopped (%s)" % (pid, short(cmd)))
+        except OSError as e:
+            out.append("process %d: not stopped: %s (%s)" % (pid, e, short(cmd)))
+    if apply_ and hits:
+        # a moment for them to exit, so the files they hold open can be removed (Windows)
+        want, deadline = {pid for pid, _ in hits}, time.time() + wait_s
+        left = want
+        while left and time.time() < deadline:
+            time.sleep(0.5)
+            left = want & {pid for pid, _, cmd in lister() if runs_from(cmd, folders, win)}
+        for pid in sorted(left):
+            out.append("process %d: still running" % pid)
+    for ln in out:
+        print(ln)
+    return out
+
+
+def remove_empty_parents(paths, roots):
+    """Remove the folders the removed files `paths` left empty, up to (not including) whichever of `roots` holds them:
+    a kit's skill folder under ~/.claude/skills, a command folder under ~/.claude/commands. Returns the folders
+    removed."""
+    gone = []
+    for p in paths:
+        root = next((r for r in roots if _inside(p, r)), None)
+        d = os.path.dirname(p)
+        while root and _inside(d, root) and os.path.isdir(d) and not os.listdir(d):
+            os.rmdir(d)
+            gone.append(d)
+            d = os.path.dirname(d)
+    return gone
+
+
+def uninstall(folder, apply_, run=subprocess.run, procs=None, kill=None):
     rec_path = os.path.join(os.path.abspath(os.path.expanduser(folder)), "install_record.json")
     rec = json.load(io.open(rec_path, encoding="utf-8"))
     dest = rec["brain_folder"]
@@ -859,7 +1137,9 @@ def uninstall(folder, apply_):
         (gone if sha(p) == h else kept).append(p)
     print("%s %d files; %d changed since install stay" % ("removing" if apply_ else "would remove", len(gone),
                                                            len(kept)))
-    stop_jobs(rec, apply_)
+    # the jobs first, so none starts a server again, then every process still running from the brain folder
+    stop_jobs(rec, apply_, run, home=rec.get("home"))
+    stop_processes(dest, apply_, run, procs=procs, kill=kill, home=rec.get("home"))
     # the hooks the install (and the kits) merged into the runtimes' settings files run scripts in this folder; a
     # settings file that stays must lose them, or every tool call and prompt runs a deleted script
     gone_set = set(gone)
@@ -871,8 +1151,20 @@ def uninstall(folder, apply_):
                 print("%s: %d hook entries that run from %s %s (a dated backup kept)" % (
                     p, n, dest, "taken out" if apply_ else "would be taken out"))
     if apply_:
+        failed = []
         for p in gone:
-            os.remove(p)
+            try:
+                os.remove(p)
+            except OSError as e:
+                failed.append("%s (%s)" % (p, e))
+        claude = os.path.join(rec.get("home") or os.path.expanduser("~"), ".claude")
+        for d in remove_empty_parents(gone, [os.path.join(claude, "skills"), os.path.join(claude, "commands")]):
+            print("removed the empty folder %s" % d)
+        if failed:
+            # the record stays, so running the uninstall again finishes the job
+            print("%d files could not be removed (still in use?); the record stays, run the uninstall again:\n  %s"
+                  % (len(failed), "\n  ".join(failed[:20])))
+            return 1
         os.remove(rec_path)
         ans = os.path.join(os.path.dirname(rec_path), "answers.json")
         if os.path.isfile(ans):

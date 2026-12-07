@@ -128,6 +128,40 @@ PATCHES = {
         ('    # Windows keeps his behaviour (owner): the drop is a Mac departure, so there no "allow" is touched.\n',
          '    # The package drops on every system (installer/sync_from_source.py PATCHES).\n'),
     ],
+    # hook commands wired into settings.json get forward slashes on Windows too: Claude Code there runs a hook command
+    # through Git Bash, which takes a backslash as an escape, so every hook of a Windows install failed (7 Dec 2026).
+    # The dispatch list (fold=False) keeps its backslashes: the dispatcher runs it as an argument list, no shell.
+    "framework/bootstrap/install.py": [
+        ("    the installer ran under (--python), its args folded into the command, forward slashes off\n"
+         "    Windows, and, off Windows, the installed",
+         "    the installer ran under (--python), its args folded into the command, forward slashes on\n"
+         "    every system (on Windows Claude Code runs the command through Git Bash, where a backslash is\n"
+         "    an escape), and, off Windows, the installed"),
+        ('                if not win:\n'
+         '                    argv = [x.replace(chr(92), "/") for x in argv]\n'
+         '                if argv[0] in ("python", "python3", "py"):\n'
+         '                    argv[0] = python\n'
+         '                elif argv[0] == "powershell" and not win:\n'
+         '                    part = argv[argv.index("-Part") + 1] if "-Part" in argv else None\n'
+         '                    argv = [python, "-s", wake] + (["--part", part] if part else [])\n',
+         '                if argv[0] in ("python", "python3", "py"):\n'
+         '                    argv[0] = python\n'
+         '                elif argv[0] == "powershell" and not win:\n'
+         '                    part = argv[argv.index("-Part") + 1] if "-Part" in argv else None\n'
+         '                    argv = [python, "-s", wake] + (["--part", part] if part else [])\n'
+         '                # forward slashes on every system, the interpreter too: Claude Code on Windows runs a hook command\n'
+         '                # through Git Bash, which takes a backslash as an escape (C:/Users/... works there and in cmd)\n'
+         '                argv = [x.replace(chr(92), "/") for x in argv]\n'),
+        # and quoted for bash, not cmd: list2cmdline quotes only on whitespace, so a home with ' & ( or $ broke
+        ('        return subprocess.list2cmdline(argv) if win else " ".join(shlex.quote(x) for x in argv)\n',
+         '        if not win:\n'
+         '            return " ".join(shlex.quote(x) for x in argv)\n'
+         '        # Git Bash parses the command on Windows: a word with anything but plain path characters goes in double\n'
+         '        # quotes with $ ` " escaped, which bash reads literally (a home folder named O\'Brien, R&D or a(b)) and which\n'
+         '        # still holds a path with a space together for cmd\n'
+         '        return " ".join(x if re.fullmatch(r"[\\w@%+=:,./-]+", x) else\n'
+         '                        \'"%s"\' % re.sub(r\'([$`"])\', r"\\\\\\1", x) for x in argv)\n'),
+    ],
     # the fundamental hook is the user's own, written at install (PLAN.md, decided 2 December, item 2; INSTALL.md
     # step 5): <brain folder>/fundamental_hook.md replaces the example line, and an empty file means no line
     "framework/dreaming/primary_hook.py": [
@@ -358,6 +392,26 @@ PATCHES = {
          '          "bfa" not in prompt_sections("open ~/{{PROJECTS_DIR}}/brain-for-all/README.md"),\n'),
         ('        ising = os.path.join(home, "research", "masters_projects", "3d-ising-solution")\n',
          '        ising = os.path.join(home, "{{PROJECTS_DIR}}", "example-project")\n'),
+    ],
+    # fix reports (installer/brain.py report; INSTALL.md, "Fix reports"): an agent that fixes a bug in a file the
+    # brain came with runs brain.py report, which does what the user chose at install (off by default)
+    "framework/bootstrap/templates/CLAUDE.template.md": [
+        ("## Writing that leaves this machine must sound human — never like AI\n",
+         "## AFTER FIXING A BUG IN A FILE THE BRAIN CAME WITH: a fix report\n"
+         "\n"
+         "When you find and fix a bug in a file this brain was installed with (its framework,\n"
+         "runtime, tools or installer files; never a memory or a card), run\n"
+         "`python ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain.py report \"<short title>\" --file <the file>\n"
+         "--error \"<the error text>\" --fix \"<what you changed>\" --details \"<what happened>\"`.\n"
+         "It does what <PARTNER> chose at install: nothing when fix reports are off, a draft to\n"
+         "show them in ask mode, a queued report in collect mode, a sent one in auto mode. A report\n"
+         "becomes a public GitHub issue on the brain's package; the command scrubs paths, names and\n"
+         "secret-looking lines and prints the text as it would go out. Never put a prompt, a\n"
+         "transcript, a memory or a card's text in a report. In ask mode add `--yes` only after\n"
+         "<PARTNER> said yes to that draft, and run `brain.py report send` only when they ask (in ask\n"
+         "mode `brain.py report send --yes`, once they have read the queue it shows).\n"
+         "\n"
+         "## Writing that leaves this machine must sound human — never like AI\n"),
     ],
 }
 

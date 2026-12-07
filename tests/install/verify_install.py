@@ -86,6 +86,39 @@ def load_install_module():
     return m
 
 
+def slashed(s):
+    """A path or a command in one slash form (and, on Windows, one case), for finding the brain folder in it: the
+    hook commands name it with forward slashes, the folder itself has backslashes on Windows."""
+    s = (s or "").replace("\\\\", "\\").replace("\\", "/")
+    return s.lower() if WIN else s
+
+
+def git_bash(env=None, which=shutil.which, isfile=os.path.isfile):
+    """The shell Claude Code runs hook commands with on Windows: Git Bash, from CLAUDE_CODE_GIT_BASH_PATH, else beside
+    the git on PATH (git.exe sits in Git\\cmd or Git\\mingw64\\bin; bash.exe in Git\\bin or Git\\usr\\bin). Never a
+    bare `bash`, which may be WSL's. None when there is none."""
+    env = os.environ if env is None else env
+    p = env.get("CLAUDE_CODE_GIT_BASH_PATH")
+    if p and isfile(p):
+        return p
+    g = which("git", path=env.get("PATH"))
+    if not g:
+        return None
+    d = os.path.dirname(os.path.realpath(g))
+    for up in ((os.pardir,), (os.pardir, os.pardir)):
+        for tail in (("bin", "bash.exe"), ("usr", "bin", "bash.exe")):
+            c = os.path.normpath(os.path.join(d, *(up + tail)))
+            if isfile(c):
+                return c
+    return None
+
+
+def backslash_commands(wired):
+    """The wired hook commands with a backslash in them. Git Bash, which runs them on Windows, takes a backslash as an
+    escape (C:\\Users\\username becomes C:Usersusername), and so does /bin/sh on a Mac."""
+    return [cmd for ev in sorted(wired) for _, cmd, _ in wired[ev] if "\\" in cmd]
+
+
 def wiring(brain, home):
     """The hook wiring Claude Code runs: settings.json when the install merged it there, else the generated file the
     user was told to merge by hand. Returns (source label, {event: [(matcher, command, timeout)]})."""
@@ -95,7 +128,7 @@ def wiring(brain, home):
     if os.path.isfile(sp):
         try:
             d = json.load(io.open(sp, encoding="utf-8-sig"))
-            if brain in json.dumps(d.get("hooks") or {}).replace("\\\\", "\\"):
+            if slashed(brain) in slashed(json.dumps(d.get("hooks") or {}, ensure_ascii=False)):
                 src, data = "settings.json", d.get("hooks")
         except Exception as e:
             rec("wiring", "settings.json reads as JSON", "FAIL", e)
@@ -109,7 +142,7 @@ def wiring(brain, home):
                 cmd = (h.get("commandWindows") if WIN else None) or h.get("command") or ""
                 if h.get("args"):
                     cmd = " ".join([cmd] + ['"%s"' % a if " " in str(a) else str(a) for a in h["args"]])
-                if brain not in cmd.replace("\\\\", "\\") and "fromhex" not in cmd:
+                if slashed(brain) not in slashed(cmd) and "fromhex" not in cmd:
                     continue        # a hook of the user's own, not the brain's
                 out.setdefault(ev, []).append((g.get("matcher"), cmd, int(h.get("timeout") or 60)))
     return src, out
@@ -178,6 +211,27 @@ def check_wiring(brain, home, src, wired):
     need = {"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"}
     rec(S, "events wired: %s" % ", ".join(events), "FAIL" if need - set(events) else "PASS",
         ("missing %s" % sorted(need - set(events))) if need - set(events) else "")
+    bs = backslash_commands(wired)
+    rec(S, "no wired command has a backslash (Git Bash runs them on Windows)", "FAIL" if bs else "PASS",
+        ("%d commands, e.g. %s" % (len(bs), bs[0][:200])) if bs else "")
+    # two settings the install suggests: absent is a warning, never a failure (the user may have said no)
+    try:
+        cur = json.load(io.open(os.path.join(claude_dir(home), "settings.json"), encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        cur = {}
+    cur = cur if isinstance(cur, dict) else {}
+    try:
+        inst = load_install_module()
+        suggest = {"advisorModel": inst.ADVISOR_MODEL, "promptSuggestionEnabled": False}
+        why = inst.RECOMMENDED_WHY
+    except Exception:
+        suggest, why = {"advisorModel": "fable", "promptSuggestionEnabled": False}, {}
+    for k, v in suggest.items():
+        if k in cur:
+            rec(S, "settings.json sets %s" % k, "PASS", json.dumps(cur[k]))
+        else:
+            rec(S, "settings.json sets %s" % k, "WARN", "absent; the install suggests \"%s\": %s (%s)"
+                % (k, json.dumps(v), why.get(k, "")))
     sys.path.insert(0, os.path.join(PKG, "tests", "install"))
     import run_install_test as rit
     for path, floor in ((os.path.join(brain, "local", "runtime", "dreaming", "hook_dispatch_list.json"), 50),
@@ -304,6 +358,18 @@ def check_events(brain, home, answers, wired, env, work):
             pass
     log0, prof0 = size(log), size(prof)
     henv = dict(env, CLAUDE_PROJECT_DIR=cwd)
+    # each command runs as Claude Code runs it: through Git Bash on Windows (cmd.exe, which shell=True would use, takes
+    # backslashes that Git Bash eats, and hid broken hooks), /bin/sh elsewhere
+    shell = None
+    if WIN:
+        shell = git_bash(henv)
+        if shell:
+            rec(S, "hook commands run through Git Bash, as Claude Code runs them", "INFO", shell)
+        else:
+            rec(S, "hook commands run through cmd.exe", "INFO", "no Git Bash found (CLAUDE_CODE_GIT_BASH_PATH, or "
+                "bash.exe beside git on PATH); Claude Code needs Git Bash on Windows, so this run is not the real one")
+    else:
+        rec(S, "hook commands run through /bin/sh", "INFO")
     ran = 0
     try:
         for event, tool, payload in payloads(sid, transcript, cwd, probe):
@@ -314,8 +380,8 @@ def check_events(brain, home, answers, wired, env, work):
                     continue
                 ran += 1
                 label = "%s%s %s" % (event, (" " + tool) if tool else "", short_cmd(cmd, brain))
-                rc, out, err, el = run(cmd, henv, cwd=cwd, timeout=min(timeout, 240), stdin=json.dumps(payload),
-                                       shell=True)
+                rc, out, err, el = run([shell, "-c", cmd] if shell else cmd, henv, cwd=cwd,
+                                       timeout=min(timeout, 240), stdin=json.dumps(payload), shell=not shell)
                 problems = []
                 if rc is None:
                     problems.append(err)

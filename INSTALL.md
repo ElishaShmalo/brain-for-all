@@ -45,6 +45,15 @@ Ask each on its own:
   meaning: `"install_jobs": true` writes every job, and without it none is written.
 - Whether to keep private GitHub copies of the brain's own repositories, and under which account (`gh_owner`).
 - Whether to get push notifications when a task finishes.
+- Whether the brain sends fix reports (`fix_reports`). The brain already fixes the errors it finds in its own files;
+  this asks whether it should also tell the package's maintainers about a bug it fixed in one of the package's files,
+  so the package can be fixed for everyone. Explain that a report becomes a public issue on this package's GitHub
+  repository, and what is taken out first: the home folder becomes `~`, the user name, the brain's folder name and
+  the partner name become placeholders, lines that look like a secret are dropped, and no prompt, transcript, memory
+  or card text goes in. Then offer the four answers without pushing any: `off` (nothing is sent; the default),
+  `ask` (each report is shown and sent only on their yes), `auto` (sent by itself, at most three a day, never the
+  same one twice) or `collect` (kept on this machine and sent when they run `brain.py report send`). If this
+  folder has no GitHub remote (`git remote get-url origin`), say that reports cannot be sent and leave it `off`.
 
 ### 4. The risky features, one at a time
 
@@ -95,10 +104,15 @@ Offer to register the folders they already work in, so a session started there w
 
 1. Run `python3 installer/install.py answers.json` and show the plan: the brain folder, the number of files, what
    is written outside it (`~/.claude/settings.json`, the scheduled jobs) and that a dated backup is kept of any
-   file that already exists. The settings get `"autoCompactWindow": 300000` (automatic compaction) unless the user
-   has a value of their own; `"auto_compact_window": 0` in `answers.json` leaves it out.
-2. Say, in one sentence, what leaves the machine: nothing, unless a remote, a backup or notifications were chosen,
-   and then exactly those.
+   file that already exists. The settings get three top-level values, each only where the user has none of their
+   own: `"autoCompactWindow": 300000` (automatic compaction), `"advisorModel": "fable"` and
+   `"promptSuggestionEnabled": false`. Tell the user the last two are recommended and why: the brain's checks use the
+   advisor, and with prompt suggestions off the automatic compaction works as the package expects. A value the user
+   already has is kept, and the installer prints the suggested one beside it. In `answers.json`,
+   `"auto_compact_window": 0` leaves out the first, `"advisor_model": ""` leaves the advisor unset (another model
+   name sets that model), and `"prompt_suggestions": true` leaves suggestions alone.
+2. Say, in one sentence, what leaves the machine: nothing, unless a remote, a backup, notifications or fix reports
+   were chosen, and then exactly those.
 3. On the user's yes, run it again with `--apply`.
 4. Install the math store from the package's card export, the release file `bfa-cards-v1.tar.gz`:
    `gh release download cards-v1 -R <this repository> -p bfa-cards-v1.tar.gz`, then
@@ -108,10 +122,32 @@ Offer to register the folders they already work in, so a session started there w
 6. End with what starts empty and when it fills: reflexes after the first dreams, the association network after a
    few days of use.
 
-Uninstall at any time: `python3 installer/install.py --uninstall <brain folder> --apply`. It unloads the jobs and
-removes the tasks the install started, takes the brain's hooks out of `~/.claude/settings.json` (a dated backup
-first), removes what the install created and was not changed since, and keeps your memories, your cards, any file you
-edited and the dated backups of your settings.
+Uninstall at any time: `python3 installer/install.py --uninstall <brain folder> --apply`. It unloads the brain's
+jobs and ends and removes its tasks (every job the package or a kit can register, when it runs from this brain
+folder), stops every process still running a program or script from the brain folder (the recall servers, for one),
+takes the brain's hooks out of `~/.claude/settings.json` (a dated backup first), removes what the install created and
+was not changed since, with the skill and command folders that leaves empty, and keeps your memories, your cards, any
+file you edited and the dated backups of your settings. Without `--apply` it only says what it would do. On a Mac, a
+job you turned on later by copying its plist into `~/Library/LaunchAgents` is not one the record lists: the uninstall
+names it and leaves it loaded, so unload it with `launchctl bootout gui/$(id -u)/<label>`.
+
+## Fix reports
+
+When the brain fixes a bug in one of the package's own files, it can also tell the package's maintainers, as a
+public issue on the GitHub repository this folder was cloned from (read from its `origin` remote at install, so a
+fork reports to the fork). The choice is `fix_reports` in `answers.json` and lives in
+`<brain folder>/local/fix_reports/config.json`; change it any time with
+`python3 <brain folder>/brain.py fix-reports off|ask|auto|collect` (with no mode it shows the current one, and so
+does `brain.py doctor`).
+
+An agent that has fixed such a bug runs `python3 <brain folder>/brain.py report "<title>" --file <the file>
+--error "<error text>" --fix "<what it changed>" --details "<what happened>"` (the agent instructions say so).
+Each report carries the package version (the commit installed from), the system, the Python version, the file's path
+inside the package, the error and the local fix; never a file's contents. The text is scrubbed before it is shown or
+sent, and printed as it will go out. With `gh` installed and logged in it is filed with `gh issue create`;
+otherwise a prefilled link is printed for you to open. A report whose file and error were reported before is not sent
+again, and a log of what went out is kept in `local/fix_reports/sent.jsonl`. `brain.py report list` shows the queue,
+`brain.py report send` sends it (in ask mode it shows the queue and sends only with `--yes`).
 
 ## Checking an install
 
@@ -134,7 +170,8 @@ it into one folder:
     python3 installer/sandbox.py testing_install claude     (log in once with /login)
     python3 installer/sandbox.py testing_install leaks
 
-Everything runs with that folder as the home folder, as Claude Code's settings folder and as the temporary folder;
-no scheduled job is loaded, and nothing in it can push to GitHub. `leaks` checks that nothing outside the folder
-changed or names it. `verify --live-claude` adds the real session once you have logged in. `wipe --yes` deletes the
-sandbox. The top of `installer/sandbox.py` says exactly what is kept apart and what is shared.
+Everything runs with that folder as the home folder, as Claude Code's settings folder and as the temporary folder; no
+scheduled job is loaded, and nothing in it can push to GitHub. `leaks` checks that nothing outside the folder changed or
+names it. `verify --live-claude` adds the real session once you have logged in. `verify` and `leaks` keep what they
+print in `testing_install/reports/`. `wipe --yes` deletes the sandbox but keeps `reports/` and the downloaded card
+export. The top of `installer/sandbox.py` says exactly what is kept apart and what is shared.

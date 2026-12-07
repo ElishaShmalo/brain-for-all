@@ -9,6 +9,7 @@
   "gh_owner": "",
   "upstream_owner": "",
   "merge_settings": false,
+  "fix_reports": "off",
   "jobs": {
     "dream": "on",
     "governor": "on",
@@ -29,5 +30,7 @@
     "owner_prompts_hourly": "off"
   },
   "load_jobs": false,
-  "auto_compact_window": 300000
+  "auto_compact_window": 300000,
+  "advisor_model": "fable",
+  "prompt_suggestions": false
 }

@@ -9,6 +9,9 @@ a brain you already run.
     python3 installer/sandbox.py <folder> env         print the variables, for a shell of your own: eval "$(...)"
     python3 installer/sandbox.py <folder> status | stop | uninstall | wipe
 
+What `verify` and `leaks` print is also saved under <folder>/reports/, with the check's report; `wipe` keeps that
+folder and the downloaded card export, and deletes the rest.
+
 How it is kept apart. Every command runs with the sandbox as the home folder (HOME), as Claude Code's configuration
 folder (CLAUDE_CONFIG_DIR, which also holds Claude Code's state and gives the login its own keychain entry) and as the
 temporary folder (TMPDIR, CLAUDE_CODE_TMPDIR); git, Codex, the GitHub CLI and the XDG folders are pointed inside it as
@@ -29,6 +32,7 @@ keychain, where a login inside the sandbox adds its own entry. The separation is
 command run inside can still name any absolute path on the machine, and `leaks` is how to see whether one did.
 """
 import argparse
+import glob
 import hashlib
 import io
 import json
@@ -67,7 +71,8 @@ def paths(root):
     st = os.path.join(root, "state")
     return {"root": root, "home": home, "claude": os.path.join(home, ".claude"), "work": os.path.join(home, "work"),
             "tmp": os.path.join(root, "tmp"), "state": st, "logs": os.path.join(root, "logs"),
-            "downloads": os.path.join(root, "downloads"), "answers": os.path.join(st, "answers.json"),
+            "downloads": os.path.join(root, "downloads"), "reports": os.path.join(root, "reports"),
+            "answers": os.path.join(st, "answers.json"),
             "meta": os.path.join(st, "sandbox.json"), "before": os.path.join(st, "outside_before.json")}
 
 
@@ -206,8 +211,8 @@ def cmd_init(P, a):
     if os.path.realpath(P["root"]) in (real, os.path.realpath(os.path.join(REAL_HOME, ".claude"))) or \
             real.startswith(os.path.realpath(P["root"]) + os.sep):
         sys.exit("refused: the sandbox folder may not be the home folder or hold it")
-    if os.path.isdir(P["root"]) and os.listdir(P["root"]):
-        sys.exit("refused: %s exists and is not empty" % P["root"])
+    if os.path.isdir(P["root"]) and set(os.listdir(P["root"])) - {"reports", "downloads"}:
+        sys.exit("refused: %s exists and holds more than reports/ and downloads/" % P["root"])
     for k in ("home", "claude", "work", "tmp", "state", "logs", "downloads"):
         os.makedirs(P[k], exist_ok=True)
     canary = hashlib.sha256(os.urandom(32)).hexdigest()[:12]
@@ -270,8 +275,17 @@ def find_cards(P, a, M):
         print("cards: fetched %s" % url)
         return dst
     except Exception as e:
-        print("cards: could not fetch %s (%s); pass --cards <file> (the store is left out)" % (url, e))
-        return None
+        err = e
+    # a private repository answers 404 to a plain download; the GitHub CLI, run here with your own login (not the
+    # sandbox's), can still fetch it
+    if shutil.which("gh"):
+        r = subprocess.run(["gh", "release", "download", "cards-v1", "-R", m.group(1), "-p", CARDS_FILE, "-D",
+                            P["downloads"], "--clobber"], capture_output=True, text=True)
+        if r.returncode == 0 and os.path.isfile(dst):
+            print("cards: fetched %s from %s with gh" % (CARDS_FILE, m.group(1)))
+            return dst
+    print("cards: could not fetch %s (%s); pass --cards <file> (the store is left out)" % (url, err))
+    return None
 
 
 def cmd_install(P, a):
@@ -334,7 +348,37 @@ def cmd_verify(P, a):
     for ln in p.stdout:
         sys.stdout.write(mask(ln, M))
         sys.stdout.flush()
-    return p.wait()
+    rc = p.wait()
+    # the check's own report lives in the sandbox brain, which `wipe` deletes: keep a copy beside the printed output
+    runs = sorted(glob.glob(os.path.join(brain, "local", "install_check", "*")))
+    if runs and os.path.getmtime(runs[-1]) >= a.started - 5:
+        for fn in ("report.md", "results.json"):
+            src = os.path.join(runs[-1], fn)
+            if os.path.isfile(src):
+                keep(P, M, "verify_%s" % fn, io.open(src, encoding="utf-8", errors="replace").read())
+    return rc
+
+
+def keep(P, M, name, text):
+    """Save `text` (the word masked) under reports/, which `wipe` leaves in place."""
+    os.makedirs(P["reports"], exist_ok=True)
+    path = os.path.join(P["reports"], "%s_%s" % (time.strftime("%Y%m%d-%H%M%S", time.localtime(P["t0"])), name))
+    io.open(path, "w", encoding="utf-8").write(mask(text, M))
+    return path
+
+
+class Tee(object):
+    """Print as usual and keep what was printed, so a command's output can be saved to reports/."""
+
+    def __init__(self, out):
+        self.out, self.parts = out, []
+
+    def write(self, s):
+        self.out.write(s)
+        self.parts.append(s)
+
+    def flush(self):
+        self.out.flush()
 
 
 def cmd_leaks(P, a):
@@ -466,9 +510,12 @@ def cmd_wipe(P, a):
     if sandbox_processes(P):
         sys.exit("processes still run from the sandbox: run `stop` first")
     if not a.yes:
-        sys.exit("this deletes %s and everything in it; add --yes" % P["root"])
-    shutil.rmtree(P["root"])
-    print("deleted %s" % P["root"])
+        sys.exit("this deletes %s and everything in it but reports/ and downloads/; add --yes" % P["root"])
+    for fn in os.listdir(P["root"]):
+        if fn not in ("reports", "downloads"):
+            p = os.path.join(P["root"], fn)
+            shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+    print("deleted the sandbox in %s; kept reports/ (what verify and leaks printed) and downloads/" % P["root"])
     return 0
 
 
@@ -487,6 +534,18 @@ def main():
     if sys.platform != "darwin":
         sys.exit("the sandbox is for a Mac; elsewhere install as usual (INSTALL.md)")
     P = paths(a.folder)
+    P["t0"] = a.started = time.time()
+    if a.command in ("verify", "leaks") and os.path.isfile(P["meta"]):
+        M, sys.stdout = meta(P), Tee(sys.stdout)
+        try:
+            return run(P, a)
+        finally:
+            out, sys.stdout = sys.stdout, sys.stdout.out
+            print("(this output is kept in %s)" % os.path.relpath(keep(P, M, a.command + ".txt", "".join(out.parts))))
+    return run(P, a)
+
+
+def run(P, a):
     return {"init": cmd_init, "install": cmd_install, "env": cmd_env, "claude": cmd_claude, "verify": cmd_verify,
             "leaks": cmd_leaks, "status": cmd_status, "stop": cmd_stop, "uninstall": cmd_uninstall,
             "wipe": cmd_wipe}[a.command](P, a)

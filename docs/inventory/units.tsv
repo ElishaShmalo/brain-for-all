@@ -2497,8 +2497,8 @@ path	group	feature	bucket	os_need	change	reason	installed_diff	reached_by	person
 ~/.claude/settings.json#model	Installer, settings, requirements, docs	settings	LEAVE	n/a		user preference			
 ~/.claude/settings.json#effortLevel	Installer, settings, requirements, docs	settings	LEAVE	n/a		user preference			
 ~/.claude/settings.json#modelSettings	Installer, settings, requirements, docs	settings	LEAVE	n/a		user preference			
-~/.claude/settings.json#advisorModel	Installer, settings, requirements, docs	settings	LEAVE	n/a		user preference			
-~/.claude/settings.json#promptSuggestionEnabled	Installer, settings, requirements, docs	settings	LEAVE	n/a		user preference			
+~/.claude/settings.json#advisorModel	Installer, settings, requirements, docs	settings	MODIFY	both	installer sets "fable" where absent; answers advisor_model "" leaves it unset, another name sets that model	the brain's checks use the advisor (the maker's ask, 7 Dec 2026)			
+~/.claude/settings.json#promptSuggestionEnabled	Installer, settings, requirements, docs	settings	MODIFY	both	installer sets false where absent; answers prompt_suggestions true leaves it alone	recommended off so the automatic compaction works as the package expects (the maker's ask, 7 Dec 2026)			
 ~/.claude/settings.json#autoMemoryDirectory	Memory corpus and recall	memory corpus	MODIFY	both	installer sets it to ~/.claude/projects/<slug>/memory from the computed slug	the brain's corpus is Claude Code's auto-memory; this key ties them			
 ~/.claude/settings.json#skipDangerousModePermissionPrompt	Installer, settings, requirements, docs	settings	ASK	n/a		owner's risk choice, not a package default			
 ~/.claude/settings.json#skipWorkflowUsageWarning	Installer, settings, requirements, docs	settings	LEAVE	n/a		user preference			
