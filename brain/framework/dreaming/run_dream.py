@@ -195,8 +195,13 @@ TAIL = [
     # finished Claude subagents into the delegation ledger route.py learns from (its running copy lives in the brain
     # repo's delegation folder, where the hourly High broadcast runs); then the creator's weekly heed report, written to
     # ~/Downloads once a week (--if-due prints "not due" on the other nights). Both 6 Dec 2026.
-    ("delegation hand-back harvest", [os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "brain-repo",
-                                                    "12_cognitive_architecture", "delegation", "harvest_handbacks.py")], 600),
+    # A fresh install has no brain-repo delegation folder: the framework's copy runs there, its ledger beside it (7 Dec).
+    ("delegation hand-back harvest", [next((p for p in (
+        os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "brain-repo", "12_cognitive_architecture", "delegation",
+                     "harvest_handbacks.py"),
+        os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "framework", "delegation", "harvest_handbacks.py"))
+        if os.path.exists(p)), os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "brain-repo",
+                                              "12_cognitive_architecture", "delegation", "harvest_handbacks.py"))], 600),
     ("heed weekly report", ["heed_weekly_report.py", "--if-due"], 600),
     ("curiosity", ["curiosity.py", MEM, VIEWS]),
     # the Mac twin of dream_git_sync (29 Nov 2026): a versioned local copy of the memory folder, committed every dream

@@ -441,7 +441,10 @@ def main():
         # Only NAMED stand-alone Stop hooks may sit beside the dispatcher (the harness runs an event's hooks in
         # parallel); an unknown sibling still fails. The settings template wires the keep-working gate there.
         _STANDALONE_STOP_OK = {"keep_working_after_compact.py", "keep_working_brain.py",
-                               "compact_on_task_end.py"}   # macOS: the compaction hook (brain-data hooks/compact_mac)
+                               "compact_on_task_end.py",   # macOS: the compaction hook (brain-data hooks/compact_mac)
+                               # the creator's /loop pair, wired stand-alone 6 Dec 2026 (fcd29adc2): loop_rewake.py is an
+                               # asyncRewake hook, which only works as its own settings entry, not inside the dispatcher
+                               "loop_keeper.py", "loop_rewake.py"}
         _dispatched = ("hook_dispatch.py" in _stop_order and
                        all(s == "hook_dispatch.py" or s in _STANDALONE_STOP_OK for s in _stop_order))
         _beside = [_s for _s in _stop_order if _s != "hook_dispatch.py"]

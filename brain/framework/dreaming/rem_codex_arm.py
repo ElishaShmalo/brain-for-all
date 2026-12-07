@@ -124,15 +124,68 @@ def classify(rc, last, log_text, timed_out):
     return False, last.strip()
 
 
+# Safeguards (owner: "on, with safeguards so things work smoothly if Codex isn't available"): before any
+# run, a preflight per home (the binary, the home's sign-in file, `codex --version` answering within 10 s); after a
+# failed preflight on every home or a run that errors, a 24 h cool-down stamp, so a broken Codex is tried once a day,
+# not every night with the whole REM prompt. Remove the stamp to try again at once.
+COOLDOWN = os.environ.get("REM_CODEX_COOLDOWN") or os.path.join(HERE, "rem_codex_cooldown.stamp")
+COOLDOWN_H = 24
+
+
+def cooling(path=None, now=None):
+    """Hours since the last failure while the cool-down holds, else None."""
+    try:
+        age = (now or time.time()) - os.path.getmtime(path or COOLDOWN)
+    except OSError:
+        return None
+    return age / 3600.0 if 0 <= age < COOLDOWN_H * 3600 else None
+
+
+def preflight(home, codex=None):
+    """(ok, why): the Codex binary, a signed-in home (auth.json) and `codex --version` answering within 10 s."""
+    codex = codex or CODEX
+    if not os.path.exists(codex):
+        return False, "%s not found" % ("codex.cmd" if os.name == "nt" else codex)
+    if not os.path.isdir(home):
+        return False, "no Codex home at " + home
+    if not os.path.isfile(os.path.join(home, "auth.json")):
+        return False, "no auth.json in %s (not signed in)" % home
+    try:
+        r = subprocess.run([codex, "--version"], capture_output=True, text=True, timeout=10,
+                           creationflags=NOWIN if os.name == "nt" else 0)
+    except subprocess.TimeoutExpired:
+        return False, "codex --version did not answer in 10 s"
+    except OSError as exc:
+        return False, "codex --version could not start (%s)" % type(exc).__name__
+    if r.returncode != 0:
+        return False, "codex --version exited %d" % r.returncode
+    return True, (r.stdout or "").strip()[:60]
+
+
 def run(prompt):
     """Try each home in turn; move on only when one refuses at once (under five minutes, spent or not signed in)."""
+    held = cooling()
+    if held is not None:
+        return result(True, "codex arm unavailable: cooling down after a failure %.1f h ago (%s; remove it to try now)"
+                      % (held, os.path.basename(COOLDOWN)))
     out = result(True, "codex arm unavailable: no Codex home listed")
     for home in codex_homes():
+        ok, why = preflight(home)
+        if not ok:
+            out = result(True, "codex arm unavailable: " + why)
+            out["codex_home"] = os.path.basename(home)
+            continue
         out = run_home(prompt, home)
         out["codex_home"] = os.path.basename(home)
         quick = out.get("duration_ms", 0) < 300000
         if not (out["is_error"] and quick and (REFUSED.search(out["result"]) or "no Codex home at" in out["result"])):
             break
+    if out["is_error"] and "memory gate" not in out["result"]:
+        try:
+            with open(COOLDOWN, "w", encoding="utf-8") as f:
+                f.write("%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%S"), out["result"][:300]))
+        except OSError:
+            pass
     return out
 
 
@@ -236,6 +289,10 @@ def selftest():
     check("the result carries the fields run_dream.ps1 reads",
           all(k in r for k in ("is_error", "num_turns", "total_cost_usd", "result", "session_id")))
     check("the result is one json object starting with a brace", json.dumps(r).startswith("{"))
+    import tempfile
+    global COOLDOWN
+    td = tempfile.mkdtemp(prefix="codex_arm_")
+    real_cooldown, COOLDOWN = COOLDOWN, os.path.join(td, "cooldown.stamp")
     old = os.environ.get("REM_CODEX_HOME")
     os.environ["REM_CODEX_HOME"] = r"C:\no\such\codex\home"
     try:
@@ -248,6 +305,34 @@ def selftest():
     check("a missing Codex home is refused before anything is launched",
           r["is_error"] and ("unavailable" in r["result"]), r["result"])
     check("that refusal is one the caller treats as transient", bool(retry_rx.search(r["result"])), r["result"])
+    check("a failed run writes the cool-down stamp", os.path.exists(COOLDOWN))
+    r = run("hello")
+    check("while it holds, the arm refuses without trying a home",
+          r["is_error"] and "cooling down" in r["result"] and bool(retry_rx.search(r["result"])), r["result"])
+    os.utime(COOLDOWN, (time.time() - 25 * 3600, time.time() - 25 * 3600))
+    check("a stamp older than 24 h no longer holds", cooling() is None)
+    os.remove(COOLDOWN)
+    home = os.path.join(td, "home")
+    os.makedirs(home)
+    check("preflight: a missing binary is named", preflight(home, os.path.join(td, "nope"))[0] is False)
+    if os.name != "nt":
+        def standin(name, body):
+            p = os.path.join(td, name)
+            with open(p, "w") as f:
+                f.write("#!/bin/sh\n" + body + "\n")
+            os.chmod(p, 0o755)
+            return p
+        fine = standin("codex_fine", "echo codex-cli 0.0.1")
+        check("preflight: a home with no auth.json is not signed in", "auth.json" in preflight(home, fine)[1])
+        open(os.path.join(home, "auth.json"), "w").close()
+        check("preflight: a working codex passes", preflight(home, fine) == (True, "codex-cli 0.0.1"))
+        check("preflight: a failing codex is refused", preflight(home, standin("codex_fail", "exit 3"))
+              == (False, "codex --version exited 3"))
+        t0 = time.time()
+        ok, why = preflight(home, standin("codex_hang", "sleep 30"))
+        check("preflight: a hanging codex is refused within about 10 s", not ok and "10 s" in why
+              and time.time() - t0 < 20, why)
+    COOLDOWN = real_cooldown
     check("REM_CODEX_HOME names the one home", codex_homes("C:\\x\\one", "a\nb\n") == ["C:\\x\\one"])
     check("rem_codex_home.txt lists homes in order, comments skipped", codex_homes("", "# note\nC:\\a\n\nC:\\b\n") == ["C:\\a", "C:\\b"])
     d = codex_homes("", "")

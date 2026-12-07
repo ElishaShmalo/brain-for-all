@@ -131,7 +131,21 @@ try:
             [sys.executable, os.path.join(DR, "bm25.py"), "query", query],
             capture_output=True, text=True, cwd=DR).stdout
         if slug not in out:
-            misses.append(slug)
+            # A stem several memories share (3d_ising_solution_<date>, six siblings on 7 Dec 2026) can push the
+            # newest one out of the top hits while the index holds it: probe again with the stem and the first
+            # words of its own description, and count a miss only when that fails too.
+            try:
+                head = io.open(os.path.join(MEM, fname), encoding="utf-8", errors="replace").read(4000)
+                m = re.search(r"^description:\s*(.+)$", head, re.M)
+                desc = re.sub(r"\[[A-Z, -]+\]|[^\w\s-]", " ", m.group(1)).split()[:12] if m else []
+            except Exception:
+                desc = []
+            if desc:
+                out = subprocess.run(
+                    [sys.executable, os.path.join(DR, "bm25.py"), "query", query + " " + " ".join(desc)],
+                    capture_output=True, text=True, cwd=DR).stdout
+            if slug not in out:
+                misses.append(slug)
     print(f"lexical: {len(probes) - len(misses)}/{len(probes)} newest memories "
           f"retrievable by their own words")
     if misses:

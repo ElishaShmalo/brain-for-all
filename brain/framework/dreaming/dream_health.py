@@ -33,6 +33,9 @@ DR = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.path.join(DR, "logs")
 OUT = os.path.join(DR, "dream_health.jsonl")
 STEPS = os.path.join(DR, "dream_steps.jsonl")
+# the Mac runner logs no journal line; rem_dream.py lists every memory file its REM added or changed in
+# logs/rem/rem_<stamp>.changes.txt, the journal (dreams/dream_<date>.md) among them (7 Dec 2026)
+REMDIR = os.path.join(LOGS, "rem")
 STREAK_WARN = 3          # a step that did not finish this many runs in a row is named in the summary line
 STAMP_RX = re.compile(r"^dream_(\d{8})_(\d{6})\.log$")
 # Windows run_dream.ps1 writes "HH:MM:SS msg"; the Mac run_dream.py writes "YYYY-MM-DD HH:MM:SS  msg"
@@ -56,7 +59,7 @@ def parse_log(stamp, text):
     """One dream's row from its log text. Pure: no file access."""
     row = {"stamp": stamp, "hours": None, "rem": "none", "arm": "", "journal": "none", "persist": "none",
            "commit": "", "crashes": 0, "watchdog": 0, "rem_said": "", "capped": 0, "failed": 0, "budget_skips": 0,
-           "v": 2}
+           "v": 3}   # 3: the Mac journal and mirror reads (7 Dec 2026)
     if text is None:
         row["rem"] = "unreadable"
         return row
@@ -68,7 +71,10 @@ def parse_log(stamp, text):
     for line in text.splitlines():
         m = TIME_RX.match(line)
         if not m:
-            continue
+            if line.startswith("memory_mirror: "):    # memory_mirror.py prints untimed lines into the Mac log
+                m = TIME_RX.match("%02d:%02d:%02d %s" % (last_sod // 3600 % 24, last_sod // 60 % 60, last_sod % 60, line))
+            if not m:
+                continue
         sod = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3))
         if sod + 600 < last_sod:            # the clock went past midnight
             day += 1
@@ -83,6 +89,7 @@ def parse_log(stamp, text):
         elif msg.startswith("REM session finished"):
             completed = "completed=True" in msg
         elif msg.startswith("REM session on ") and " ended rc=" in msg:     # the Mac's rem_dream.py
+            row["mac"] = True
             completed = " ended rc=0 " in msg
             is_error = "error=True" in msg
         elif msg.startswith("REM cut by the watchdog"):                     # the Mac's rem_dream.py
@@ -103,6 +110,14 @@ def parse_log(stamp, text):
             row["persist"] = "pushed" if "pushed=True" in msg else "local"
             c = re.search(r"commit=([0-9a-f]{7,40})", msg)
             row["commit"] = c.group(1)[:12] if c else ""
+        elif msg.startswith("memory_mirror: committed"):                    # the Mac's memory_mirror.py
+            row["persist"] = "local"
+            c = re.search(r" at ([0-9a-f]{7,40})", msg)
+            row["commit"] = c.group(1)[:12] if c else ""
+        elif msg.startswith("memory_mirror: no change"):
+            row["persist"] = "local"
+        elif msg.startswith("memory_mirror: ") and "failed" in msg:
+            row["persist"] = "aborted"
         elif msg.startswith("PERSIST ABORTED"):
             row["persist"] = "aborted"
         elif msg.startswith("PUSH BLOCKED"):
@@ -188,6 +203,19 @@ def _methods_time(r):
         return None
 
 
+def mac_journal(stamp, remdir=REMDIR):
+    """The Mac REM's journal for one dream: real when its changes list names a dreams/dream_*.md it added or
+    changed, missing when the list names none, none when there is no list (the REM did not run to its end)."""
+    text = _read(os.path.join(remdir, "rem_%s.changes.txt" % stamp))
+    if text is None:
+        return "none"
+    for line in text.splitlines():
+        rel = line.split("\t")[-1].strip().replace("\\", "/")
+        if not line.startswith("#") and re.match(r"^dreams/dream_[0-9_]+\.md$", rel):
+            return "real"
+    return "missing"
+
+
 def rows(limit=14, logs=LOGS, dr=DR):
     names = sorted(n for n in (os.listdir(logs) if os.path.isdir(logs) else []) if STAMP_RX.match(n))
     out = []
@@ -201,6 +229,8 @@ def rows(limit=14, logs=LOGS, dr=DR):
         else:
             row["judged"] = _count_between(os.path.join(dr, "judged_nightly.jsonl"), t0, t1, _judged_time)
             row["methods"] = _count_between(os.path.join(dr, "dream_methods_log.jsonl"), t0, t1, _methods_time)
+        if row.get("mac") and row["journal"] == "none":
+            row["journal"] = mac_journal(stamp, os.path.join(logs, "rem"))
         try:
             row["log_quiet_h"] = round((time.time() - os.path.getmtime(os.path.join(logs, n))) / 3600.0, 1)
         except Exception:
@@ -349,7 +379,7 @@ def record(rs, out=OUT):
             for line in f:
                 try:
                     j = json.loads(line)
-                    if int(j.get("v") or 1) >= 2:
+                    if int(j.get("v") or 1) >= 3:
                         have.add(j.get("stamp"))
                 except Exception:
                     pass
@@ -428,6 +458,31 @@ def selftest():
     r = parse_log("20261110_103000", lim2)
     check("limit only: REM limit, with what it said", r["rem"] == "limit" and "weekly limit" in r["rem_said"])
     check("limit only: no journal, no persist", r["journal"] == "none" and r["persist"] == "none")
+
+    mac = "\n".join([
+        "2026-12-07 01:47:59  REM session starting on claude-fable-5-2 (deadline 02:32, kill 02:42, type mixed)",
+        "2026-12-07 02:02:27  REM session on claude-fable-5-2 ended rc=0 turns=97 cost_usd=9.99 error=False; 20 memory file(s) changed",
+        "2026-12-07 02:08:43  step start: memory mirror commit (machine ok swap 2026 MB io 0/s)",
+        "memory_mirror: committed 65 changed file(s) at d503567",
+        "2026-12-07 02:08:49  step ok: memory mirror commit (6s)",
+        "2026-12-07 02:08:49  dream cycle complete"])
+    r = parse_log("20261207_014750", mac)
+    check("Mac night: REM ok on its model", r["rem"] == "ok" and r["arm"] == "claude-fable-5-2" and r.get("mac"))
+    check("Mac night: the mirror commit is a local persist with its commit",
+          r["persist"] == "local" and r["commit"] == "d503567")
+    check("Mac night: 0.3 hours", r["hours"] == 0.3)
+    r = parse_log("20261207_014750", mac.replace("committed 65 changed file(s) at d503567",
+                                                 "commit failed: nothing"))
+    check("Mac night: a failed mirror commit reads aborted", r["persist"] == "aborted")
+    import tempfile as _tf
+    jd = _tf.mkdtemp(prefix="dh_j_")
+    check("Mac journal: no changes list reads none", mac_journal("20261207_014750", jd) == "none")
+    with io.open(os.path.join(jd, "rem_20261207_014750.changes.txt"), "w", encoding="utf-8") as f:
+        f.write("# memory folder changes by the REM session of 20261207_014750\nchanged\tMEMORY.md\n")
+    check("Mac journal: a changes list without a journal reads missing", mac_journal("20261207_014750", jd) == "missing")
+    with io.open(os.path.join(jd, "rem_20261207_014750.changes.txt"), "a", encoding="utf-8") as f:
+        f.write("added\tdreams/dream_2026_12_07.md\n")
+    check("Mac journal: a journal in the changes list reads real", mac_journal("20261207_014750", jd) == "real")
 
     check("unreadable log gives a row, not an exception", parse_log("20261110_103000", None)["rem"] == "unreadable")
     check("no REM line at all reads as none", parse_log("20261110_103000", "10:31:00 dream cycle complete")["rem"] == "none")

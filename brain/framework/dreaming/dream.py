@@ -941,13 +941,26 @@ with io.open(OUT, "w", encoding="utf-8") as f:
     # The live hook only keyword-tags new prompts (provisional); the dream owes them a real read.
     try:
         _pl = os.path.join(MEM, "prompts", "PROMPTS.jsonl")
-        _unc = 0
+        # Count only rows a model still owes a read: origin owner or unknown. A row stamped automation is
+        # routed by its origin (correction_ingestion_status.routed_class) and needs no verdict; counting
+        # those made the backlog read 845 on 7 Dec 2026 when 54 owner rows were waiting.
+        _unc = _auto = 0
         if os.path.exists(_pl):
+            import json as _jh
             for _ln in io.open(_pl, encoding="utf-8", errors="replace"):
-                if '"class_model"' not in _ln:
+                if '"class_model"' in _ln or not _ln.strip():
+                    continue
+                try:
+                    _o = recorded_origin(_jh.loads(_ln))
+                except Exception:
+                    _o = "unknown"
+                if _o == "automation":
+                    _auto += 1
+                else:
                     _unc += 1
         if _unc:
-            f.write(f"\n## H. Prompt archive: {_unc} prompts await real classification\n")
+            f.write(f"\n## H. Prompt archive: {_unc} owner prompts await real classification "
+                    f"(do this section FIRST; {_auto} machine-written rows are routed by origin and need none)\n")
             f.write("The owner wants every prompt he gives an agent saved and CLASSIFIED WELL "
                     "(mistake / security / prove / improve / think / run / remember / admin / other; "
                     "automation = machine-authored). Origin takes precedence over action class; missing origin "
@@ -961,14 +974,14 @@ with io.open(OUT, "w", encoding="utf-8") as f:
                     "precisely the coupling the canonical contract (4.1) forbids, because a correction "
                     "inside a prompt classed run or improve was then invisible. The hook's keyword tags "
                     "are provisional.\n"
-                    f"Read up to 40 entries lacking `class_model` from `{_pl}`, judge each from its "
+                    f"Read up to 120 owner entries lacking `class_model` from `{_pl}`, judge each from its "
                     "content (what did the owner want done), then write verdicts as jsonl lines "
                     "{sha1?, class_model, confidence, correction_present} - sha1 optional if you "
                     "instead run:\n"
                     f"  {_PY} ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/apply_prompt_classes.py <your_sidecar.jsonl>\n"
                     f"  {_PY} ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/build_prompt_views.py\n"
                     "(the sidecar hash rule is in apply_prompt_classes.py.) ORDER MATTERS: classify "
-                    "the NEWEST days first, then work backwards. Oldest-first was the old "
+                    "the NEWEST days first, then work backwards until no owner row is left or the 120 are spent. Oldest-first was the old "
                     "instruction and it is exactly backwards - the M-section reads class_model, so "
                     "oldest-first keeps the newest corrections invisible the longest, which is how "
                     "MISTAKES.md went three days stale while reflexes compiled nightly "

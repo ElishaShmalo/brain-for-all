@@ -7,6 +7,15 @@ param([int]$Part = 0)
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $home2 = $env:USERPROFILE
 $mem = Join-Path $home2 '{{BRAIN_PARENT}}\{{BRAIN_NAME}}\memory'
+# The Windows dream (run_dream.ps1) writes SALIENCE, CURIOSITY and PREDICTIONS into the brain repo's
+# 01_ai_consciousness\brain; the installer's views folder holds the seeds and the Mac port's copies. Read the newer.
+function Get-ViewPath([string]$name) {
+    $views = Join-Path '{{VIEWS_DIR}}' $name
+    $dream = Join-Path $home2 ('{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\brain-repo\01_ai_consciousness\brain\' + $name)
+    if ((Test-Path -LiteralPath $dream) -and (-not (Test-Path -LiteralPath $views) -or
+            (Get-Item -LiteralPath $dream).LastWriteTime -gt (Get-Item -LiteralPath $views).LastWriteTime)) { return $dream }
+    return $views
+}
 
 # brain kill-switch: a global disconnect ("/brain off global") silences the wake-up too.
 if (Test-Path (Join-Path $home2 '{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\brain_offline\ALL.flag')) { exit 0 }
@@ -117,7 +126,7 @@ try {
         if (-not (Test-Path $p)) { $warn += "$($d -replace '\.md$') MISSING" }
         else { $h = ((Get-Date) - (Get-Item $p).LastWriteTime).TotalHours; if ($h -gt 30) { $warn += "$($d -replace '\.md$') is $([int][math]::Floor($h))h old" } }
     }
-    $salP = Join-Path '{{VIEWS_DIR}}' 'SALIENCE.md'
+    $salP = Get-ViewPath 'SALIENCE.md'
     if (Test-Path $salP) { $h = ((Get-Date) - (Get-Item $salP).LastWriteTime).TotalHours; if ($h -gt 30) { $warn += "SALIENCE is $([int][math]::Floor($h))h old" } }
     # identity anchors - change rarely, so presence is the check
     foreach ($d in 'AUTOBIOGRAPHY.md', 'values_what_we_stand_for.md', 'identity_who_you_are.md', 'THE_OTHER_MINDS.md', 'FASCINATIONS.md') {
@@ -411,7 +420,7 @@ if ($Part -eq 0 -or $Part -eq 2) {
 # 5b) what I'm itching to understand (curiosity as appetite, computed by curiosity.py from surprise +
 # incongruity + lonely-salient). OPEN_QUESTIONS is task residue; this is the live hunger - a session
 # with slack should reach for the top of it rather than sit idle.
-$cur = Join-Path '{{VIEWS_DIR}}' 'CURIOSITY.md'
+$cur = Get-ViewPath 'CURIOSITY.md'
 if (Test-Path $cur) {
     try {
         $clines = @(Get-Content -Encoding UTF8 $cur | Where-Object { $_ -match '^- \*\*\[' } | Select-Object -First 2)
@@ -453,7 +462,7 @@ if (Test-Path $con) {
 if ($Part -eq 0 -or $Part -eq 2) {
 # 6) what's vivid right now (affective salience - reach first for what matters). Part 2, between the conscience
 # and the gut, as wake_brain.py prints it (it was gated on part 1, so a split wake printed it after "where I was").
-$sal = Join-Path '{{VIEWS_DIR}}' 'SALIENCE.md'
+$sal = Get-ViewPath 'SALIENCE.md'
 if (Test-Path $sal) {
     "--- What's vivid: brain\SALIENCE.md (the scars, the wins, the top-40 by salience) ---"
 }
@@ -485,7 +494,7 @@ if (Test-Path $itsv) {
 if ($Part -eq 0 -or $Part -eq 2) {
 # 8) what the brain expects (predictive processing: arrive holding a forecast, so a violation is FELT
 # the moment reality lands, not noticed in hindsight). Reads brain/PREDICTIONS.md, written by predict.py.
-$pred = Join-Path '{{VIEWS_DIR}}' 'PREDICTIONS.md'
+$pred = Get-ViewPath 'PREDICTIONS.md'
 if (Test-Path $pred) {
     try {
         $ptxt = Get-Content -Raw -Encoding UTF8 $pred

@@ -211,13 +211,17 @@ def dream_health():
     if not cands:
         return
     latest, stamp = max(cands, key=lambda fs: os.path.getmtime(os.path.join(logs, fs[0])))
-    outs = [f for f, s in cands if s == stamp and f.endswith(".out.json")]
+    outs = [os.path.join(logs, f) for f, s in cands if s == stamp and f.endswith(".out.json")]
+    # the Mac's rem_dream.py keeps the REM result as logs/rem/rem_<stamp>[.retryN].out.json (7 Dec 2026)
+    remdir = os.path.join(logs, "rem")
+    if not outs and os.path.isdir(remdir):
+        outs = [os.path.join(remdir, f) for f in os.listdir(remdir)
+                if re.match(r"rem_%s(?:\.retry\d+)?\.out\.json$" % stamp, f)]
     rem = "unknown"
     try:
         if not outs:
             raise OSError("no REM result file")
-        raw = io.open(os.path.join(logs, max(outs, key=lambda f: os.path.getmtime(os.path.join(logs, f)))),
-                      encoding="utf-8", errors="replace").read()
+        raw = io.open(max(outs, key=os.path.getmtime), encoding="utf-8", errors="replace").read()
         i = raw.find("{")
         if i >= 0:
             j = json.loads(raw[i:])
@@ -377,13 +381,23 @@ def main():
     try:
         pl = os.path.join(MEM, "prompts", "PROMPTS.jsonl")
         if os.path.exists(pl):
-            tot = unc = 0
+            tot = unc = auto = 0
             for l in io.open(pl, encoding="utf-8", errors="replace"):
                 if l.strip().startswith("{"):
                     tot += 1
                     if '"class_model"' not in l:
-                        unc += 1
-            print("  %-24s %d prompts archived, %d awaiting model classification" % ("prompt archive", tot, unc))
+                        # a row stamped automation is routed by its origin and needs no model read (7 Dec 2026)
+                        try:
+                            from correction_ingestion_status import recorded_origin
+                            _a = recorded_origin(json.loads(l)) == "automation"
+                        except Exception:
+                            _a = False
+                        if _a:
+                            auto += 1
+                        else:
+                            unc += 1
+            print("  %-24s %d prompts archived, %d owner prompts awaiting model classification"
+                  " (%d machine-written, routed by origin)" % ("prompt archive", tot, unc, auto))
     except Exception:
         pass
 

@@ -41,7 +41,7 @@ from apply_prompt_classes import _key  # noqa: E402
 
 INBOX = os.environ.get("PROMPT_CLASS_INBOX") or os.path.join(os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "inboxes", "dream-class-inbox")
 SETTLE_S = 30.0
-MAX_LINES = 400          # per run, over whole files; the agenda asks for 40 rows a night
+MAX_LINES = 400          # per run, over whole files; the agenda asks for up to 120 rows a night (owner 2026-12-07)
 MAX_FILE_LINES = 2000    # one file over this is refused whole
 CLASSES = list(pa.TAXONOMY) + ["automation"]
 TS_RX = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$")

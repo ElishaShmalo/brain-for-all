@@ -1409,7 +1409,10 @@ def _fresh(sess, slug, capped=False):
             st = json.load(io.open(STATE, encoding="utf-8")) if os.path.exists(STATE) else {}
         except Exception:
             st = {}
+    _gone = {k: v for k, v in st.items() if now - v >= 86400}
     st = {k: v for k, v in st.items() if now - v < 86400}
+    if _gone:
+        _keep_pruned(_gone)
     key = sess + "|" + slug
     if now - st.get(key, 0) < DEDUP_SECS:
         return False
@@ -1449,6 +1452,24 @@ def _fresh(sess, slug, capped=False):
         except Exception:
             pass
     return True
+
+
+# The 24 h window above drops push history; the dream's archiver (archive_spread_fired.py) keeps it, but only what is
+# still in the window when it runs, so a gap of over a day between dreams lost pushes. What is pruned here is appended
+# to this side file first, and the archiver folds it in (7 Dec 2026). Duplicates are harmless: the archive keeps the
+# first sighting of each (session, slug).
+PRUNED = os.path.join(DR, "spread_fired_pruned.jsonl")
+
+
+def _keep_pruned(gone):
+    try:
+        rows = ["%s\n" % json.dumps({"k": k, "v": v}) for k, v in gone.items()
+                if isinstance(v, (int, float)) and re.match(r"^[0-9a-f]{8}-", k)]
+        if rows:
+            with io.open(PRUNED, "a", encoding="utf-8", newline="\n") as f:
+                f.write("".join(rows))
+    except Exception:
+        pass
 
 
 def _desc(slug, idx):

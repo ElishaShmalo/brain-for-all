@@ -393,6 +393,12 @@ ENV_LEFT_OUT = {"MB_OPT_RECALL_TOP", "MB_OPT_STAVSKAYA", "MB_OPT_STORE_ROUTE", "
                 # the maker's own repositories and machines, which the push guard keeps private text out of
                 "PW1K_PRIVATE_REPOS", "PW1K_PRIVATE_HOSTS"}
 
+# Keys of the source's session environment that ship (tokenized). A key in neither set stops the sync with its name:
+# a deny-list alone let the maker's hostnames and private repositories into settings_env.json on 6 Dec, with the
+# label check reading clean, so every new key is classified by hand before it can ship (7 Dec 2026).
+ENV_SHIPPED = {"BRAIN_HOOKS", "BRAIN_SLUG", "COMPACT_NO_SPAWN", "MATHBRAIN_BUILD_SRC", "MATHBRAIN_ENUM_MIN_SHARE",
+               "MATHBRAIN_SRC", "MATHBRAIN_STORE", "MATH_RECALL_SPAWN", "OUTER_COMPACT"}
+
 # Scheduled jobs that do not ship as they are: the cluster watcher becomes part of the cluster kit.
 JOBS_LEFT_OUT = {"local.brain.amarelwatch.plist"}
 
@@ -727,7 +733,12 @@ def main():
         env = json.load(io.open(os.path.join(home, ".claude", "settings.json"), encoding="utf-8")).get("env") or {}
     except (OSError, ValueError):
         env = {}
-    env = {k: tokenize(str(v), rules, counts) for k, v in sorted(env.items()) if k not in ENV_LEFT_OUT}
+    unclassified = sorted(k for k in env if k not in ENV_SHIPPED and k not in ENV_LEFT_OUT)
+    if unclassified:
+        print("REFUSED: settings environment key(s) not classified: %s (add each to ENV_SHIPPED or ENV_LEFT_OUT in "
+              "installer/sync_from_source.py)" % ", ".join(unclassified))
+        return 1
+    env = {k: tokenize(str(v), rules, counts) for k, v in sorted(env.items()) if k in ENV_SHIPPED}
     hits = labels_in(json.dumps(env), lab)
     if hits:
         print("REFUSED: the settings environment still carries %s" % "; ".join(hits))

@@ -25,24 +25,27 @@ Read-only with respect to the live log - it never writes `.spread_fired.json`.
 
 Usage: python archive_spread_fired.py [--quiet]
 
-Run by the Mac dream as the step "spread push archive" (6 Dec 2026). Dreams come about once a day, so a gap of more than
-24 hours between two of them still loses the pushes that fell out of the window in between.
+Run by the Mac dream as the step "spread push archive" (6 Dec 2026). Since 7 Dec the pusher also appends what it prunes
+to spread_fired_pruned.jsonl, which is folded in here, so a gap of more than 24 hours between two dreams loses nothing.
 """
 import os, io, json, time, sys
 
 DR = os.path.dirname(os.path.abspath(__file__))
 LIVE = os.path.join(DR, ".spread_fired.json")
+# what the pusher pruned from the live window since (spread_recall._keep_pruned, 7 Dec 2026)
+PRUNED = os.path.join(DR, "spread_fired_pruned.jsonl")
 ARCH = os.path.join(DR, "spread_fired_archive.jsonl")
 QUIET = "--quiet" in sys.argv
 
 
 def main():
-    if not os.path.exists(LIVE):   # no push yet on this install: nothing to keep, and not a failed dream step
+    if not os.path.exists(LIVE) and not os.path.exists(PRUNED):
+        # no push yet on this install: nothing to keep, and not a failed dream step
         if not QUIET:
             print("no live push log at %s yet: nothing to archive" % LIVE)
         return 0
     try:
-        live = json.load(io.open(LIVE, encoding="utf-8"))
+        live = json.load(io.open(LIVE, encoding="utf-8")) if os.path.exists(LIVE) else {}
     except Exception as e:
         if not QUIET:
             print("live log unreadable: %s" % e)
@@ -57,13 +60,24 @@ def main():
                 continue
             seen.add((r.get("session"), r.get("slug")))
 
+    pruned = {}
+    if os.path.exists(PRUNED):
+        for ln in io.open(PRUNED, encoding="utf-8", errors="replace"):
+            try:
+                r = json.loads(ln)
+                k, v = r["k"], r["v"]
+            except Exception:
+                continue
+            if isinstance(v, (int, float)) and (k not in pruned or v < pruned[k]):
+                pruned[k] = v
     new = []
-    for k, v in live.items():
+    for k, v in list(pruned.items()) + [(k, v) for k, v in live.items() if k not in pruned]:
         if "|" not in k or not isinstance(v, (int, float)):
             continue
         sess, slug = k.split("|", 1)
         if (sess, slug) in seen:
             continue
+        seen.add((sess, slug))
         new.append({"session": sess, "slug": slug, "fired_at": v,
                     "fired_iso": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(v)),
                     "archived_at": time.strftime("%Y-%m-%dT%H:%M:%S")})
@@ -75,7 +89,7 @@ def main():
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
     if not QUIET:
-        total = len(seen) + len(new)
+        total = len(seen)   # new pairs are added to seen as they are found
         print("live window %d keys | new %d | archive now %d records -> %s"
               % (len(live), len(new), total, ARCH))
     return 0

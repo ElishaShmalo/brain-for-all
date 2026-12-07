@@ -41,13 +41,21 @@ def load_reflexes():
     out = []
     for p in (l.rstrip("\n").split("\t") for l in io.open(TSV, encoding="utf-8")):
         if len(p) >= 7 and p[1] in ("fire", "guide", "carry"):
-            out.append({"id": p[0], "mode": p[1], "trigger": p[3], "charge": float(p[7]) if len(p) >= 8 else 0.6})
+            out.append({"id": p[0], "mode": p[1], "trigger": p[3], "charge": float(p[7]) if len(p) >= 8 else 0.6,
+                        "source": p[6].strip()[:-3] if p[6].strip().endswith(".md") else p[6].strip()})
     return out
 
 
 REF = load_reflexes()
 REF_IDS = set(r["id"] for r in REF)
 REF_TRIG = [(r["id"], r["trigger"]) for r in REF if r["mode"] in ("fire", "guide")]
+# a reflex names the scar memory it was written from (instincts.tsv "source"); a MISTAKES.md line names its memory
+# by [[link]], so a line with no "reflex:" clause still says which reflexes should fire (7 Dec 2026: the Mac's
+# MISTAKES.md has no "reflex:" clauses, so the eval had no positives and read recall 0)
+BY_SCAR = {}
+for _r in REF:
+    if _r["source"]:
+        BY_SCAR.setdefault(_r["source"], set()).add(_r["id"])
 
 
 # ---------- data ----------
@@ -56,6 +64,13 @@ def positives_mistakes():
     out = []
     for ln in io.open(MISTAKES, encoding="utf-8"):
         if not re.match(r"\s*-\s+\*\*", ln):
+            dated = re.match(r"\s*-\s+\d{4}-\d\d-\d\d(?: \d\d:\d\d)?\s+", ln)
+            if dated and not re.search(r"reflex:", ln):
+                exp = set()
+                for link in re.findall(r"\[\[([^\]|#]+)", ln):
+                    exp |= BY_SCAR.get(link.strip(), set())
+                if exp:
+                    out.append((re.sub(r"\[\[[^\]]*\]\]", " ", ln[dated.end():]), exp))   # links out: they name the scar
             continue
         m = re.search(r"reflex:\s*(.+)$", ln)
         if not m:

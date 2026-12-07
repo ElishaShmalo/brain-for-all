@@ -79,8 +79,29 @@ TRIVIAL_PLACE = __import__("re").compile(r"^(dir|proj):~/(\.claude/projects(/(?:
                                          __import__("re").I)
 
 
+# The brain's own ritual files, which every session here touches whatever its subject (the mesh, the checklist,
+# brain.py, the memory index, the hook dispatcher, and their folders): in the 6 Dec trial (20:00-20:11) they lit all
+# seven lines served, each an unrelated project memory. They say nothing about the task, so they count as generic.
+# MEMBRANE_RITUAL_EXTRA adds more path fragments (comma-separated).
+RITUAL = [x.strip().lower() for x in [
+    "framework/mesh", "local/runtime/mesh", "dreaming/task_checklist_hook.py", "dreaming/brain.py",
+    "12_cognitive_architecture/task_checklist", "memory/memory.md", "dreaming/hook_dispatch"]
+    + __import__("os").environ.get("MEMBRANE_RITUAL_EXTRA", "").split(",") if x.strip()]
+RITUAL_DIRS = ("local/runtime/dreaming", "framework/dreaming")
+
+
+def _ritual(item):
+    x = str(item).split(" (")[0].lower().replace("\\", "/").rstrip("/")
+    if not x.startswith(("file:", "dir:", "proj:", "repo:")):
+        return False
+    if x.startswith(("repo:", "proj:")) and x.endswith("{{brain_parent}}/{{brain_name}}"):   # the brain's own repository
+        return True
+    return any(r in x for r in RITUAL) or (x.startswith("dir:") and x.endswith(RITUAL_DIRS))
+
+
 def specific(why):
-    return any(not str(x).startswith(GENERIC) and not TRIVIAL_PLACE.match(str(x).split(" (")[0]) for x in (why or []))
+    return any(not str(x).startswith(GENERIC) and not TRIVIAL_PLACE.match(str(x).split(" (")[0]) and not _ritual(x)
+               for x in (why or []))
 
 
 SERVED = os.path.join(LIVE, "served.jsonl")      # only the evaluations that served a line: small, covers days

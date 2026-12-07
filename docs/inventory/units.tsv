@@ -1645,7 +1645,7 @@ path	group	feature	bucket	os_need	change	reason	installed_diff	reached_by	person
 ~/Brain/mathandphys-brain/agent_tools/math_subagent_receipt.py	Math store, math hook, cards	math hook	LEAVE	n/a		duplicate of the installed framework/dreaming copy			
 ~/Brain/mathandphys-brain/agent_tools/math_walk.py	Math store, math hook, cards	math recall	LEAVE	n/a		duplicate of the installed framework/dreaming copy		skill/command:digest	
 ~/Brain/mathandphys-brain/agent_tools/mcp_math_recall.py	Math store, math hook, cards	math recall	KEEP	both		stdio MCP server for math_recall (Codex/Desktop without a shell); no twin elsewhere			
-~/Brain/mathandphys-brain/agent_tools/property_order.py	Math store, math hook, cards	math hook	LEAVE	n/a		byte-identical to framework/dreaming/property_order.py		via math_sense.py	
+~/Brain/mathandphys-brain/agent_tools/property_order.py	Math store, math hook, cards	math hook	KEEP	both		imported by agent_tools/math_sense.py (line 'from property_order import order_selected'); byte-identical to framework/dreaming/property_order.py		via math_sense.py	
 ~/Brain/mathandphys-brain/agent_tools/query_embed.py	Math store, math hook, cards	math recall	LEAVE	n/a		duplicate of the installed framework/dreaming copy		via install.py	
 ~/Brain/mathandphys-brain/agent_tools/recall_client.py	Math store, math hook, cards	math recall	LEAVE	n/a		duplicate of the installed framework/dreaming copy		via math_recall.py	
 ~/Brain/mathandphys-brain/agent_tools/recall_keeper.py	Math store, math hook, cards	math recall	LEAVE	n/a		duplicate of the installed framework/dreaming copy; nothing starts the keeper on the Mac (Windows used a logon VBS)			

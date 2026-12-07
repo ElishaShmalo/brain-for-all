@@ -396,6 +396,53 @@ def check_task_xml(brain, home, env):
     print("every task (%d) registered from its installed file, queried and deleted" % len(names))
 
 
+def check_wake_views(brain, env):
+    """Windows only: the installed wake (wake_brain.ps1 -Part 2) reads the newer of the two CURIOSITY.md copies, the
+    one the Windows dream writes (local/brain-repo/01_ai_consciousness/brain) and the views folder's, each way round."""
+    import time
+    wake = os.path.join(brain, "local", "runtime", "wake_brain.ps1")
+    views = os.path.join(brain, "local", "brain-views")
+    dream = os.path.join(brain, "local", "brain-repo", "01_ai_consciousness", "brain")
+    os.makedirs(views, exist_ok=True)
+    made = []
+    d = dream
+    while not os.path.isdir(d):
+        made.append(d)
+        d = os.path.dirname(d)
+    os.makedirs(dream, exist_ok=True)
+    vp, dp = os.path.join(views, "CURIOSITY.md"), os.path.join(dream, "CURIOSITY.md")
+    saved = open(vp, encoding="utf-8").read() if os.path.exists(vp) else None
+    try:
+        for newer, older, want in ((dp, vp, "from the dream folder"), (vp, dp, "from the views folder")):
+            for p, words in ((vp, "from the views folder"), (dp, "from the dream folder")):
+                with open(p, "w", encoding="utf-8") as fh:
+                    fh.write("# Curiosity\n\n- **[gap] a test line %s**\n" % words)
+            now = time.time()
+            os.utime(older, (now - 3600, now - 3600))
+            os.utime(newer, (now, now))
+            cmd = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", wake,
+                   "-Part", "2"]
+            print("\n== wake -Part 2 reads the newer CURIOSITY.md (%s)\n$ %s" % (want, " ".join(cmd)), flush=True)
+            r = subprocess.run(cmd, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               stdin=subprocess.DEVNULL, timeout=300)
+            text = r.stdout + r.stderr
+            lines = [ln for ln in text.splitlines() if "a test line" in ln]
+            print("\n".join(lines) or "(no curiosity line printed)", flush=True)
+            if want not in text or r.returncode:
+                print("\n".join(text.splitlines()[-25:]))
+                print("FAILED: the wake did not read the CURIOSITY.md %s (exit %d)" % (want, r.returncode))
+                sys.exit(1)
+    finally:
+        if saved is None:
+            os.remove(vp)
+        else:
+            with open(vp, "w", encoding="utf-8") as fh:
+                fh.write(saved)
+        os.remove(dp)
+        for d in made:   # only the folders this check made, deepest first
+            os.rmdir(d)
+
+
 def check_windows_ps_tests(brain, home, env):
     """Windows only: the framework's own PowerShell tests from the installed copy (tokens expanded). The compute
     governor's two .ps1 tests, and the dream sync's controls, which drive dream_git_sync.ps1 through powershell.exe on
@@ -415,6 +462,15 @@ def check_windows_ps_tests(brain, home, env):
     step("run_dream.ps1 parses", ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
                                   "$t = $null; $e = $null; [void][System.Management.Automation.Language.Parser]::"
                                   "ParseFile('%s', [ref]$t, [ref]$e); if ($e.Count) { $e; exit 1 }" % rd], env)
+    # every installed PowerShell script parses (before 7 Dec 2026 only run_dream.ps1 was parsed here)
+    step("every installed .ps1 parses", ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                                         "$bad = 0; $n = 0; Get-ChildItem -LiteralPath '%s' -Recurse -File -Filter "
+                                         "*.ps1 | ForEach-Object { $n++; $t = $null; $e = $null; [void][System."
+                                         "Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$t, "
+                                         "[ref]$e); if ($e.Count) { $bad++; $_.FullName; $e | Select-Object -First 3 "
+                                         "| ForEach-Object { '  ' + $_.Message } } }; \"$n scripts, $bad with parse "
+                                         "errors\"; if ($bad) { exit 1 }" % brain], env)
+    check_wake_views(brain, env)
     work = os.path.join(home, "sync_tests")
     py = [sys.executable, "-X", "utf8"]
     # the sync skips its worktree rebase when the temp folder's drive has under 40 GB free (its disk gate); GitHub's
