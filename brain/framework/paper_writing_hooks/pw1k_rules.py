@@ -619,7 +619,7 @@ EVENTS = [
     ("publish", "File names, labels and commit messages read as off the press; no history words (old, final, v2, migrated, round)."),
     ("publish", "A public paper links only public things: no private repository, no internal problem number, no machine or agent name."),
     ("publish", "The posted PDF is the one compiled from the pushed source; rebuild it after the last edit and compare the dates."),
-    ("publish", "The declaration says the paper is part of a broader research project on AI proving problems; keep it to that and the list of systems."),
+    ("publish", "The Acknowledgments carry the fixed acknowledgment word for word (paper_acknowledgment.txt); the AI declaration lists the systems and what each did."),
     ("publish", "The funding paragraph is the standing one; a finished grant (PW_ENDED_GRANTS) is not in it."),
     ("publish", "Run " + _PW1K + " lint FILE once more on the exact file being pushed; a rule of weight 7 or more is fixed before the push."),
     ("publish", "The abstract on the hosting page (GitHub, Zenodo, ResearchGate) is the abstract of the paper, with formulas written so that they read as plain text."),

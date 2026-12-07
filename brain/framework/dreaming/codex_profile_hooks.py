@@ -20,6 +20,11 @@ This hook keeps it so:
       features.hooks=false) unless the command is a picture job (codex_img / codex_lean / lean_worker), and refuses a
       write that strips a profile's hooks.json or sets features.hooks=false in a Codex config.
   --check: prints the state of every profile and exits 1 on drift.
+
+One exception besides pictures (owner): the dream's REM Codex arm (rem_codex_arm.py) runs with hooks
+off, because with them on the checklist files the dream's own prompt as an ask of his and the prompt hooks put his asks
+in front of the dream. It runs only after every Claude arm failed, behind a preflight and a 24 h cool-down. A command
+that names rem_codex_arm passes; nothing else gains from this.
 """
 import sys as _sys
 if __name__ == "__main__" and any(_a in ("-h", "--help") for _a in _sys.argv[1:]):
@@ -43,6 +48,7 @@ LOG = os.path.join(H, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", 
 LAUNCH = re.compile(r"(?i)\bcodex(?:\.exe|\.cmd)?\b[^\n|;&]*\bexec\b|\bcodex(?:\.exe|\.cmd)?[\"']?\s*,\s*[\"']exec[\"']")
 HOOKS_OFF = re.compile(r"(?i)--disable[\"']?\s*,?\s*[\"']?hooks\b|features\.hooks\s*=\s*false")
 PICTURE = re.compile(r"(?i)codex_img|codex_lean|lean_worker|picture_fleet|draw_batch|imagegen|image_gen")
+REM_ARM = re.compile(r"\brem_codex_arm\b")   # the dream's REM arm: the owner's exception
 CFG_OFF = re.compile(r"(?im)^\s*hooks\s*=\s*false|features\.hooks\s*=\s*false")
 
 
@@ -230,7 +236,7 @@ def pretool(data):
     reason = None
     if name in ("Bash", "PowerShell"):
         cmd = str(ti.get("command") or "")
-        if LAUNCH.search(cmd) and HOOKS_OFF.search(cmd) and not PICTURE.search(cmd):
+        if LAUNCH.search(cmd) and HOOKS_OFF.search(cmd) and not PICTURE.search(cmd) and not REM_ARM.search(cmd):
             reason = "launches a Codex agent with its hooks turned off"
     elif name in ("Write", "Edit", "MultiEdit"):
         path = str(ti.get("file_path") or "").replace("\\", "/").lower()

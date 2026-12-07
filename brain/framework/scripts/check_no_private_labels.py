@@ -181,8 +181,29 @@ def _local_private_rules(paths=None):
     return out
 
 
+def _allowed_lines(paths=None):
+    """Exact lines the owner has allowed to carry a name (7 Dec 2026: the fixed acknowledgment that names the
+    people who built the package). One line per row in allowed_lines.local, kept beside the rule files and in any
+    file named by $BRAIN_ALLOWED_LINES; a hit is let through only when the whole line it sits on, stripped, is one
+    of them, so the same name anywhere else still fails."""
+    if paths is None:
+        paths = [os.path.join(os.path.dirname(p), "allowed_lines.local") for p in local_rule_files()]
+        paths += [p for p in os.environ.get("BRAIN_ALLOWED_LINES", "").split(os.pathsep) if p]
+    out = set()
+    for path in paths:
+        try:
+            for raw in io.open(path, encoding="utf-8"):
+                line = raw.strip()
+                if line and not line.startswith("#"):
+                    out.add(line)
+        except OSError:
+            pass
+    return out
+
+
 PUBLIC_RULES = list(PRIVATE)
 PRIVATE = PUBLIC_RULES + _local_private_rules()
+ALLOWED_LINES = _allowed_lines()
 
 
 def main(root=None, rules=None):
@@ -201,6 +222,9 @@ def main(root=None, rules=None):
         read += 1
         for pattern, what in rules:
             for m in re.finditer(pattern, text, re.I):
+                whole = text[text.rfind("\n", 0, m.start()) + 1:text.find("\n", m.end()) % (len(text) + 1)]
+                if whole.strip() in ALLOWED_LINES:
+                    continue
                 line = text.count("\n", 0, m.start()) + 1
                 findings.append((os.path.relpath(path, root), line, what, m.group(0)))
 

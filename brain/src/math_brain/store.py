@@ -278,8 +278,8 @@ class ResearchStore:
             self.path = self.path.resolve(strict=True)
             uri = self.path.as_uri()
             if not uri.startswith("file:///"):
-                # a Windows UNC path (file://server/share/...): SQLite refuses a URI authority other than
-                # localhost, but reads the same file as file:////server/share/...
+                # a Windows UNC path (file://<server>/<share>/...): SQLite refuses a URI authority other than
+                # localhost, but reads the same file as file:////<server>/<share>/...
                 uri = "file:////" + uri[len("file://") :]
             self.connection = sqlite3.connect(uri + "?mode=ro", uri=True)
             self.connection.row_factory = sqlite3.Row

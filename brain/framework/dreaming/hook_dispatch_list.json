@@ -57,7 +57,8 @@
             "-s",
             "-B",
             "{{DREAMING}}/error_graph_hook.py"
-          ]
+          ],
+          "enabled_if": "{{DREAMING}}/error_graph_runtime/ENABLED"
         }
       ]
     },
@@ -166,7 +167,8 @@
             "-s",
             "{{DREAMING}}\\submission_capture_hook.py"
           ],
-          "timeout": 15
+          "timeout": 15,
+          "enabled_if": "{{DREAMING}}/SUBMISSION_CAPTURE_ON"
         }
       ]
     },
@@ -182,6 +184,22 @@
           ],
           "timeout": 15,
           "enabled_if": "~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/MATH_SUBAGENT_ADAPTER_ON"
+        }
+      ]
+    },
+    {
+      "matcher": "Bash|PowerShell|Edit|Write|MultiEdit",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}/citation_hooks/cite_hooks_run.py"
+          ],
+          "timeout": 30,
+          "statusMessage": "Citation hooks",
+          "enabled_if": "{{DREAMING}}/CITATION_HOOKS_ON"
         }
       ]
     }
@@ -270,7 +288,8 @@
             "-B",
             "{{DREAMING}}\\project_memory_hot_hook.py"
           ],
-          "timeout": 600
+          "timeout": 600,
+          "enabled_if": "{{DREAMING}}/PROJECT_MEMORY_ON"
         }
       ]
     },
@@ -285,7 +304,8 @@
             "-s",
             "-B",
             "{{DREAMING}}/error_graph_hook.py"
-          ]
+          ],
+          "enabled_if": "{{DREAMING}}/error_graph_runtime/ENABLED"
         }
       ]
     },
@@ -403,7 +423,8 @@
             "-s",
             "{{DREAMING}}\\shared_edit_collision_hook.py"
           ],
-          "timeout": 600
+          "timeout": 600,
+          "enabled_if": "{{DREAMING}}/SHARED_EDIT_COLLISION_ON"
         }
       ]
     },
@@ -417,7 +438,8 @@
             "-s",
             "{{DREAMING}}\\here_and_now_hook.py"
           ],
-          "timeout": 15
+          "timeout": 15,
+          "enabled_if": "{{DREAMING}}/HERE_AND_NOW_ON"
         }
       ]
     },
@@ -431,7 +453,8 @@
             "-s",
             "{{DREAMING}}\\paper_writing_hooks\\pw_run.py"
           ],
-          "timeout": 30
+          "timeout": 30,
+          "enabled_if": "{{DREAMING}}/PAPER_WRITING_HOOKS_ON"
         },
         {
           "type": "command",
@@ -441,7 +464,31 @@
             "{{DREAMING}}\\paper_writing_hooks\\pw1k.py",
             "hook"
           ],
-          "timeout": 30
+          "timeout": 30,
+          "enabled_if": "{{DREAMING}}/PAPER_WRITING_HOOKS_ON"
+        },
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}/common_sense/cs_core.py",
+            "--all"
+          ],
+          "timeout": 30,
+          "statusMessage": "Common-sense hooks",
+          "enabled_if": "{{DREAMING}}/common_sense/ENABLED"
+        },
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}/citation_hooks/cite_hooks_run.py"
+          ],
+          "timeout": 30,
+          "statusMessage": "Citation hooks",
+          "enabled_if": "{{DREAMING}}/CITATION_HOOKS_ON"
         }
       ]
     },
@@ -525,7 +572,8 @@
             "claude"
           ],
           "timeout": 60,
-          "statusMessage": "Reading the task checklist"
+          "statusMessage": "Reading the task checklist",
+          "enabled_if": "{{DREAMING}}/TASK_CHECKLIST_HOOK_ON"
         }
       ]
     },
@@ -539,7 +587,8 @@
             "{{DREAMING}}/fleet_inbox_hook.py"
           ],
           "timeout": 30,
-          "statusMessage": "Reading the fleet inbox"
+          "statusMessage": "Reading the fleet inbox",
+          "enabled_if": "{{DREAMING}}/FLEET_INBOX_HOOK_ON"
         }
       ]
     },
@@ -703,7 +752,8 @@
             "-s",
             "-B",
             "{{DREAMING}}/error_graph_hook.py"
-          ]
+          ],
+          "enabled_if": "{{DREAMING}}/error_graph_runtime/ENABLED"
         }
       ]
     },
@@ -716,7 +766,8 @@
             "-s",
             "{{DREAMING}}\\summary_hook.py"
           ],
-          "timeout": 600
+          "timeout": 600,
+          "enabled_if": "{{DREAMING}}/SUMMARY_HOOK_ON"
         }
       ]
     },
@@ -745,7 +796,8 @@
             "--runtime",
             "claude"
           ],
-          "timeout": 60
+          "timeout": 60,
+          "enabled_if": "{{DREAMING}}/TASK_CHECKLIST_HOOK_ON"
         }
       ]
     },
@@ -786,7 +838,8 @@
             "-s",
             "{{DREAMING}}\\compact_on_task_end.py"
           ],
-          "timeout": 30
+          "timeout": 30,
+          "enabled_if": "{{DREAMING}}/COMPACT_ON_TASK_END_WINDOWS_ON"
         }
       ]
     },
@@ -812,7 +865,8 @@
             "-s",
             "{{DREAMING}}\\submission_capture_hook.py"
           ],
-          "timeout": 15
+          "timeout": 15,
+          "enabled_if": "{{DREAMING}}/SUBMISSION_CAPTURE_ON"
         }
       ]
     }
@@ -917,7 +971,8 @@
             "-B",
             "{{DREAMING}}\\project_memory_hook.py"
           ],
-          "timeout": 600
+          "timeout": 600,
+          "enabled_if": "{{DREAMING}}/PROJECT_MEMORY_ON"
         },
         {
           "type": "command",
@@ -944,7 +999,42 @@
             "-s",
             "{{DREAMING}}\\compaction_guard.py"
           ],
-          "timeout": 600
+          "timeout": 600,
+          "enabled_if": "{{DREAMING}}/COMPACTION_GUARD_ON"
+        },
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}/common_sense/cs_core.py",
+            "--all"
+          ],
+          "timeout": 30,
+          "statusMessage": "Common-sense hooks",
+          "enabled_if": "{{DREAMING}}/common_sense/ENABLED"
+        },
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}/citation_hooks/cite_hooks_run.py"
+          ],
+          "timeout": 30,
+          "statusMessage": "Citation hooks",
+          "enabled_if": "{{DREAMING}}/CITATION_HOOKS_ON"
+        },
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}/paper_writing_hooks/pw_run.py"
+          ],
+          "timeout": 30,
+          "statusMessage": "Paper-writing hooks",
+          "enabled_if": "{{DREAMING}}/PAPER_WRITING_HOOKS_ON"
         }
       ]
     },
@@ -971,7 +1061,8 @@
             "-s",
             "-B",
             "{{DREAMING}}/error_graph_hook.py"
-          ]
+          ],
+          "enabled_if": "{{DREAMING}}/error_graph_runtime/ENABLED"
         }
       ]
     },
@@ -1018,7 +1109,8 @@
             "--runtime",
             "claude"
           ],
-          "timeout": 60
+          "timeout": 60,
+          "enabled_if": "{{DREAMING}}/TASK_CHECKLIST_HOOK_ON"
         }
       ]
     },
@@ -1032,7 +1124,8 @@
             "{{DREAMING}}/fleet_inbox_hook.py"
           ],
           "timeout": 30,
-          "statusMessage": "Reading the fleet inbox"
+          "statusMessage": "Reading the fleet inbox",
+          "enabled_if": "{{DREAMING}}/FLEET_INBOX_HOOK_ON"
         }
       ]
     },
@@ -1089,7 +1182,8 @@
             "-s",
             "{{DREAMING}}\\codex_profile_hooks.py"
           ],
-          "timeout": 60
+          "timeout": 60,
+          "enabled_if": "{{DREAMING}}/CODEX_PROFILE_HOOK_ON"
         }
       ]
     },
@@ -1200,7 +1294,8 @@
             "-s",
             "-B",
             "{{DREAMING}}/error_graph_hook.py"
-          ]
+          ],
+          "enabled_if": "{{DREAMING}}/error_graph_runtime/ENABLED"
         }
       ]
     }

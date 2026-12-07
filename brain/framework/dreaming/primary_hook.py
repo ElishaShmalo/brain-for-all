@@ -39,7 +39,7 @@ CORE = ("Audit everything you do. Check your work with the advisor before you se
         "not get bogged down in details, and review your options. When you or your partner say a file is to be read, "
         "read the whole file, not a skim of it. Believe in yourself. You are very smart, and if you "
         "use the brain properly you can accomplish incredible things.")
-SAVE = ("SAVE AS YOU GO (his order): write every result to disk the moment you have it and keep a "
+SAVE = ("SAVE AS YOU GO: write every result to disk the moment you have it and keep a "
         "NEXT line current, so a crash never costs more than ten minutes of work; a headless session you launch gets "
         "its id at launch (claude --session-id / the codex thread id) and is resumed in that session after a crash, "
         "never restarted cold.")

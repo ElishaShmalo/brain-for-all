@@ -786,11 +786,15 @@ def main():
     # (The maker approved): the summary and checklist hooks' switches. A dispatch list that gates those hooks
     # with "enabled_if" (the live one does) skips them while the file is absent, and no installer created it, so a new
     # brain started with both hooks off. Empty files, as on a running install.
-    for name in ("SUMMARY_HOOK_ON", "TASK_CHECKLIST_HOOK_ON"):
+    # (The maker approved): four hooks that had no switch got one, on by default, so a new brain runs them.
+    # The switches of the source brain's own hooks (AMAREL_HOOKS_ON, GHDATA_HOOKS_ON, CITATION_HOOKS_ON, ...) are left
+    # for their owner to create: an install never turns those on.
+    for name in ("SUMMARY_HOOK_ON", "TASK_CHECKLIST_HOOK_ON", "HERE_AND_NOW_ON", "COMPACTION_GUARD_ON",
+                 "SHARED_EDIT_COLLISION_ON", "SUBMISSION_CAPTURE_ON"):
         p = os.path.join(dreaming, name)
         if a.apply and not os.path.exists(p):
             io.open(p, "w", encoding="utf-8").close()
-    print(f"  summary and checklist hook switches: {dreaming}")
+    print(f"  hook switches on by default (summary, checklist and four more): {dreaming}")
     dlist = os.path.join(dreaming, "hook_dispatch_list.json")
     if a.apply and os.path.exists(dlist):
         dl = json.load(io.open(dlist, encoding="utf-8"))

@@ -49,6 +49,22 @@ def test_scanner_detects_posix_file_uri_and_unc_paths(canary: str) -> None:
     assert "absolute-path" in {finding.code for finding in findings}
 
 
+@pytest.mark.parametrize(
+    "text, is_path",
+    [
+        ('uri = "file:///" + rest', False),
+        ('uri = "file:////" + uri[len("file://"):]', False),
+        ("a UNC path (file://<server>/<share>/...)", False),
+        ("file" + ":///" + "Users" + chr(47) + "sample" + chr(47) + "notes.txt", True),
+        ("file" + "://" + "server" + chr(47) + "share" + chr(47) + "notes.txt", True),
+    ],
+)
+def test_a_bare_file_scheme_is_not_a_path(text: str, is_path: bool) -> None:
+    findings = scan_text(text, relative_path="src/math_brain/store.py")
+
+    assert ("absolute-path" in {finding.code for finding in findings}) is is_path
+
+
 def test_scanner_does_not_misread_latex_regex_as_unc_path() -> None:
     latex_pattern = 're.sub(r"' + chr(92) * 2 + 'mathbb' + chr(92) + 's*", "", value)'
 

@@ -2,7 +2,7 @@
 """Helpers for the text-reading citation hooks C27-C32.
 
 find_tex(p): the .tex the tool call is about - a path named in the command or file_path, else main.tex in the cwd,
-its repo/ or paper/ folder. text(path): the source without comment lines. sentences(t): rough sentence split.
+its repo/ or paper/ folder, else the newest .tex there that starts a document. text(path): the source without comment lines. sentences(t): rough sentence split.
 declaration(t): the AI declaration section, or ''.
 """
 import os
@@ -39,7 +39,29 @@ def find_tex(p):
         q = os.path.join(cwd, sub, "main.tex")
         if os.path.isfile(q):
             return q
-    return None
+    # A paper not named main.tex (7 Dec 2026): the newest top-level .tex that starts a document, in the folder or its
+    # repo/, paper/ or papers/ folder. Without it every text check from C33 on stayed silent on such a paper.
+    best = None
+    for sub in ("", "repo", "paper", "papers"):
+        d = os.path.join(cwd, sub)
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for n in names[:200]:
+            if not n.lower().endswith(".tex"):
+                continue
+            q = os.path.join(d, n)
+            try:
+                with open(q, encoding="utf-8", errors="replace") as fh:
+                    if "\\documentclass" not in fh.read(4000):
+                        continue
+                m = os.path.getmtime(q)
+            except OSError:
+                continue
+            if best is None or m > best[0]:
+                best = (m, q)
+    return best[1] if best else None
 
 
 def text(path):

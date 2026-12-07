@@ -9,7 +9,7 @@ HOOK = {'id': 'C01',
  'on': ('github', 'zenodo', 'researchgate', 'prompt'),
  'cool': 600,
  'title': 'check every citation before the paper goes up',
- 'rule': 'His order (11 Nov): before a paper goes to GitHub, ResearchGate or Zenodo, check ALL citations and make '
+ 'rule': 'Before a paper goes to GitHub, ResearchGate or Zenodo, check ALL citations and make '
          'sure EVERY relevant source is cited. A missing citation on a posted paper is a public mistake under his '
          'name and is hard to take back (Zenodo DOIs are permanent). Do the checks below on the final .tex/.pdf now; '
          'if any fails, fix the paper and stop the upload until it passes.'}

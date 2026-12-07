@@ -111,7 +111,10 @@ def run():
     texts = [r["text"] for r in R if r["kind"] != "cluster"]
     dup = sorted(set(t for t in texts if texts.count(t) > 1))
     check("texts unique", not dup, "%d repeated: %s" % (len(dup), "; ".join(d[:50] for d in dup[:3])) if dup else "")
-    check("texts short", all(len(t) <= 300 for t in texts), "longest %d" % max(len(t) for t in texts))
+    # a rule may name this folder (the path of pw1k.py); measure it as "<dir>", so a long install path does not fail it
+    here = os.path.dirname(os.path.abspath(Rm.__file__))
+    short = [t.replace(here, "<dir>") for t in texts]
+    check("texts short", all(len(t) <= 300 for t in short), "longest %d" % max(len(t) for t in short))
     missing = [name for name, _, _, _ in Rm.FN if not callable(getattr(D, name, None))]
     check("detectors exist", not missing, ", ".join(missing[:6]))
     extra = [n for n in dir(D) if n.startswith("fn_") and n not in set(x[0] for x in Rm.FN)]

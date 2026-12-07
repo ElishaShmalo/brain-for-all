@@ -430,6 +430,7 @@ PACKAGE_OWN = {
     "framework/fleet/supervisor/supervisor.py": "the Mac port (kits/fleet)",
     "framework/fleet/supervisor/integration_probe.py": "the Mac port (kits/fleet)",
     "framework/dreaming/push_reminder.py": "the live copy's routing text is the owner's own (his mirrors and names); the package says push each repository to its own remote and names <brain>/PUSH_ROUTING.md",
+    "framework/dreaming/paper_acknowledgment.txt": "the package's own fixed acknowledgment (the maker's ruling, 7 Dec 2026): brain-for-all and the two people who built it, not the source brain's sentence",
 }
 # The paper-writing hooks: the source's copies carry the original author's grant numbers, journal records and paper
 # title; the package's copies are neutral and read the user's own grants from PW_ENDED_GRANTS and PW_STANDING_FUNDERS.
@@ -610,6 +611,28 @@ def git_head(repo_dir):
     return r.stdout.strip() if r.returncode == 0 else "?"
 
 
+def drop_unshipped_hooks(text, shipped):
+    """The source's dispatch list wires the maker's own hooks from brain-data/hooks (amarel, ghdata), which the package
+    does not ship. Their entries go, so every hook in the package's list is one it carries and installs like the rest
+    (the maker's ruling, 7 Dec 2026). shipped: package paths (brain-data/hooks/...) of the files in the package."""
+    d = json.loads(text)
+    n = 0
+    for ev, groups in d.items():
+        for g in groups:
+            keep = []
+            for h in g.get("hooks", []):
+                names = [str(x).replace(chr(92), "/") for x in [h.get("command", "")] + list(h.get("args") or [])]
+                hit = ["brain-data/hooks/" + x.split("/brain-data/hooks/", 1)[1] for x in names
+                       if x.startswith("{{") and "/brain-data/hooks/" in x]
+                if hit and not any(x in shipped for x in hit):
+                    n += 1
+                    continue
+                keep.append(h)
+            g["hooks"] = keep
+        d[ev] = [g for g in groups if g.get("hooks")]
+    return json.dumps(d, indent=2) + "\n", n
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--source", required=True)
@@ -720,6 +743,15 @@ def main():
         elif not ships:
             rec["status"] = "waits for its decision (%s)" % b
         rows.append(rec)
+    # the dispatch list keeps only hooks whose brain-data/hooks script is in the package itself (a kit wires its own)
+    dl = os.path.join(OUT, "framework", "dreaming", "hook_dispatch_list.json")
+    if a.apply and os.path.isfile(dl):
+        have = set()
+        for dp, _, fns in os.walk(os.path.join(OUT, "brain-data", "hooks")):
+            have |= {os.path.relpath(os.path.join(dp, fn), OUT).replace(os.sep, "/") for fn in fns}
+        txt, n_dropped = drop_unshipped_hooks(io.open(dl, encoding="utf-8").read(), have)
+        io.open(dl, "w", encoding="utf-8", newline="").write(txt)
+        print("dispatch list: %d hook entries left out (their scripts are not in the package)" % n_dropped)
     os.makedirs(os.path.dirname(REPORT), exist_ok=True)
     with io.open(REPORT, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]), delimiter="\t")

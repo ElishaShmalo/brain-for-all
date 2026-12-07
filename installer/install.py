@@ -76,6 +76,25 @@ def _names(h, script):
     return any(re.split(r"[\\/]", str(x))[-1] == script for x in [h.get("command", "")] + list(h.get("args") or []))
 
 
+# Hooks the source brain runs behind a flag it set by hand, which the package installs on like the rest (the maker's
+# ruling, 7 Dec 2026: every hook the package places is equal). Each stays switchable: remove the file to turn it off.
+PACKAGE_ON_FLAGS = (os.path.join("error_graph_runtime", "ENABLED"), "CODEX_PROFILE_HOOK_ON", "FLEET_INBOX_HOOK_ON",
+                    "COMPACT_ON_TASK_END_WINDOWS_ON")
+
+
+def package_on_flags(dest):
+    """Create PACKAGE_ON_FLAGS under the installed dreaming folder; returns the files made."""
+    rt = os.path.join(dest, "local", "runtime", "dreaming")
+    made = []
+    for f in PACKAGE_ON_FLAGS:
+        p = os.path.join(rt, f)
+        if not os.path.exists(p):
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            io.open(p, "w", encoding="utf-8").close()
+            made.append(p)
+    return made
+
+
 def wire_switched_hooks(dest):
     """Install the SWITCHED_HOOKS folders beside the dispatcher and wire each script on its events, gated on its flag
     ("enabled_if"); an entry already wired gets the gate. The interpreter and its flags are taken from the wired pw1k
@@ -548,6 +567,8 @@ def install(a, apply_):
         print("\ndry run: nothing written")
         return 0
     wire_switched_hooks(dest)
+    made = package_on_flags(dest)
+    print("hook switches the package turns on: %d made (%s)" % (len(made), ", ".join(PACKAGE_ON_FLAGS)))
     # scheduled jobs: the ones the answers ask for (chosen_jobs, installer/jobs.json) are written where the scheduler
     # reads them; every other job's file is written, expanded, into <brain folder>/local/scheduler/off, where nothing
     # runs it and from where it can be turned on later (the doctor says how)

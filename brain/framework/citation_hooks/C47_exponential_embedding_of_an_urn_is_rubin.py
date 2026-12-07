@@ -15,7 +15,7 @@ def check(ch, p):
     f, t = T.tex(p)
     if not f:
         return False
-    return bool(re.search(r"exponential|Yule", t)) and bool(re.search(r"urn|reinforc", t, re.I)) and "Rubin" not in t
+    return bool(re.search(r"exponential|Yule", t)) and bool(re.search(r"\burns?\b|reinforc", t, re.I)) and "Rubin" not in t
 
 if __name__ == "__main__":
     import cite_hook_core as C

@@ -570,7 +570,7 @@ def selftest() -> int:
 
 def _read_only_uri(db: str) -> str:
     """A SQLite read-only URI for the path `db`, percent-encoded: a raw '#', '?' or '%' in the path would cut it
-    short and open the cut-off path read-write. A UNC path keeps its server in the path (file:////server/share/...),
+    short and open the cut-off path read-write. A UNC path keeps its server in the path (file:////<server>/<share>/...),
     since SQLite refuses a URI authority other than localhost."""
     uri = Path(db).resolve().as_uri()
     if not uri.startswith("file:///"):

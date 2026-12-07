@@ -50,7 +50,9 @@ def _memory(tmp_path: Path) -> Path:
 
 
 # codex_runner.py falls back to the Windows system directory when SystemRoot is unset: a system path, not a user's
-KNOWN_SYSTEM_PATHS = {"src/math_brain/codex_runner.py": 1}
+# codex_runner.py carries one system path by design; a copy that does not ship it (the package) has none
+KNOWN_SYSTEM_PATHS = {p: n for p, n in {"src/math_brain/codex_runner.py": 1}.items()
+                      if (Path(expansion.__file__).resolve().parents[2] / p).exists()}
 
 
 def test_no_package_module_carries_an_absolute_local_path() -> None:

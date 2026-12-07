@@ -36,7 +36,7 @@ MODES = ("present", "missing")
 
 
 def _find_default_triggers() -> Path:
-    """The catalogue sits in the brain root's config/, which is parents[2] for a <root>/src/math_brain copy but
+    """The catalogue sits in the brain root's config/, which is parents[2] for a copy in a brain root's src/math_brain but
     parents[4] for framework/mathbrain/src/math_brain and parents[5] for local/runtime/mathbrain/src/math_brain."""
     here = Path(__file__).resolve()
     for depth in (2, 4, 5):

@@ -1166,7 +1166,7 @@ The fault these rules catch most often is one object called by several names.
 - P1094 File names, labels and commit messages read as off the press; no history words (old, final, v2, migrated, round).
 - P1095 A public paper links only public things: no private repository, no internal problem number, no machine or agent name.
 - P1096 The posted PDF is the one compiled from the pushed source; rebuild it after the last edit and compare the dates.
-- P1097 The declaration says the paper is part of a broader research project on AI proving problems; keep it to that and the list of systems.
+- P1097 The Acknowledgments carry the fixed acknowledgment word for word (paper_acknowledgment.txt); the AI declaration lists the systems and what each did.
 - P1098 The funding paragraph is the standing one; a finished grant (PW_ENDED_GRANTS) is not in it.
 - P1099 Run python pw1k.py lint FILE once more on the exact file being pushed; a rule of weight 7 or more is fixed before the push.
 - P1100 The abstract on the hosting page (GitHub, Zenodo, ResearchGate) is the abstract of the paper, with formulas written so that they read as plain text.

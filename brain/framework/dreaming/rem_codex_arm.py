@@ -12,7 +12,8 @@ json` gives: is_error, num_turns, total_cost_usd, result, session_id - so the ca
 unchanged. The Codex log is kept in logs/rem_codex_<stamp>.log; the thread id it prints is in the json.
 
 Dials (environment): REM_CODEX_HOME (default: the first line of rem_codex_home.txt beside this file, else
-~/.codex-img-acc4), REM_CODEX_TIMEOUT_S (default 2400), REM_CODEX_MODEL (default gpt-6.1-sol).
+~/.codex-img-acc4), REM_CODEX_TIMEOUT_S (default 2400), REM_CODEX_MODEL (default: the home's config.toml model,
+else gpt-6.1-sol).
 Speed is never a dial: service_tier is pinned to default and both fast modes are off (owner).
 """
 import ctypes
@@ -103,6 +104,31 @@ def codex_homes(env_value=None, file_text=None):
 
 def codex_home():
     return codex_homes()[0]
+
+
+DEFAULT_MODEL = "gpt-6.1-sol"
+
+
+def codex_model(home, env_value=None, config_text=None):
+    """REM_CODEX_MODEL, else the `model =` line of the home's config.toml, else gpt-6.1-sol. 7 Dec 2026: the Mac's
+    ChatGPT account refuses gpt-6.1-sol (400 model_not_in_accessible_catalog) and its own Codex home names the model it
+    may use, so a home's choice wins over the Windows default."""
+    if env_value is None:
+        env_value = os.environ.get("REM_CODEX_MODEL", "")
+    if env_value.strip():
+        return env_value.strip()
+    if config_text is None:
+        try:
+            config_text = open(os.path.join(home, "config.toml"), encoding="utf-8").read()
+        except OSError:
+            config_text = ""
+    for line in config_text.splitlines():
+        if line.startswith("["):
+            break   # only the top-level key; a profile's or a table's model is not the home's
+        m = re.match(r'\s*model\s*=\s*"([^"]+)"', line)
+        if m:
+            return m.group(1)
+    return DEFAULT_MODEL
 
 
 def result(is_error, text, turns=0, session_id="", **extra):
@@ -203,7 +229,7 @@ def run_home(prompt, home):
     os.makedirs(logs, exist_ok=True)
     log_path = os.path.join(logs, "rem_codex_%s.log" % stamp)
     last_path = os.path.join(logs, "rem_codex_%s.last.md" % stamp)
-    model = os.environ.get("REM_CODEX_MODEL", "gpt-6.1-sol")
+    model = codex_model(home)
     timeout = int(os.environ.get("REM_CODEX_TIMEOUT_S", "2400"))
     cmd = [CODEX, "exec", "--skip-git-repo-check", "-m", model, "-c", 'model_reasoning_effort="high"',
            "-c", 'service_tier="default"', "-c", "features.fast_mode=false", "-c", "features.ultrafast_mode=false",
@@ -337,6 +363,10 @@ def selftest():
     check("rem_codex_home.txt lists homes in order, comments skipped", codex_homes("", "# note\nC:\\a\n\nC:\\b\n") == ["C:\\a", "C:\\b"])
     d = codex_homes("", "")
     check("the default list starts at acc4 and never names acc6", d[0].endswith(".codex-img-acc4") and not any("acc6" in h for h in d), d)
+    check("REM_CODEX_MODEL wins over the home's config", codex_model("x", "m-env", 'model = "m-cfg"\n') == "m-env")
+    check("else the home's top-level model line", codex_model("x", "", 'model = "gpt-5.6-sol"\nx = 1\n') == "gpt-5.6-sol")
+    check("a model inside a table is not the home's", codex_model("x", "", '[profiles.a]\nmodel = "m-t"\n') == DEFAULT_MODEL)
+    check("no config means the Windows default", codex_model(os.path.join(td, "none"), "", None) == DEFAULT_MODEL)
     check("a spent home is one the arm moves past", bool(REFUSED.search("codex arm failed (rc 1): usage limit reached")))
     check("a finished report is not", not REFUSED.search("Journal written; three sections done."))
     check("the memory floor is 6 GB unless the env names a number",

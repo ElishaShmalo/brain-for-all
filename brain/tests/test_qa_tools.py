@@ -108,7 +108,8 @@ def test_a_correction_names_the_review_it_came_from(tmp_path: Path,
         s.add_node(GraphNode("n1", NodeKind.CLAIM, "Banach fixed point theorem",
                              "A contraction on a complete metric space has a unique fixed point.",
                              metadata={"logical_id": "math:wiki:banach-fixed-point",
-                                       "claim_kind": "theorem", "proof_text": "Iterate."}))
+                                       "claim_kind": "theorem", "proof_text": "Iterate.",
+                                       "source_id": "wikipedia:Banach fixed-point theorem"}))
         s.connection.commit()
     apply = _tool("apply_verdicts")
     monkeypatch.setattr(apply, "STORE", store)
@@ -133,5 +134,35 @@ def test_a_correction_names_the_review_it_came_from(tmp_path: Path,
         assert entry["domain"] == f"QA-corrected (round {round_no}, audit-driven)"
         assert entry["source"]["revision"].endswith(
             f"-r{round_no}-review-{review_sha}-verdicts-{verdict_sha}")
+        # the correction keeps its card's source: the URL and licence follow from the source_id
+        assert entry["source"]["url"] == "https://en.wikipedia.org/wiki/Banach_fixed-point_theorem"
+        assert entry["source"]["license"] == "CC-BY-SA-4.0"
         seen[round_no] = entry["source"]["revision"]
     assert seen[1] != seen[2]
+
+
+def test_a_card_from_another_source_is_skipped_not_corrected(tmp_path: Path,
+                                                            monkeypatch: pytest.MonkeyPatch,
+                                                            capsys: pytest.CaptureFixture[str]) -> None:
+    store = tmp_path / "brain.sqlite3"
+    with ResearchStore(store) as s:
+        s.add_node(GraphNode("n1", NodeKind.CLAIM, "Banach fixed point theorem",
+                             "A contraction on a complete metric space has a unique fixed point.",
+                             metadata={"logical_id": "math:wiki:banach-fixed-point",
+                                       "claim_kind": "theorem", "proof_text": "Iterate."}))
+        s.connection.commit()
+    apply = _tool("apply_verdicts")
+    monkeypatch.setattr(apply, "STORE", store)
+    monkeypatch.setattr(apply, "INBOX", tmp_path / "inbox")
+    (tmp_path / "inbox").mkdir()
+    verdicts = tmp_path / "verdicts.json"
+    verdicts.write_text(json.dumps([{"node_id": "n1", "verdict": "imprecise",
+                                     "fix": "A contraction on a nonempty complete metric space has one fixed point."}]),
+                        encoding="utf-8")
+    review = tmp_path / "review_001.json"
+    review.write_text(json.dumps({"note": "first", "items": [{"node_id": "n1"}]}), encoding="utf-8")
+    apply.main(str(verdicts), str(review), "r1")
+    out = capsys.readouterr().out
+    assert "source-not-wikipedia-or-proofwiki" in out
+    part = tmp_path / "inbox" / "bundle_r1.part"
+    assert not part.exists() or json.loads(part.read_text(encoding="utf-8"))["entries"] == []

@@ -54,7 +54,9 @@ _UNC_ABSOLUTE_RE = re.compile(
     + r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,252})[\\/]"
     + r"[A-Za-z0-9_$.-]+(?=[\\/\s'\"`<>]|$)"
 )
-_FILE_URI_RE = re.compile(r"\bfile://(?:localhost/)?[^\s'\"`<>]+", re.IGNORECASE)
+# A file URI is a local path only when a name follows the slashes: the bare scheme ("file:///", "file:////") that
+# code builds URIs from is not one. The host form (file://<host>/<share>/...) is still a path.
+_FILE_URI_RE = re.compile(r"\bfile://(?:[A-Za-z0-9._~%-]+)?/+[A-Za-z0-9._~%$-][^\s'\"`<>]*", re.IGNORECASE)
 _POSIX_ABSOLUTE_RE = re.compile(
     r"(?<![:/A-Za-z0-9_])/(?!/)(?:[A-Za-z0-9._~-]+/)+[A-Za-z0-9._~+-]+"
 )
