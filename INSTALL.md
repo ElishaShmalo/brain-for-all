@@ -112,3 +112,29 @@ Uninstall at any time: `python3 installer/install.py --uninstall <brain folder> 
 removes the tasks the install started, takes the brain's hooks out of `~/.claude/settings.json` (a dated backup
 first), removes what the install created and was not changed since, and keeps your memories, your cards, any file you
 edited and the dated backups of your settings.
+
+## Checking an install
+
+`python3 tests/install/verify_install.py` checks the brain installed on this machine, the way a session uses it: every
+hook command wired into Claude Code is run on a realistic payload for its event (and any hook behind the dispatcher
+that fails is named), then the scheduled jobs, memory and recall, the agent mesh, the task checklist, the self-tests
+and an uninstall dry run. `--live-claude` also starts one short headless Claude Code session and checks that the hooks
+fired in it. The report lands in `<brain folder>/local/install_check/<time>/report.md`; the exit code is 0 when
+nothing failed. It writes one test memory (removed again), a mesh session and a checklist entry named "install
+check"; `--read-only` leaves all of that out. The install test the package runs on every push
+(`tests/install/run_install_test.py`, in a throwaway home on a Mac and on Windows) ends with the same check.
+
+## Trying it in a sandbox (Mac)
+
+To try the brain on a Mac that already runs one, or to test the installer without touching your own setup, install
+it into one folder:
+
+    python3 installer/sandbox.py testing_install install
+    python3 installer/sandbox.py testing_install verify
+    python3 installer/sandbox.py testing_install claude     (log in once with /login)
+    python3 installer/sandbox.py testing_install leaks
+
+Everything runs with that folder as the home folder, as Claude Code's settings folder and as the temporary folder;
+no scheduled job is loaded, and nothing in it can push to GitHub. `leaks` checks that nothing outside the folder
+changed or names it. `verify --live-claude` adds the real session once you have logged in. `wipe --yes` deletes the
+sandbox. The top of `installer/sandbox.py` says exactly what is kept apart and what is shared.

@@ -10,3 +10,4 @@ __pycache__/
 *.synctex.gz
 .claude/settings.local.json*
 installer/sync_report.tsv
+testing_install/

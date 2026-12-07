@@ -924,6 +924,12 @@ def main():
     check_fleet_kit(brain, home, env)
     check_wired_scripts(brain, home, "after the kit setups")
     step("doctor", [sys.executable, os.path.join(brain, "brain.py"), "doctor"], env)
+    # the check a user runs on a real install: every wired hook on its event, the jobs, memory and recall, the mesh,
+    # the self-tests and an uninstall dry run, from the installed copy (no live Claude session in CI)
+    step("install check (verify_install.py)", [sys.executable, os.path.join(PKG, "tests", "install",
+                                                                            "verify_install.py"),
+                                               "--brain", brain, "--home", home],
+         dict(env, MATH_RECALL_SERVER_DISABLE="1"))
     import hashlib
     import shutil
     rec_path = os.path.join(brain, "install_record.json")
