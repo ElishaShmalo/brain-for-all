@@ -397,7 +397,7 @@ path	group	feature	bucket	os_need	change	reason	installed_diff	reached_by	person
 ~/.claude/dreaming/.instinct_fired/9b60d795-039a-489f-98e5-d58b78cb9416_acbdb066d8d7dba4e.json	Reflexes, mistakes, guards (the gut)	reflexes	EMPTY	both		per-session reflex fire state (instinct_prime.py); our session ids			
 ~/.claude/dreaming/.instinct_fired/9b60d795-039a-489f-98e5-d58b78cb9416_af1185743504b5cc9.json	Reflexes, mistakes, guards (the gut)	reflexes	EMPTY	both		per-session reflex fire state (instinct_prime.py); our session ids			
 ~/.claude/dreaming/.instinct_fired/b781a26e-bc49-4c69-aa89-a9f441cc79c0.json	Reflexes, mistakes, guards (the gut)	reflexes	EMPTY	both		per-session reflex fire state (instinct_prime.py); our session ids			
-~/.claude/dreaming/.instinct_fired/da4c837c-05a5-4644-a01c-9d405e4e5ca9.json	Reflexes, mistakes, guards (the gut)	reflexes	EMPTY	both		per-session reflex fire state (instinct_prime.py); our session ids			
+~/.claude/dreaming/.instinct_fired/<session-id>.json	Reflexes, mistakes, guards (the gut)	reflexes	EMPTY	both		per-session reflex fire state (instinct_prime.py); our session ids			
 ~/.claude/dreaming/.liveness_status.json	Hooks: wiring, dispatcher, runtime	hook liveness	EMPTY	both		hook_liveness.py snapshot, rebuilt on first check			
 ~/.claude/dreaming/.math_sense_sessions/0ba84b854f599ad483f2fc66.json	Math store, math hook, cards	math sense	EMPTY	both		per-session math_sense state; our session ids			
 ~/.claude/dreaming/.math_sense_sessions/16b915e6352470e6c76d7be6.json	Math store, math hook, cards	math sense	EMPTY	both		per-session math_sense state; our session ids			
@@ -456,8 +456,8 @@ path	group	feature	bucket	os_need	change	reason	installed_diff	reached_by	person
 ~/.claude/dreaming/.owner_prompts_hook_state/cb06d065-2789-4356-aca4-23137b10b5e4.json.lock	Task checklist, owner-prompt ledger, summaries	owner-prompt ledger	EMPTY	both		per-session ledger hook state and locks; our session ids			
 ~/.claude/dreaming/.owner_prompts_hook_state/d6b479aa-e006-41b9-8e72-df158349abee.json	Task checklist, owner-prompt ledger, summaries	owner-prompt ledger	EMPTY	both		per-session ledger hook state and locks; our session ids			home-path
 ~/.claude/dreaming/.owner_prompts_hook_state/d6b479aa-e006-41b9-8e72-df158349abee.json.lock	Task checklist, owner-prompt ledger, summaries	owner-prompt ledger	EMPTY	both		per-session ledger hook state and locks; our session ids			
-~/.claude/dreaming/.owner_prompts_hook_state/da4c837c-05a5-4644-a01c-9d405e4e5ca9.json	Task checklist, owner-prompt ledger, summaries	owner-prompt ledger	EMPTY	both		per-session ledger hook state and locks; our session ids			
-~/.claude/dreaming/.owner_prompts_hook_state/da4c837c-05a5-4644-a01c-9d405e4e5ca9.json.lock	Task checklist, owner-prompt ledger, summaries	owner-prompt ledger	EMPTY	both		per-session ledger hook state and locks; our session ids			
+~/.claude/dreaming/.owner_prompts_hook_state/<session-id>.json	Task checklist, owner-prompt ledger, summaries	owner-prompt ledger	EMPTY	both		per-session ledger hook state and locks; our session ids			
+~/.claude/dreaming/.owner_prompts_hook_state/<session-id>.json.lock	Task checklist, owner-prompt ledger, summaries	owner-prompt ledger	EMPTY	both		per-session ledger hook state and locks; our session ids			
 ~/.claude/dreaming/.owner_prompts_hook_state/e483e7de-3989-4a81-a5fa-e9c7acf1daf3.json	Task checklist, owner-prompt ledger, summaries	owner-prompt ledger	EMPTY	both		per-session ledger hook state and locks; our session ids			
 ~/.claude/dreaming/.owner_prompts_hook_state/e483e7de-3989-4a81-a5fa-e9c7acf1daf3.json.lock	Task checklist, owner-prompt ledger, summaries	owner-prompt ledger	EMPTY	both		per-session ledger hook state and locks; our session ids			
 ~/.claude/dreaming/.owner_prompts_hook_state/edf4a23c-15c5-4e7e-97f4-b366eb8e3e3a.json	Task checklist, owner-prompt ledger, summaries	owner-prompt ledger	EMPTY	both		per-session ledger hook state and locks; our session ids			
@@ -510,7 +510,7 @@ path	group	feature	bucket	os_need	change	reason	installed_diff	reached_by	person
 ~/.claude/dreaming/graph_fire/.abuf_6c673e53-fe8f-425d-8be9-e9e2eacb3c78.json	Reflexes, mistakes, guards (the gut)	graph fire	EMPTY	both		per-session graph_fire buffer			
 ~/.claude/dreaming/graph_fire/.abuf_85e9a7d1-4feb-4f4e-b9c6-264c48055d17.json	Reflexes, mistakes, guards (the gut)	graph fire	EMPTY	both		per-session graph_fire buffer			
 ~/.claude/dreaming/graph_fire/.abuf_9b60d795-039a-489f-98e5-d58b78cb9416.json	Reflexes, mistakes, guards (the gut)	graph fire	EMPTY	both		per-session graph_fire buffer			
-~/.claude/dreaming/graph_fire/.abuf_da4c837c-05a5-4644-a01c-9d405e4e5ca9.json	Reflexes, mistakes, guards (the gut)	graph fire	EMPTY	both		per-session graph_fire buffer			
+~/.claude/dreaming/graph_fire/.abuf_<session-id>.json	Reflexes, mistakes, guards (the gut)	graph fire	EMPTY	both		per-session graph_fire buffer			
 ~/.claude/dreaming/graph_fire/ACK_ENABLED	Hooks: wiring, dispatcher, runtime	install markers	EMPTY	both		informational marker written by install.py			
 ~/.claude/dreaming/graph_fire/HEED_ENABLED	Hooks: wiring, dispatcher, runtime	install markers	EMPTY	both		informational marker written by install.py			
 ~/.claude/dreaming/graph_fire/gf_shadow_fires.tsv	Reflexes, mistakes, guards (the gut)	graph fire	EMPTY	both		shadow fire ledger; our history			home-path,owner-name,gh-owner,upstream-author,cluster,mac-python
@@ -2363,7 +2363,7 @@ path	group	feature	bucket	os_need	change	reason	installed_diff	reached_by	person
 ~/.claude/compact_mac/hk_swap_state.json	Installer, settings, requirements, docs	mac port	LEAVE	n/a		record of a one-off hook swap with a literal interpreter and home path			home-path,mac-python
 ~/.claude/compute/clock_stamp_hook.log	Reflexes, mistakes, guards (the gut)	clock stamp	EMPTY	both		hook log			
 ~/.claude/compute/hook_dispatch.log	Hooks: wiring, dispatcher, runtime	hook dispatch	EMPTY	both		dispatcher log (4 MB here, no rotation seen)			
-~/.claude/compute/hook_overflow/UserPromptSubmit_da4c837c_20261126_111046_75044_fc8ee10fef.txt	Hooks: wiring, dispatcher, runtime	hook dispatch	LEAVE	n/a		the dispatcher's overflow file: every hook's untrimmed text for one prompt (memories, cards, prompt-derived context); made on demand, archived monthly			home-path,owner-name,upstream-author
+~/.claude/compute/hook_overflow/UserPromptSubmit_<session>_<time>_<pid>_<hash>.txt	Hooks: wiring, dispatcher, runtime	hook dispatch	LEAVE	n/a		the dispatcher's overflow file: every hook's untrimmed text for one prompt (memories, cards, prompt-derived context); made on demand, archived monthly			home-path,owner-name,upstream-author
 ~/.claude/compute/waste_census.json	Governor and machine care	waste sense	EMPTY	both		process census cache rebuilt by waste_sense.py (holds command lines with home paths)			home-path,cluster,mac-python
 ~/.claude/compute/waste_census.json.attempt	Governor and machine care	waste sense	EMPTY	both		cache attempt marker			
 ~/.claude/compute/waste_census_timing.log	Governor and machine care	waste sense	EMPTY	both		timing log			

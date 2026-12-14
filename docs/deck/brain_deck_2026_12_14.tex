@@ -1,0 +1,751 @@
+\documentclass[aspectratio=169,9pt]{beamer}
+\usetheme[progressbar=frametitle,numbering=fraction,sectionpage=none]{metropolis}
+\usepackage[T1]{fontenc}
+\usepackage[sfdefault,lining]{FiraSans}
+\usepackage[scale=0.86]{FiraMono}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc,shapes.geometric}
+\usepackage{booktabs,array,tabularx}
+\usepackage{xcolor}
+\usepackage{microtype}
+\DisableLigatures[-]{family=tt*}
+
+\definecolor{ink}{HTML}{23373B}
+\definecolor{accent}{HTML}{C2571A}
+\definecolor{cstore}{HTML}{DCEAF7}
+\definecolor{cdata}{HTML}{E4F2E1}
+\definecolor{cmem}{HTML}{F7E7D4}
+\definecolor{cfw}{HTML}{ECE4F5}
+\definecolor{cproj}{HTML}{EFEFEF}
+\definecolor{cwarn}{HTML}{F9DADA}
+\definecolor{edge}{HTML}{4A4A4A}
+\definecolor{offc}{HTML}{9A9A9A}
+\definecolor{ctxc}{HTML}{1F6F8B}
+\definecolor{cgreen}{HTML}{4E8A3E}
+\definecolor{cred}{HTML}{B03A3A}
+\setbeamercolor{alerted text}{fg=accent}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\muted}[1]{{\color{ink!60}#1}}
+
+\tikzset{
+  box/.style={draw=edge, rounded corners=3pt, align=center, inner sep=3pt, font=\scriptsize, text width=#1},
+  box/.default=2.6cm,
+  grp/.style={draw=edge!60, rounded corners=6pt, inner sep=6pt},
+  lbl/.style={font=\scriptsize\bfseries, anchor=south west, inner sep=2pt},
+  note/.style={font=\tiny, text=ink!75, align=center},
+  arr/.style={-{Stealth[length=2mm]}, draw=edge, thick},
+  darr/.style={-{Stealth[length=2mm]}, draw=edge, thick, dashed},
+  ctx/.style={draw=ctxc, very thick, fill=ctxc!6, rounded corners=4pt, inner sep=4pt, align=left, font=\tiny},
+  ctxlbl/.style={font=\tiny\bfseries, text=ctxc, anchor=south west, inner sep=1pt},
+  ctxline/.style={draw=ctxc!60, fill=white, rounded corners=1.5pt, inner sep=2pt, align=left, font=\tiny, text width=#1},
+  ctxline/.default=4.2cm,
+  card/.style={draw=edge, fill=cstore, rounded corners=2pt, align=center, font=\tiny, inner sep=2pt, text width=#1},
+  card/.default=1.9cm,
+  link/.style={-{Latex[length=1.3mm]}, draw=edge!85, thin},
+  ekind/.style={font=\tiny\itshape, text=ink!80, fill=white, inner sep=0.5pt},
+}
+
+\title{The brain, as it stands}
+\subtitle{A memory, a store of mathematics and a set of habits for Claude Code, and the package that installs them}
+\date{14 December 2026}
+\author{brain-for-all}
+\titlegraphic{\hfill\begin{tikzpicture}[scale=0.55]
+  \node[box=1.6cm, fill=cproj] (cc) at (0,0) {Claude Code};
+  \node[box=1.6cm, fill=cmem] (m) at (3.2,1) {memories};
+  \node[box=1.6cm, fill=cstore] (s) at (3.2,-1) {math store};
+  \draw[arr] (cc) -- (m); \draw[arr] (cc) -- (s);
+  \draw[arr] (m) to[bend left=20] (cc); \draw[arr] (s) to[bend right=20] (cc);
+\end{tikzpicture}}
+
+\begin{document}
+
+\maketitle
+
+% ---------------------------------------------------------------------
+\begin{frame}{Who this is for, and the plan}
+\centering
+\begin{tikzpicture}[x=3.6cm]
+  \foreach \i/\c/\t/\w in {
+    1/cproj/{Claude Code}/{the pieces the brain is built from: the loop, the context window, hooks, skills},
+    2/cmem/{The brain}/{what it adds, one feature at a time, each built on the one before},
+    3/cdata/{The package}/{what installs, what you choose, what has been run and what has not},
+    4/cstore/{Trying it}/{the commands, and where to read more}}{
+    \node[box=3.1cm, fill=\c, minimum height=2.0cm] (p\i) at (\i,0) {\i. \t\\[3pt]\w};
+  }
+  \foreach \a/\b in {1/2,2/3,3/4}{ \draw[arr] (p\a) -- (p\b); }
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+Written for someone who has used an AI chat assistant, and perhaps Claude Code, and wonders what it would take for
+the assistant to remember last week's work. Nothing here assumes you have seen the brain before; each word is
+explained before it is used.
+\end{frame}
+
+% =====================================================================
+\section{Part 1. Claude Code}
+% =====================================================================
+
+\begin{frame}{An agent is a model in a loop}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}[node distance=0.55cm]
+  \node[box=2.8cm, fill=cproj] (you) {you type a request};
+  \node[box=2.8cm, fill=cfw, below=of you] (model) {the model reads everything so far and picks the next step};
+  \node[box=2.8cm, fill=cdata, below=of model] (tool) {a tool runs: read a file, edit, run a command, search};
+  \node[box=2.8cm, fill=cproj, below=of tool] (ans) {an answer to you};
+  \draw[arr] (you) -- (model);
+  \draw[arr] (model) -- (tool);
+  \draw[arr] (tool.east) -- ++(0.6,0) |- node[note, pos=0.25, right] {the result\\goes back in} (model.east);
+  \draw[arr] (model.west) -- ++(-0.5,0) |- node[note, pos=0.25, left] {when\\done} (ans.west);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\small
+\emph{Claude Code} is a program that runs Claude on your own computer, in a folder you choose. Each turn the model
+either answers you or asks for a \emph{tool call}: read this file, run this command. The program runs it, hands the
+result back, and the model goes on.
+
+\medskip
+A model running in this loop is an \emph{agent}, and one conversation with it is a \emph{session}.
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{The context window, and what happens when it fills}
+\centering
+\begin{tikzpicture}
+  \foreach \x/\h/\l in {0/0.8/{start}, 2.6/2.0/{an hour in}, 5.2/3.0/{full}}{
+    \draw[ctxc, very thick, rounded corners=2pt] (\x,0) rectangle ++(1.6,3.0);
+    \fill[ctxc!25] (\x+0.05,0.05) rectangle ++(1.5,\h-0.1);
+    \node[note, below] at (\x+0.8,0) {\l};
+  }
+  \draw[arr] (7.0,1.5) -- node[note, above] {compaction} (8.4,1.5);
+  \draw[ctxc, very thick, rounded corners=2pt] (8.6,0) rectangle ++(1.6,3.0);
+  \fill[cmem] (8.65,0.05) rectangle ++(1.5,0.6);
+  \node[note] at (9.4,0.35) {summary};
+  \node[note, below] at (9.4,0) {after};
+  \node[note, text width=3cm, anchor=west] at (10.5,1.5) {details left out of the summary are gone from the agent's view};
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+The \emph{context window} is everything the model can see at once: your messages, its replies, every tool result.
+It has a fixed size. When it is nearly full, Claude Code \emph{compacts} it: the conversation is replaced by a
+summary and the work goes on. A new session starts with an empty window. This forgetting is what the brain exists
+to repair.
+\end{frame}
+
+\begin{frame}{Hooks: your commands at fixed moments}
+\centering
+\begin{tikzpicture}[x=1.8cm]
+  \draw[edge, thick, -{Stealth}] (0,0) -- (7.4,0);
+  \foreach \x/\e/\w in {0.3/SessionStart/{a session begins}, 1.5/UserPromptSubmit/{you send a message}, 2.9/PreToolUse/{before a tool call}, 4.3/PostToolUse/{after it}, 5.6/PreCompact/{before compaction}, 6.9/Stop/{the agent wants to stop}}{
+    \fill[accent] (\x,0) circle (2.2pt);
+    \node[font=\tiny\ttfamily, above=3pt] at (\x,0.15) {\e};
+    \node[note, below=3pt, text width=1.6cm] at (\x,-0.1) {\w};
+  }
+  \node[box=3.4cm, fill=cfw] (h) at (2.9,-2.0) {a hook: a command you wrote, run at that moment};
+  \draw[arr] (2.9,-0.75) -- (h);
+  \node[box=3.6cm, fill=cdata, anchor=west] (o) at (4.4,-2.0) {what it prints goes into the context window; it can also refuse a tool call or hold a stop};
+  \draw[arr] (h) -- (o);
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+A \emph{hook} is a program Claude Code runs at a fixed moment in a session. The six moments above are the ones the
+brain uses most. Hooks are how the brain speaks to the agent without being asked: a hook at the start of a session
+can put the agent's own notes in front of it before you type.
+\end{frame}
+
+\begin{frame}{Skills, CLAUDE.md and settings}
+\centering
+\begin{tikzpicture}[node distance=0.5cm]
+  \node[box=3.4cm, fill=cfw, minimum height=1.7cm] (sk) {a skill\\[2pt] a folder of instructions; typing \code{/remember} or \code{/install} loads them};
+  \node[box=3.4cm, fill=cmem, minimum height=1.7cm, right=of sk] (md) {CLAUDE.md\\[2pt] a text file read into every session started in that folder (and one for all folders)};
+  \node[box=3.4cm, fill=cproj, minimum height=1.7cm, right=of md] (st) {settings.json\\[2pt] which hooks run, which tool calls ask you first, which model};
+  \node[box=6cm, fill=white, below=0.9cm of md] (s) {a session};
+  \foreach \n in {sk,md,st}{ \draw[arr] (\n) -- (s); }
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+These three are plain files. The brain installs some of each: skills such as \code{/remember} (save a finding) and
+\code{/digest} (study a book), a short \code{CLAUDE.md} that tells every session how to use the brain, and its hooks
+in \code{~/.claude/settings.json}, merged with whatever you already had (a dated backup first).
+\end{frame}
+
+\begin{frame}{Subagents and runs with nobody watching}
+\centering
+\begin{tikzpicture}[node distance=0.45cm]
+  \node[box=2.8cm, fill=cproj] (main) {your session};
+  \node[box=2.4cm, fill=cfw, right=1.4cm of main, yshift=0.7cm] (sub1) {a subagent: its own window, one task};
+  \node[box=2.4cm, fill=cfw, right=1.4cm of main, yshift=-0.7cm] (sub2) {another, in parallel};
+  \draw[arr] (main) -- (sub1); \draw[arr] (main) -- (sub2);
+  \draw[darr] (sub1.east) -- ++(0.5,0) node[note, right] {a short report back};
+  \node[box=2.8cm, fill=cwarn, below=1.4cm of main] (cron) {a scheduled job on your computer};
+  \node[box=2.8cm, fill=cfw, right=1.4cm of cron] (hl) {\code{claude -p}: a session with no one at the keyboard};
+  \draw[arr] (cron) -- (hl);
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+A \emph{subagent} is a second agent the first one starts for a piece of work, with a window of its own. A
+\emph{headless} session is Claude started by a program instead of by you, for instance at night. Both spend tokens
+from your plan; the brain's nightly run is a headless session, so the installer asks before switching it on.
+\end{frame}
+
+% =====================================================================
+\section{Part 2. The brain}
+% =====================================================================
+
+\begin{frame}{The brain at a glance}
+\centering
+\begin{tikzpicture}[node distance=0.35cm]
+  \node[box=3.0cm, fill=cmem, minimum height=1.3cm] (mem) {memories\\ how the work goes: decisions, corrections, preferences, mistakes};
+  \node[box=3.0cm, fill=cstore, minimum height=1.3cm, right=of mem] (store) {the math store\\ what is known: theorems, methods, results, as linked cards};
+  \node[box=3.0cm, fill=cfw, minimum height=1.3cm, right=of store] (fw) {the framework\\ hooks, the checklist, the mesh, the guards};
+  \node[box=3.0cm, fill=cdata, minimum height=1.0cm, below=0.9cm of store] (dream) {the dream\\ a nightly run that tidies and links};
+  \node[box=10.0cm, fill=cproj, above=0.7cm of store] (cc) {Claude Code, in any of your project folders};
+  \draw[arr] (mem.north) -- (mem.north |- cc.south);
+  \draw[arr] (store) -- (cc);
+  \draw[arr] (fw.north) -- (fw.north |- cc.south);
+  \draw[arr] (dream) -- (store); \draw[arr] (dream) -| (mem); \draw[arr] (fw) |- (dream);
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+The brain is a folder of files, a database, a set of hooks and a few scheduled jobs, added to Claude Code. Nothing
+in it changes the model. It changes what the model sees and when.
+\end{frame}
+
+\begin{frame}{How it plugs in: one dispatcher per moment}
+\centering
+\begin{tikzpicture}[x=2.1cm]
+  \foreach \i/\e/\n in {0/SessionStart/8, 1/UserPromptSubmit/18, 2/PreToolUse/14, 3/PostToolUse/14, 4/{PostToolUse\\Failure}/3, 5/Stop/10}{
+    \node[box=1.75cm, fill=cproj, font=\tiny\ttfamily] (e\i) at (\i,0) {\e};
+    \node[box=1.75cm, fill=cfw] (d\i) at (\i,-1.3) {dispatcher};
+    \draw[arr] (e\i) -- (d\i);
+    \fill[accent!70] (\i-0.35,-2.2) rectangle ++(0.7,-0.12*\n);
+    \node[note, below] at (\i,-2.2-0.12*\n) {\n\ hooks};
+    \draw[arr] (d\i) -- (\i,-2.15);
+  }
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+The package wires 67 hooks on these six moments, but Claude Code sees one entry for each: a \emph{dispatcher} that
+runs that moment's hooks in one process, in a fixed order, and merges what they print. A few hooks are wired
+directly: at session start, when a subagent starts, and around a compaction (Core 5).
+\end{frame}
+
+\begin{frame}[fragile]{Core 1. A memory is a small file}
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+\centering
+\begin{tikzpicture}
+  \node[draw=edge, fill=cmem, rounded corners=2pt, align=left, font=\tiny\ttfamily, inner sep=5pt, text width=5.6cm] (f) {%
+---\\
+name: render\_test\_before\_long\_runs\_2026\_03\_19\\
+description: one short test render before any long one\\
+type: feedback\\
+status: verified\\
+---\\[3pt]
+\rmfamily A two-hour render failed at the end on a setting that a ten-second test would have shown.\\[2pt]
+Why: the setting resets after updates.\\
+How to apply: before a render over ten minutes, run ten seconds first. Related: [[settings\_reset\_after\_update]]};
+  \node[note, above=2pt of f] {\textit{an invented example}};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\small
+A \emph{memory} is a Markdown file in the brain's \code{memory/} folder: a name, a one-line description, a kind
+(who you are, a correction, project state, a pointer), a status, and the fact with the reason behind it.
+
+\medskip
+The agent writes one with \code{brain.py remember} when it learns something that should outlast the session. An
+index file lists them all, one line each. The memory brain ships empty: yours fills with your own work.
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Core 1. Recall: three ways to find a memory}
+\centering
+\begin{tikzpicture}[node distance=0.4cm]
+  \node[box=2.6cm, fill=cproj] (q) {\code{brain.py recall "<question>"}};
+  \node[box=2.4cm, fill=cmem, right=1.1cm of q, yshift=1.0cm] (lex) {words: which memories share the question's words};
+  \node[box=2.4cm, fill=cmem, right=1.1cm of q] (gr) {the association graph: which memories were used together before};
+  \node[box=2.4cm, fill=cmem, right=1.1cm of q, yshift=-1.0cm] (sem) {meaning: which memories say something close, in other words};
+  \node[box=2.4cm, fill=cdata, right=1.1cm of gr] (rank) {one ranked list, each with its status};
+  \foreach \n in {lex,gr,sem}{ \draw[arr] (q.east) -- (\n.west); \draw[arr] (\n.east) -- (rank.west); }
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+Recall merges three searches. The \emph{association graph} is a network the brain grows from use: every memory,
+tool and keyword is a node, and two nodes are joined when they keep turning up in the same session. So recall can
+find a memory that shares no word with the question. Every result says how far to trust it: verified, provisional
+or superseded.
+\end{frame}
+
+\begin{frame}{Core 2. The math store: cards and typed links}
+\centering
+\begin{tikzpicture}
+  \node[card=2.2cm] (def) at (0,0) {definition\\ a Markov chain on a finite set};
+  \node[card=2.2cm] (thm) at (4.2,0.9) {theorem\\ an irreducible aperiodic chain converges to its stationary law};
+  \node[card=2.2cm] (meth) at (4.2,-1.2) {method\\ coupling two copies of the chain};
+  \node[card=2.2cm] (res) at (8.4,0) {result\\ a bound on the mixing time of a walk};
+  \node[card=2.2cm, fill=cwarn] (mis) at (8.4,-2.0) {mistake\\ a coupling that is not a coupling};
+  \draw[link] (thm) -- node[ekind, above, sloped] {depends\_on} (def);
+  \draw[link] (res) -- node[ekind, above, sloped] {depends\_on} (thm);
+  \draw[link] (res) -- node[ekind, below, sloped] {uses\_method} (meth);
+  \draw[link] (mis) -- node[ekind, below, sloped] {refutes} (meth);
+  \node[note] at (4.2,-2.4) {\textit{invented examples}};
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+The \emph{math store} is a database of \emph{cards}. A card is one piece of mathematics: a definition, theorem,
+method, result, derivation, mistake or open question, with its source and page. \emph{Links} between cards have a
+kind (depends on, special case of, refutes, uses method, and others). The package ships 3,626 cards digested from
+textbooks and peer-reviewed papers.
+\end{frame}
+
+\begin{frame}{Core 2. A question meets the store}
+\centering
+\begin{tikzpicture}[node distance=0.5cm]
+  \node[box=2.8cm, fill=cproj] (p) {you: ``why does a finite chain forget where it started?''};
+  \node[box=2.4cm, fill=cfw, right=0.8cm of p] (h) {the math hook: is this mathematics? which cards match?};
+  \node[box=2.6cm, fill=cstore, right=0.8cm of h] (c) {a few matching cards, short, with ids, in the window};
+  \draw[arr] (p) -- node[note, above] {unasked} (h);
+  \draw[arr] (h) -- (c);
+  \node[box=2.8cm, fill=cproj, below=1.0cm of p] (a) {the agent wants more};
+  \node[box=2.4cm, fill=cfw, right=0.8cm of a] (r) {\code{math_recall.py "<wording>" --or "<another>"}};
+  \node[box=2.6cm, fill=cstore, right=0.8cm of r] (w) {whole cards; then \code{--id} walks their links};
+  \draw[darr] (a) -- node[note, above] {on request} (r);
+  \draw[darr] (r) -- (w);
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+There are two roads into the store. The \emph{math hook} reads each message and, when it looks mathematical, puts a
+few matching cards in front of the agent. The agent can also search on its own: two or three wordings in one call,
+then read cards whole and walk from one to its neighbours instead of searching again.
+\end{frame}
+
+\begin{frame}{Core 2. How a card gets in}
+\centering
+\begin{tikzpicture}[node distance=0.45cm]
+  \node[box=2.3cm, fill=cproj] (s) {a finding in a session, or a chapter of a book};
+  \node[box=2.3cm, fill=cfw, right=of s] (sk) {\code{/remember} or \code{/digest} writes drafts};
+  \node[box=2.3cm, fill=cdata, right=of sk] (b) {a bundle: the drafts and their links, checked};
+  \node[box=2.3cm, fill=cfw, right=of b] (l) {the launcher lands it};
+  \node[box=2.3cm, fill=cstore, below=0.8cm of l] (st) {new cards in the store, marked unaudited};
+  \node[box=2.3cm, fill=cproj, left=of st] (ix) {search indexes refreshed};
+  \draw[arr] (s) -- (sk); \draw[arr] (sk) -- (b); \draw[arr] (b) -- (l); \draw[arr] (l) -- (st); \draw[arr] (st) -- (ix);
+  \node[box=2.3cm, fill=cwarn, above=0.6cm of b] (no) {refused: a bad link, a duplicate, a broken bundle};
+  \draw[darr] (b) -- (no);
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+Cards are never written into the database by hand. A \emph{bundle} is a file of new cards with their links; one
+program, the \emph{launcher}, lands it after its checks. Cards the agent writes land at once and carry the mark
+\emph{unaudited} until someone checks them, so a reader always knows which cards a person has read.
+\end{frame}
+
+\begin{frame}{Core 2. Where a card's text lives, and the store's policy}
+\centering
+\begin{tikzpicture}[node distance=0.5cm]
+  \node[box=2.6cm, fill=cstore] (row) {a card in the database: title, kind, links, and a digest of its text};
+  \node[box=2.6cm, fill=cdata, right=1.4cm of row] (file) {the text itself, a file under \code{local/artifacts/}, named by that digest};
+  \draw[arr] (row) -- node[note, above] {points to} (file);
+  \node[box=3.0cm, fill=cfw, below=0.9cm of row, xshift=1.9cm] (pol) {the reader checks the file against the digest before serving the card};
+  \draw[arr] (file) |- (pol); \draw[arr] (row) |- (pol);
+  \node[box=2.4cm, fill=cgreen!20, right=1.0cm of pol, yshift=0.45cm] (ok) {match: served};
+  \node[box=2.4cm, fill=cwarn, right=1.0cm of pol, yshift=-0.45cm] (bad) {missing or changed: refused, with the reason};
+  \draw[arr] (pol) -- (ok); \draw[arr] (pol) -- (bad);
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+A card written on your computer keeps its text as a file whose name is a fingerprint of its contents (a
+\emph{digest}), so a changed file is caught. The shipped cards come without such files; the store lists them, so
+the reader knows why their files are absent. The rule the reader follows is the store's \emph{policy}; the package
+uses the one called \code{local_store}. Tested on 14 December: a card landed in a fresh install is served with its
+digest matched.
+\end{frame}
+
+\begin{frame}{Core 2. Links between cards that are already there}
+\centering
+\begin{tikzpicture}[node distance=0.5cm]
+  \node[card=2.0cm] (a) at (0,0.7) {card A};
+  \node[card=2.0cm] (b) at (0,-0.7) {card B};
+  \node[box=2.4cm, fill=cfw] (prop) at (3.2,0) {the dream proposes pairs with no link yet};
+  \node[box=2.4cm, fill=cfw] (j) at (6.2,0) {the dream's model judges: related? which kind? why?};
+  \node[box=2.4cm, fill=cfw] (chk) at (9.2,0) {a second model, with no tools, checks each yes};
+  \node[box=2.4cm, fill=cstore] (land) at (9.2,-1.8) {both agree: the link lands};
+  \node[box=2.4cm, fill=cproj] (exp) at (3.2,-1.8) {in the day: a subagent looks for links between cards a session just read};
+  \draw[arr] (a) -- (prop); \draw[arr] (b) -- (prop); \draw[arr] (prop) -- (j); \draw[arr] (j) -- (chk); \draw[arr] (chk) -- (land);
+  \draw[darr] (exp) -- (land);
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+New cards arrive with links, but two cards already in the store may never meet. Two features look for those links.
+At night the dream proposes pairs, and two models must agree. In the day a \emph{card-link explorer} subagent looks
+at the cards a session read and lands only the links it has checked.
+\end{frame}
+
+\begin{frame}{Core 3. The task checklist}
+\centering
+\begin{tikzpicture}[x=2.6cm]
+  \foreach \i/\c/\t/\w in {0/cproj/asked/{your message, word for word, with the time},
+                          1/cfw/working/{the agent says in one line what it will do},
+                          2/cdata/done/{the result in one line},
+                          3/cmem/seen/{you tick it; only you}}{
+    \node[box=2.1cm, fill=\c, minimum height=1.4cm] (s\i) at (\i,0) {\t\\[2pt]\w};
+  }
+  \foreach \a/\b in {0/1,1/2,2/3}{\draw[arr] (s\a) -- (s\b);}
+  \node[box=6.0cm, fill=white, below=0.8cm of s1, xshift=1.3cm] (list) {\code{CHECKLIST.md}: every request to every session, by day};
+  \foreach \i in {0,1,2,3}{\draw[darr] (s\i) -- (list);}
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+A hook files each request you give as an \emph{entry}, under the session it went to. The agent marks it working and
+done; only you mark it seen. Every new session is shown what is still open, its own and the other sessions', so two
+agents do not take the same job without knowing, and a request does not vanish in a compaction.
+\end{frame}
+
+\begin{frame}{Core 4. The agent mesh: many sessions, one computer}
+\centering
+\begin{tikzpicture}[x=1cm]
+  \node[box=2.2cm, fill=cproj] (a) at (0,0) {session A};
+  \node[box=2.2cm, fill=cproj] (b) at (0,-1.8) {session B};
+  \node[box=2.6cm, fill=cfw] (m) at (4.2,-0.9) {the mesh: who is here, and who holds which file};
+  \node[box=2.4cm, fill=cdata] (f) at (8.4,0) {A edits the file};
+  \node[box=2.4cm, fill=cwarn] (w) at (8.4,-1.8) {B is told the file is held by A; it waits, asks, or picks other work};
+  \draw[arr] (a) -- node[note, above, sloped] {claim the file} (m);
+  \draw[arr] (b) -- node[note, below, sloped] {claim the same file} (m);
+  \draw[arr] (m) -- (f); \draw[arr] (m) -- (w);
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+Several sessions often run at once. Before changing a shared file, an agent takes a \emph{claim} on it in the
+\emph{mesh}, a small shared register. A second claim on the same file is refused, and the agent must stop, not work
+around it. Claims lapse when their holder goes quiet, so a crashed session does not lock a file for good.
+\end{frame}
+
+\begin{frame}{Core 5. Compaction, survived}
+\centering
+\begin{tikzpicture}[node distance=0.5cm]
+  \node[box=2.4cm, fill=cproj] (pre) {the window is nearly full};
+  \node[box=2.6cm, fill=cfw, right=of pre] (h1) {a hook before: keep the requests, ids, what is done and open};
+  \node[box=2.4cm, fill=cdata, right=of h1] (sum) {Claude Code writes the summary};
+  \node[box=2.6cm, fill=cmem, right=of sum] (node) {a hook after: the summary saved as its own memory, linked to the last one};
+  \draw[arr] (pre) -- (h1); \draw[arr] (h1) -- (sum); \draw[arr] (sum) -- (node);
+  \node[box=6.2cm, fill=white, below=0.9cm of sum, xshift=-1.5cm] (next) {next turn: read the last line of the plan, the open entries and any mesh messages; trust what they record as done};
+  \draw[arr] (node) |- (next);
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+Before a compaction, a hook tells the summariser what must survive: the requests with their times, every id and
+path, what is done and what is open. After it, the summary becomes a \emph{compaction node} in the brain, so a
+later session can read what an earlier one knew. The agent also keeps one line current in its plan file, saying
+what it will do next.
+\end{frame}
+
+\begin{frame}{Core 6. Reflexes: mistakes that warn before they repeat}
+\centering
+\begin{tikzpicture}[node distance=0.45cm]
+  \node[box=2.3cm, fill=cwarn] (m) {a mistake, and your correction};
+  \node[box=2.3cm, fill=cmem, right=of m] (mem) {a memory of it, with the story of what went wrong};
+  \node[box=2.3cm, fill=cfw, right=of mem] (rx) {a reflex: a trigger, compiled at night};
+  \node[box=2.3cm, fill=cproj, right=of rx] (fire) {weeks later, a matching step: the warning appears first};
+  \draw[arr] (m) -- (mem); \draw[arr] (mem) -- (rx); \draw[arr] (rx) -- (fire);
+  \node[box=4.0cm, fill=white, below=0.8cm of rx] (j) {each warning is judged later: did it point at a real risk? The rate is printed with it};
+  \draw[darr] (fire) |- (j);
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+A \emph{reflex} is a pattern the brain watches for (a kind of command, a phrase in a message) paired with a short
+warning and the story behind it. When the agent is about to repeat a past mistake, the warning arrives before the
+step. Each warning says how often it has been right, so the agent can weigh it. Some reflexes may refuse a tool call
+outright; the installer asks whether you want those.
+\end{frame}
+
+\begin{frame}{Core 7. Checks before the agent stops}
+\centering
+\begin{tikzpicture}[node distance=0.4cm]
+  \node[box=2.6cm, fill=cproj] (c) {the agent writes its closing message};
+  \node[box=2.6cm, fill=cfw, right=0.8cm of c] (s) {the Stop hooks read it};
+  \node[box=2.8cm, fill=cdata, right=0.8cm of s, yshift=0.8cm] (ok) {nothing found: it stops};
+  \node[box=2.8cm, fill=cwarn, right=0.8cm of s, yshift=-0.8cm] (hold) {held once, with a reason: a claim not checked, a summary missing, time left on the work clock};
+  \draw[arr] (c) -- (s); \draw[arr] (s) -- (ok); \draw[arr] (s) -- (hold);
+  \draw[arr] (hold.south) -- ++(0,-0.35) -| node[note, pos=0.25, below] {back to work with the reason in view} (c.south);
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+A Stop hook can send the agent back to work once, with a reason. The brain's checks look for a result claimed and
+never verified, or a missing summary of what was asked and what was done. A \emph{work clock} you set (``work three hours'') holds every stop until the time is up.
+\end{frame}
+
+\begin{frame}{Core 8. The dream}
+\centering
+\begin{tikzpicture}[node distance=0.35cm]
+  \node[box=2.0cm, fill=cproj] (t) {the machine is idle};
+  \node[box=2.0cm, fill=cstore, right=of t] (snap) {a snapshot of the store};
+  \node[box=2.0cm, fill=cdata, right=of snap] (ag) {an agenda: what the day left};
+  \node[box=2.3cm, fill=cfw, right=of ag] (rem) {REM: one Claude session works the agenda};
+  \node[box=2.3cm, fill=cmem, right=of rem] (tail) {the tail: plain scripts};
+  \draw[arr] (t) -- (snap); \draw[arr] (snap) -- (ag); \draw[arr] (ag) -- (rem); \draw[arr] (rem) -- (tail);
+  \node[note, below=0.25cm of rem, text width=2.6cm] {merges memories, fixes stale ones, writes the journal, judges card pairs};
+  \node[note, below=0.25cm of tail, text width=2.6cm] {grows the graph, compiles reflexes, refreshes indexes};
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+The \emph{dream} is where the brain learns. When you are away, it takes a snapshot of the store,
+writes an agenda from the day, and runs one headless session that merges and corrects memories and judges card
+links; that session is called REM, after the sleep phase. A long tail of plain scripts then grows the association
+graph and compiles reflexes. On a Mac it is checked every 15 minutes and runs when the machine is idle; on Windows
+at three fixed times a day.
+\end{frame}
+
+\begin{frame}{Core 9. The compute governor, and the guards always on}
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[node distance=0.35cm]
+  \node[box=3.4cm, fill=cfw] (g) {the governor, every 20 seconds: CPU, memory, swap, your idle time};
+  \node[box=3.4cm, fill=cdata, below=of g] (s) {a state file, with a mode};
+  \draw[arr] (g) -- (s);
+  \node[box=1.05cm, fill=cgreen!20, below=0.5cm of s, xshift=-1.45cm] (m1) {away: open};
+  \node[box=1.05cm, fill=cmem, below=0.5cm of s] (m2) {present: polite};
+  \node[box=1.05cm, fill=cwarn, below=0.5cm of s, xshift=1.45cm] (m3) {throttle};
+  \foreach \n in {m1,m2,m3}{\draw[arr] (s) -- (\n);}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\small
+The rule is that you come first. The \emph{governor} only measures and publishes; each job and agent reads the mode
+and yields when you are at the keyboard.
+
+\medskip
+A few \emph{guards} are on in every install and not asked about: the brain's own data and checkout are protected,
+a secret scan runs before a push, and an edit to a script that is running is refused.
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{What reaches the agent before you type}
+\centering
+\begin{tikzpicture}
+  \node[ctx, minimum width=7.4cm, minimum height=3.15cm] (w) {};
+  \node[ctxlbl] at (w.north west) {the context window of a new session};
+  \node[ctxline=6.9cm, anchor=north west] (a) at ($(w.north west)+(0.25,-0.25)$) {who the agent is and how you like to work (two memories you fill in at install)};
+  \node[ctxline=6.9cm, below=2pt of a.south west, anchor=north west] (b) {the newest memory lines, the last dream's note, open questions};
+  \node[ctxline=6.9cm, below=2pt of b.south west, anchor=north west] (c) {where the agent left off: the last line of its plan and its open tasks (Core 3)};
+  \node[ctxline=6.9cm, below=2pt of c.south west, anchor=north west] (d) {in a project folder: that project's newest record};
+  \node[ctxline=6.9cm, below=2pt of d.south west, anchor=north west] (e) {the compute state: are you at the keyboard, is memory short (Core 9)};
+  \node[ctxline=6.9cm, below=2pt of e.south west, anchor=north west] (f) {with each message after: a reflex that matches (Core 6), a memory the graph is reminded of, cards for a math question (Core 2)};
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+The agent starts where the last one stopped, without you retelling it. Each line is a \emph{hint}, not an order:
+``this resembles a place we have been''. The installed \code{CLAUDE.md} tells the agent to weigh it against what it
+sees.
+\end{frame}
+
+\begin{frame}{A working day with the brain}
+\centering
+\begin{tikzpicture}[x=1.36cm, y=0.62cm]
+  \foreach \y/\l in {0/you, 1/the agent, 2/hooks, 3/memories, 4/math store, 5/checklist}{
+    \node[font=\tiny, anchor=east] at (0,-\y) {\l};
+    \draw[edge!25] (0.1,-\y) -- (9.6,-\y);
+  }
+  \foreach \x/\y/\t in {0.6/2/{wake: notes, plan}, 1.5/0/{a request}, 1.5/5/{filed}, 2.6/4/{cards for a math question}, 3.7/1/{recall a decision}, 3.7/3/{found}, 4.9/2/{a reflex warns}, 6.0/4/{a result: /remember}, 7.0/1/{compaction}, 7.0/3/{node saved}, 8.0/2/{stop held once}, 8.0/5/{done}, 9.1/3/{the dream, at night}}{
+    \node[draw=edge, fill=white, rounded corners=1.5pt, font=\tiny, inner sep=1.5pt, text width=1.15cm, align=center] at (\x,-\y) {\t};
+  }
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+One day, read left to right: each row is a part of the brain, each box a moment where it acts. You type requests;
+everything else happens in hooks, in files, and at night.
+\end{frame}
+
+% =====================================================================
+\section{Part 3. The package}
+% =====================================================================
+
+\begin{frame}{What the package carries, and what stays home}
+\centering
+\begin{tikzpicture}
+  \node[grp, fill=cgreen!8, minimum width=5.6cm, minimum height=3.4cm] (in) at (0,0) {};
+  \node[lbl] at (in.north west) {ships};
+  \node[box=4.8cm, fill=white] at (0,0.95) {the framework: hooks, mesh, checklist, dream, guards, skills};
+  \node[box=4.8cm, fill=white] at (0,0.0) {3,626 cards from textbooks and peer-reviewed papers (a release file)};
+  \node[box=4.8cm, fill=white] at (0,-0.95) {an empty memory brain, with two seed memories you fill in};
+  \node[grp, fill=cwarn!40, minimum width=5.6cm, minimum height=3.4cm] (out) at (6.6,0) {};
+  \node[lbl] at (out.north west) {stays on the maker's computer};
+  \node[box=4.8cm, fill=white] at (6.6,0.95) {memories, prompts, transcripts, ledgers};
+  \node[box=4.8cm, fill=white] at (6.6,0.0) {cards from preprints and from our own research};
+  \node[box=4.8cm, fill=white] at (6.6,-0.95) {logs and scratch state that grew over months};
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+\emph{brain-for-all} is a copy of the brain made for others: the same machinery, built on its creator's math brain
+and framework, without anyone's private history. It aims to be stable (every feature there), universal (Mac and
+Windows) and light (only the cards, not the years around them).
+\end{frame}
+
+\begin{frame}{Installing: an interview, then a dry run}
+\centering
+\begin{tikzpicture}[node distance=0.35cm]
+  \node[box=1.75cm, fill=cproj] (i) {\code{/install} in the folder};
+  \node[box=1.75cm, fill=cfw, right=of i] (q) {questions: folder, jobs, each risky feature};
+  \node[box=1.75cm, fill=cdata, right=of q] (dry) {dry run: every file it would write};
+  \node[box=1.75cm, fill=cfw, right=of dry] (ap) {your yes: \code{--apply}};
+  \node[box=1.75cm, fill=cstore, right=of ap] (c) {cards installed, policy set};
+  \node[box=1.75cm, fill=cgreen!20, right=of c] (d) {\code{brain.py doctor}};
+  \draw[arr] (i) -- (q); \draw[arr] (q) -- (dry); \draw[arr] (dry) -- (ap); \draw[arr] (ap) -- (c); \draw[arr] (c) -- (d);
+  \node[box=3.0cm, fill=cwarn, below=0.8cm of ap] (un) {\code{--uninstall}: takes it all out, settings backed up};
+  \draw[darr] (ap) -- (un);
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+Typing \code{/install} in the package folder starts an interview that Claude runs: your system, where the brain
+goes, which jobs run, and each risky feature one at a time. Your answers go into one file. The installer shows
+everything it would do before doing it. \code{brain.py doctor} then reports what is on, what is off, and what is
+missing.
+\end{frame}
+
+\begin{frame}{Every risky feature has a switch}
+\centering
+\begin{tikzpicture}[x=0.95cm, y=0.16cm]
+  \foreach \i/\n/\l in {1/13/{skips a permission prompt}, 2/10/{starts a model with nobody watching}, 3/12/{sends data off the machine}, 4/14/{blocks a tool call or a stop}, 5/7/{deletes or moves files}, 6/2/{edits ~/.claude or a CLAUDE.md}}{
+    \fill[accent!75] (0,-\i*2.2) rectangle (\n*0.5,-\i*2.2+1.5);
+    \node[font=\tiny, anchor=west] at (\n*0.5+0.1,-\i*2.2+0.75) {\n};
+    \node[font=\tiny, anchor=east, text width=4.2cm, align=right] at (-0.1,-\i*2.2+0.75) {\l};
+  }
+  \node[note, anchor=west] at (0,-15.2) {features with each kind of risk (a feature can carry several); 7 carry none};
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+\code{features.json} lists 49 features that a user may want to turn off, each with what it does, what can go
+wrong, a safer alternative, and its switch on each system. The package recommends 19 on, 9 to ask you and 7 off;
+9 are set up later if you want them; the rest have answers of their own. Change one any time with
+\code{brain.py feature on|off <id>}.
+\end{frame}
+
+\begin{frame}{Scheduled jobs, and kits for later}
+\centering
+\begin{tikzpicture}[node distance=0.3cm]
+  \node[box=2.2cm, fill=cfw] (j1) {the dream};
+  \node[box=2.2cm, fill=cfw, right=of j1] (j2) {the governor};
+  \node[box=2.2cm, fill=cfw, right=of j2] (j3) {the recall keeper};
+  \node[lbl] at ($(j1.north west)+(0,0.05)$) {3 core jobs, suggested on};
+  \node[box=7.3cm, fill=cproj, below=0.8cm of j2] (opt) {14 more you may choose: index refreshes, the graph builders, a weekly audit sample, a weekly encrypted backup, and others};
+  \node[box=7.3cm, fill=cdata, below=0.6cm of opt] (kits) {kits, set up later one at a time: a computing cluster, research data on GitHub, Lean, Codex, Gemini};
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+The package has 17 scheduled jobs (launchd on a Mac, Task Scheduler on Windows). A job left off is written into an
+\code{off} list and never runs. \emph{Kits} are larger add-ons that need accounts or tools of their own, set up
+with \code{brain.py kit setup <name>}.
+\end{frame}
+
+\begin{frame}{What has been run}
+\centering
+\begin{tikzpicture}[node distance=0.25cm]
+  \node[box=4.6cm, fill=cgreen!15, align=left] (a) {Mac, 14 December, a scratch home folder\\[2pt]
+  install, cards, landing: 43 checks passed, 0 failed\\
+  a card landed (3,626 to 3,627), found by recall, served under the store's policy\\
+  the install check: 66 pass, 3 warnings, 0 fail};
+  \node[box=4.6cm, fill=cgreen!15, align=left, right=0.6cm of a] (b) {Mac and Windows, 8 December, on GitHub\\[2pt]
+  the same install test on both systems, green\\
+  Windows: 74 checks passed; Mac: 62\\
+  the first Windows install by hand, 7 December;\\ its faults fixed the next day};
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+The install test builds a brain in an empty home folder, installs the cards, lands a new card and reads it back. It
+needs no Claude account. Since 8 December the automatic runs on GitHub are paused until January, so later changes
+have been tested on the Mac only.
+\end{frame}
+
+\begin{frame}{What has not been run yet}
+\centering
+\begin{tikzpicture}[node distance=0.3cm]
+  \node[box=3.3cm, fill=cwarn, minimum height=1.6cm] (w) {Windows since 8 December\\[2pt] the changes of the last week, and the dream's Windows steps, not yet run there};
+  \node[box=3.3cm, fill=cwarn, minimum height=1.6cm, right=of w] (c) {anything that needs Claude\\[2pt] the dream's content and the headless runs, tested only with stand-ins};
+  \node[box=3.3cm, fill=cwarn, minimum height=1.6cm, right=of c] (r) {a real account\\[2pt] a clean user on a real computer, with Claude walking through the install};
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+The machinery installs and its plumbing is tested. Whether a month of real use makes the brain useful for your own
+work is what a first tester would find out. The next steps are one Windows install on a real machine, then a few
+friendly testers.
+\end{frame}
+
+\begin{frame}[fragile]{Trying it}
+\begin{columns}[T]
+\begin{column}{0.64\textwidth}
+\centering
+\begin{tikzpicture}
+  \node[draw=edge, fill=cproj, rounded corners=2pt, align=left, font=\scriptsize\ttfamily, inner sep=5pt, text width=7.4cm] {%
+\# get the package\\
+git clone <the brain-for-all repository>\\
+cd brain-for-all\\[3pt]
+\# with Claude Code: start it here and type\\
+/install\\[3pt]
+\# without: copy and edit the answers, then\\
+python3 installer/install.py answers.json\\
+python3 installer/install.py answers.json --apply\\[3pt]
+\# the cards, and a health report\\
+python3 <brain>/brain.py cards install bfa-cards-v1.tar.gz\\
+python3 <brain>/brain.py doctor};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.32\textwidth}
+\small
+You need Python 3.11 or newer and git 2.45 or newer; on Windows write \code{python} for \code{python3}. The card
+file is the repository's release \code{cards-v1}.
+
+\medskip
+To take it out again: \code{install.py --uninstall <brain> --apply}.
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Where to read more}
+\centering
+\begin{tikzpicture}[node distance=0.35cm]
+  \node[box=2.6cm, fill=cproj] (r) {\code{README.md}\\ what the package is, what is settled};
+  \node[box=2.6cm, fill=cfw, right=of r] (i) {\code{INSTALL.md}\\ the interview, step by step};
+  \node[box=2.6cm, fill=cdata, right=of i] (f) {\code{features.json}\\ every switch, both systems};
+  \node[box=2.6cm, fill=cstore, right=of f] (h) {\code{docs/how_the_brain_works}\\ the long map};
+\end{tikzpicture}
+
+\bigskip
+\raggedright\small
+The deck of 9 December, in the same folder, is the long version: each feature with a worked example, every switch
+with its recommendation, and how two computers share one project.
+\end{frame}
+
+\end{document}
