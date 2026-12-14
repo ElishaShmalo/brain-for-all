@@ -2,6 +2,7 @@
 # nightly_dream.sh - the launchd job's body (Mac port, 2026-11-24). launchd starts it every 15 minutes; it dreams at most
 # once in 20 hours, only while the owner has been away from the keyboard for 30 minutes, and snapshots the math store
 # first. The human comes first: a Mac that wakes at 9 am with a missed run does not dream in the owner's face.
+# Night only: echo 23-5 > DREAM_HOURS beside the dream scripts (see below).
 # Switch off: touch ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/STOP (or launchctl bootout gui/$(id -u)/local.brain.dream).
 set -u
 D=$HOME/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming
@@ -22,6 +23,19 @@ if [[ ! -e $D/OWNER_PROMPTS_OFF && ( ! -e $opj || $(( $(date +%s) - $(/usr/bin/s
 fi
 
 [[ -e $D/STOP ]] && { say "skip: STOP present"; exit 0; }
+# the hours a dream may start (the owner, 8 Dec 2026: dreams wait for the night), from DREAM_HOURS or the file
+# DREAM_HOURS beside the dream scripts: "start-end" in whole hours, both included, so 23-5 is 23:00 to 05:59.
+# Neither set: any hour, as before.
+hours=${DREAM_HOURS:-$(/bin/cat $D/DREAM_HOURS 2>/dev/null)}
+if [[ -n $hours ]]; then
+  if [[ $hours == <0-23>-<0-23> ]]; then
+    hs=${hours%-*}; he=${hours#*-}; hn=$(( 10#$(date +%H) ))
+    (( hs <= he ? (hn >= hs && hn <= he) : (hn >= hs || hn <= he) )) \
+      || { say "skip: outside the dream hours $hours (now $(date +%H:%M))"; exit 0; }
+  else
+    say "DREAM_HOURS '$hours' not understood (want start-end hours, e.g. 23-5) - ignored"
+  fi
+fi
 idle=$(/usr/sbin/ioreg -c IOHIDSystem | /usr/bin/awk '/HIDIdleTime/ {print int($NF/1000000000); exit}')
 (( ${idle:-0} < ${DREAM_MIN_IDLE_S:-1800} )) && { say "skip: owner active (idle ${idle:-?} s)"; exit 0; }
 last=( $D/logs/dream_*.log(N.om[1]) ); last=${last[1]:-}   # newest dream log, none -> empty

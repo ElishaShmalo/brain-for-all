@@ -468,7 +468,8 @@ def selftest(keep=False):
     try:
         rows = load_map()
         roots = [real(r) for row in rows for r in row["roots"]]
-        check("shipped projects.json: %d rows, roots distinct" % len(rows), bool(rows) and len(roots) == len(set(roots)))
+        # a new install ships the list empty: rows are added as projects are made (ADD_A_PROJECT.md)
+        check("shipped projects.json: %d rows, roots distinct" % len(rows), len(roots) == len(set(roots)))
         check("shipped projects.json: every id gives a stem", all(re.match(r"^[a-z0-9-]+$", r["id"]) for r in rows))
         check("shipped projects.json: no root refused", not any(bad_root(r) for r in roots))
     except Exception as exc:

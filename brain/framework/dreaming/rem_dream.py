@@ -27,6 +27,11 @@ its account homes (rem_codex_home.txt, else ~/.codex-img-acc2..5) are not set up
 the changes list still bracket it.
 Budget: the prompt is told 45 minutes; the session is killed at 55. One retry on the second model, only when the first
 produced nothing (no result and no memory changed).
+Extended dream (the owner's word, 8 Dec 2026): dreams were ending after 15 to 24 of their 45 minutes with most of the
+agenda undone, because the prompt says "pick 3-5 items total". So, as in the creator's timed dream (run_dream.ps1 with
+DREAM_REQUEST_NEXT.json), the session works the whole agenda until a work deadline 150 minutes out (REM_MINUTES, or a
+number in the file REM_MINUTES beside this file), and a session that returns before it is resumed, same session id,
+until the deadline. Off: touch REM_EXTENDED_OFF beside this file (back to 45 minutes and one session).
 
 run_dream.py calls run() while it holds dream.lock. Standalone (a test, or a dream by hand):
     python3 rem_dream.py [--type mixed|sws|nap|rem] [--minutes 45] [--prompt-only]
@@ -50,8 +55,27 @@ CODEX_ON = os.path.join(BASE, "REM_CODEX_ARM_ON")
 CODEX_ARM = os.path.join(BASE, "rem_codex_arm.py")
 PY3 = r"{{PYTHON}}"    # the Python the installer ran with (a Mac may have no python.org 3.13)
 MODELS = [m for m in os.environ.get("REM_MODELS", "claude-fable-5-2,claude-opus-5-5").split(",") if m]
-WORK_MIN = int(os.environ.get("REM_MINUTES", "45"))
+EXTENDED = not os.path.exists(os.path.join(BASE, "REM_EXTENDED_OFF"))
+
+
+def _work_min():
+    v = os.environ.get("REM_MINUTES")
+    if not v:
+        try:
+            v = open(os.path.join(BASE, "REM_MINUTES"), encoding="utf-8").read().strip()
+        except OSError:
+            v = ""
+    try:
+        return max(10, min(240, int(v)))      # the creator's timed dream takes 1 to 240 minutes
+    except ValueError:
+        return 150 if EXTENDED else 45
+
+
+WORK_MIN = _work_min()
 KILL_EXTRA_MIN = 10
+MAX_RESUMES = int(os.environ.get("REM_MAX_RESUMES", "6"))
+RESUME_MIN_LEFT_S = 15 * 60      # under this before the deadline, no resume: the last session closes the journal
+SID_RE = re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 try:
     from judged_inbox_merge import INBOX as JUDGED_INBOX
 except Exception:
@@ -60,6 +84,10 @@ try:
     from reflex_inbox_merge import INBOX as REFLEX_INBOX
 except Exception:
     REFLEX_INBOX = os.environ.get("REFLEX_INBOX") or os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "inboxes", "dream-reflex-inbox")
+try:
+    from supersede_inbox_merge import INBOX as SUPERSEDE_INBOX
+except Exception:
+    SUPERSEDE_INBOX = os.environ.get("SUPERSEDE_INBOX") or os.path.join(HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "inboxes", "dream-supersede-inbox")
 try:
     from prompt_class_inbox_merge import INBOX as CLASS_INBOX
 except Exception:
@@ -105,7 +133,8 @@ def allowed_tools():
              # "*.jsonl" with no "**": files directly in an inbox, not its merged/ and rejected/ archives.
              "Edit(%s/*.jsonl)" % _abs(JUDGED_INBOX), "Write(%s/*.jsonl)" % _abs(JUDGED_INBOX),
              "Edit(%s/*.jsonl)" % _abs(REFLEX_INBOX), "Write(%s/*.jsonl)" % _abs(REFLEX_INBOX),
-             "Edit(%s/*.jsonl)" % _abs(CLASS_INBOX), "Write(%s/*.jsonl)" % _abs(CLASS_INBOX)]
+             "Edit(%s/*.jsonl)" % _abs(CLASS_INBOX), "Write(%s/*.jsonl)" % _abs(CLASS_INBOX),
+             "Edit(%s/*.jsonl)" % _abs(SUPERSEDE_INBOX), "Write(%s/*.jsonl)" % _abs(SUPERSEDE_INBOX)]
     for p in py:
         for tool in ("brain.py", "incubate.py", "instincts.py", "curiosity.py"):
             rules.append("Bash(%s %s/%s:*)" % (p, BASE, tool))
@@ -135,6 +164,39 @@ def _mac_paths(text):
     return text.replace("run_dream.ps1", "run_dream.py")
 
 
+def _journal(t0):
+    return os.path.join(MEM, "dreams", "dream_%s.md" % t0.strftime("%Y_%m_%d"))
+
+
+def _scope_lines():
+    if not EXTENDED:
+        return []
+    return [
+        "## Tonight's scope (the owner, 8 Dec 2026: dreams were ending with most of the agenda undone)",
+        "This overrides \"pick 3-5 items total\" in the prompt below. Work until the deadline: H first, then B (its",
+        "quota) and B2, then the judge sections, M and the rest of the agenda in order, each as deep as the prompt asks.",
+        "Finishing one item is not the end; stopping with agenda left and time on the clock is a miss. Keep a line",
+        "\"Not done: ...\" at the end of the journal current as you go. If you return before the deadline, the runner",
+        "resumes this same session and asks you to go on.",
+        "",
+    ]
+
+
+def resume_prompt(n, deadline, kill_at, journal):
+    return "\n".join([
+        "## Extended dream, resume %d (mechanical header, injected by the runner)" % n,
+        "The work deadline is %s and it has not passed; the watchdog kills this session at %s. Read the clock (`date`)."
+        % (deadline.strftime("%H:%M"), kill_at.strftime("%H:%M")),
+        "Tonight's dream is not finished while agenda is left (the owner, 8 Dec 2026). Go on with DREAM_AGENDA.md where",
+        "you stopped: the sections the journal %s does not yet record as done, in agenda order." % journal,
+        "Append each to the journal as you finish it and keep its \"Not done:\" line current. Do not redo a done",
+        "section. The state of mind, the partner model and the reflection are already written: add to them only what",
+        "the new work changed. Same budget rules: no new item in the last 12 minutes before the deadline; 6 minutes",
+        "before it, close the journal. If nothing worth doing is left, write one line saying so in the journal and stop.",
+        "",
+    ])
+
+
 def build_prompt(dtype, deadline, kill_at):
     head = [
         "## Hard time budget (mechanical header, injected by run_dream.py on macOS)",
@@ -148,9 +210,11 @@ def build_prompt(dtype, deadline, kill_at):
         "earlier run today wrote it, keep what is there) and add one line saying what you are about to do; then append",
         "each section as you finish it.",
         "",
+    ] + _scope_lines() + [
         "## This machine (macOS, 2026-11-25)",
         "- Your tools are fixed: Read, Glob, Grep; Write and Edit only inside %s and on new *.jsonl files" % MEM,
-        "  directly in %s (the judge's verdict files), %s (new reflexes) and %s (prompt classes); Bash only for" % (JUDGED_INBOX, REFLEX_INBOX, CLASS_INBOX),
+        "  directly in %s (the judge's verdict files), %s (new reflexes), %s (prompt classes) and %s (section K" % (JUDGED_INBOX, REFLEX_INBOX, CLASS_INBOX, SUPERSEDE_INBOX),
+        "  verdicts); Bash only for",
         "  `date` and `%s -s %s/<brain.py|incubate.py|instincts.py|curiosity.py> ...`." % (PY3, BASE),
         "  Anything else is refused: do not retry a refused call, note it in the journal and go on.",
         "- If the agenda has judge sections (J, J2, J3), judge every case there and write the verdicts with the Write",
@@ -184,10 +248,18 @@ def build_prompt(dtype, deadline, kill_at):
         "  confidence is 0 to 1; correction_present is true or false. Put no prompt text, no sha1 and no origin in it.",
         "  The runner joins each line to its row by ts and session and refuses one that matches no row; files it",
         "  refused on earlier nights are in %s/rejected/ with a .why." % CLASS_INBOX,
+        "- LINKS (agenda section B): B is your SECOND item, right after H (the owner, 8 Dec 2026). Judge at least the",
+        "  quota the agenda gives. A related pair gets ONE [[link]] line, in one of the two memories, with a clause saying",
+        "  why: links have no direction (the graph joins both ends), so this overrides \"add a [[link]] line to each\" in",
+        "  the prompt below. A pair that is not related gets one line at the end of %s/dreams/false_echoes.tsv" % MEM,
+        "  (create it if absent): the two file names, the date and why, separated by tabs. The agenda never offers it",
+        "  again. Count both in the journal. B2 (card pairs from the math store) comes right after B; its verdict file",
+        "  goes where the agenda says, inside the memory folder.",
         "- SAME NIGHT, for each owner row you mark correction_present true or class mistake: read MISTAKES.md and, if",
         "  that correction is not there yet, add one line at its end with Edit (never rewrite the file or change an",
         "  earlier line) in its format: `- YYYY-MM-DD <what went wrong and the lesson, in a sentence or two>",
-        "  [[<the memory that carries it>]]`. If no memory carries it, file one first and link that. Your verdicts",
+        "  [[<the memory that carries it>]] reflex: <id of the live reflex that covers it, or none>`. If no memory",
+        "  carries it, file one first and link that. foresight reads only lines that end in a reflex: tag. Your verdicts",
         "  reach the agenda only tomorrow; this line is what lets tonight's mistake work see the correction.",
         "- To file a new memory use the Write tool in the memory folder (normal frontmatter) and add its line to MEMORY.md.",
         "- The owner is your partner, the person this brain belongs to; refer to them as they/them in everything you write.",
@@ -285,33 +357,19 @@ def run(log, dtype="mixed", stamp=None, minutes=None, prompt_only=False):
         return 1
     rc_all = 1
     res = {}
+    used = None
     for i, model in enumerate(MODELS[:2]):
         suf = "" if i == 0 else ".retry%d" % i
         outj = os.path.join(REMDIR, "rem_%s%s.out.json" % (stamp, suf))
         errf = os.path.join(REMDIR, "rem_%s%s.err.log" % (stamp, suf))
-        cmd = [claude, "-p", "--output-format", "json", "--permission-mode", "dontAsk", "--model", model,
-               "--effort", "high", "--add-dir", MEM, "--allowedTools"] + allowed_tools() + ["--disallowedTools"] + disallowed()
+        cmd = _cmd(claude, model)
         left = (kill_at - datetime.now()).total_seconds()
         if left < 300:
             log("REM: no time left for %s" % model)
             break
         log("REM session starting on %s (deadline %s, kill %s, type %s)" % (model, deadline.strftime("%H:%M"),
                                                                           kill_at.strftime("%H:%M"), dtype))
-        env = dict(os.environ, PYTHONUTF8="1", DREAM_RUNNER="rem_dream.py",
-                   PATH=os.path.dirname(claude) + ":/usr/bin:/bin:/usr/sbin:/sbin:" + os.environ.get("PATH", ""))
-        env.pop("CLAUDECODE", None)
-        with open(pf, "rb") as fin, open(outj, "wb") as fout, open(errf, "wb") as ferr:
-            p = subprocess.Popen(cmd, stdin=fin, stdout=fout, stderr=ferr, cwd=BASE, env=env, start_new_session=True)
-            try:
-                rc = p.wait(timeout=left)
-            except subprocess.TimeoutExpired:
-                _kill(p)
-                rc = 124
-        res = {}
-        try:
-            res = json.load(open(outj, encoding="utf-8"))
-        except Exception:
-            pass
+        rc, res = _session(cmd, claude, pf, outj, errf, left)
         ch = _changes(snap)
         log("REM session on %s ended rc=%s turns=%s cost_usd=%s error=%s; %d memory file(s) changed" % (
             model, rc, res.get("num_turns"), res.get("total_cost_usd"), res.get("is_error"), len(ch)))
@@ -319,6 +377,7 @@ def run(log, dtype="mixed", stamp=None, minutes=None, prompt_only=False):
             log("REM cut by the watchdog at %s" % kill_at.strftime("%H:%M"))
         if rc == 0 and not res.get("is_error"):
             rc_all = 0
+            used = model
             break
         # the creator's rule (run_dream.ps1, the REM retry): the second model only for a transient error (a usage limit, a
         # connection, overload or timeout, a 5xx or 429 in the result text) or a session that produced nothing at all.
@@ -337,6 +396,8 @@ def run(log, dtype="mixed", stamp=None, minutes=None, prompt_only=False):
                                                       % len(ch) if ch else "mechanical-only dream tonight"))
     if rc_all and res.get("is_error") and TRANSIENT.search(str(res.get("result") or "")):
         rc_all = _codex_arm(log, pf, stamp, kill_at)
+    if rc_all == 0 and used and EXTENDED:
+        _resume_until_deadline(log, claude, used, res, stamp, snap, deadline, kill_at, _journal(t0))
     ch = _changes(snap)
     cf = os.path.join(REMDIR, "rem_%s.changes.txt" % stamp)
     with open(cf, "w", encoding="utf-8") as f:
@@ -354,6 +415,74 @@ def run(log, dtype="mixed", stamp=None, minutes=None, prompt_only=False):
             for ln in lost:
                 f.write("lost\t%s\n" % ln[:300])
     return rc_all
+
+
+def _cmd(claude, model):
+    return [claude, "-p", "--output-format", "json", "--permission-mode", "dontAsk", "--model", model,
+            "--effort", "high", "--add-dir", MEM, "--allowedTools"] + allowed_tools() + ["--disallowedTools"] + disallowed()
+
+
+def _session(cmd, claude, pf, outj, errf, left):
+    """One headless session, killed at `left` seconds. (rc, the result json or {}); rc 124 when killed."""
+    env = dict(os.environ, PYTHONUTF8="1", DREAM_RUNNER="rem_dream.py",
+               PATH=os.path.dirname(claude) + ":/usr/bin:/bin:/usr/sbin:/sbin:" + os.environ.get("PATH", ""))
+    env.pop("CLAUDECODE", None)
+    with open(pf, "rb") as fin, open(outj, "wb") as fout, open(errf, "wb") as ferr:
+        p = subprocess.Popen(cmd, stdin=fin, stdout=fout, stderr=ferr, cwd=BASE, env=env, start_new_session=True)
+        try:
+            rc = p.wait(timeout=left)
+        except subprocess.TimeoutExpired:
+            _kill(p)
+            rc = 124
+    res = {}
+    try:
+        res = json.load(open(outj, encoding="utf-8"))
+    except Exception:
+        pass
+    return rc, res
+
+
+def _resume_until_deadline(log, claude, model, res, stamp, snap, deadline, kill_at, journal):
+    """The extended dream: a session that returned before the work deadline is resumed (same session id, so it keeps
+    what it read) until the deadline, as the creator's timed dream does (run_dream.ps1). A transient error waits 5 minutes
+    and tries again; a resume that does nothing (3 turns or fewer, no memory file changed) ends it."""
+    sid = str(res.get("session_id") or "")
+    for n in range(1, MAX_RESUMES + 1):
+        if not SID_RE.fullmatch(sid):
+            log("REM extended: no valid session id to resume - stopping")
+            return
+        if os.path.exists(os.path.join(BASE, "STOP")):
+            log("REM extended: STOP present - no resume")
+            return
+        if (deadline - datetime.now()).total_seconds() < RESUME_MIN_LEFT_S:
+            log("REM extended: under %d min before the deadline %s - no resume"
+                % (RESUME_MIN_LEFT_S // 60, deadline.strftime("%H:%M")))
+            return
+        pf = os.path.join(REMDIR, "rem_%s.resume%d.prompt.md" % (stamp, n))
+        open(pf, "w", encoding="utf-8").write(resume_prompt(n, deadline, kill_at, journal))
+        outj = os.path.join(REMDIR, "rem_%s.resume%d.out.json" % (stamp, n))
+        errf = os.path.join(REMDIR, "rem_%s.resume%d.err.log" % (stamp, n))
+        before = len(_changes(snap))
+        log("REM extended: resume %d of session %s on %s (deadline %s)" % (n, sid, model, deadline.strftime("%H:%M")))
+        rc, r = _session(_cmd(claude, model) + ["--resume", sid], claude, pf, outj, errf,
+                         (kill_at - datetime.now()).total_seconds())
+        after = len(_changes(snap))
+        log("REM extended: resume %d ended rc=%s turns=%s cost_usd=%s error=%s; %d memory file(s) changed in all"
+            % (n, rc, r.get("num_turns"), r.get("total_cost_usd"), r.get("is_error"), after))
+        if rc == 124:
+            log("REM cut by the watchdog at %s" % kill_at.strftime("%H:%M"))
+            return
+        if r.get("is_error") or rc:
+            if r.get("is_error") and TRANSIENT.search(str(r.get("result") or "")):
+                log("REM extended: transient error - waiting 5 minutes")
+                time.sleep(min(300, max(0, (deadline - datetime.now()).total_seconds())))
+                continue
+            log("REM extended: resume failed - stopping")
+            return
+        sid = str(r.get("session_id") or sid)
+        if (r.get("num_turns") or 0) <= 3 and after == before:
+            log("REM extended: the session found nothing left to do - stopping")
+            return
 
 
 def _codex_arm(log, pf, stamp, kill_at):

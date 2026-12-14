@@ -44,6 +44,11 @@ if plan.get("kill_parent_on_call") == n:
     os.kill(os.getppid(), signal.SIGKILL)
     time.sleep(1)
     sys.exit(1)
+if plan.get("limit"):
+    # the plan's weekly limit (W49, 4 Dec): refused before the first turn, api_error_status 429
+    print(json.dumps({"session_id": sid, "num_turns": 1, "total_cost_usd": 0, "is_error": True, "api_error_status": 429,
+                      "result": "You've hit your weekly limit - resets 5am"}))
+    sys.exit(1)
 if plan.get("fail") or n in plan.get("fail_calls", []):
     # a usage limit before the first turn: nothing done, nothing spent
     sys.stderr.write("usage limit\n")
@@ -530,6 +535,22 @@ class TestRun(Base):
         A.do_run(run, max_cards=1, gates=False)
         v = [r for r in self.rows() if r.get("stage") == "session_error"][0]
         self.assertEqual((v["verdict"], v["cut_verdict"]["verdict"]), ("NO_VERDICT", "PASS"))
+
+    def test_usage_limit_is_not_a_try(self):
+        self.fixture(2, 2)
+        self.plan({"limit": True})
+        run = A.select(seed="x")
+        for k in range(1, 6):                           # more hours than MAX_TRIES: the limit never caps the run
+            self.assertEqual(A.do_run(gates=False), 3)
+            self.assertEqual(sum(1 for r in self.rows() if r.get("stage") == "limited"), k)
+        self.assertFalse(A.capped(run))
+        self.assertEqual(A.launches(run), 0)
+        self.assertEqual(A.unfinished_run(), run)
+        self.plan({})                                   # the limit resets: the run goes on and finishes
+        for _ in range(10):
+            if A.do_run(gates=False) == 0:
+                break
+        self.assertTrue(A.finished(run))
 
     def test_session_that_never_ran(self):
         self.fixture(2, 2)

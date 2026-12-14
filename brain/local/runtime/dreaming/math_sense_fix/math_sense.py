@@ -66,6 +66,30 @@ def offline(session_id, his):
         return False
 
 
+def judge(raw, out, his, source):
+    """Hand the prompt and the cards just printed to the card judge (math_card_judge.py beside his hook), which records
+    in a detached process whether a cheap model would have kept each card (shadow: the output above is already
+    written and stays as it is). Nothing when its switch (MATH_CARD_JUDGE_SHADOW_ON there, or MATH_CARD_JUDGE_FLAG)
+    is absent; never raises. Crawl line 20, the owner's ruling of 9 Dec 2026."""
+    try:
+        d = os.path.dirname(os.path.abspath(his))
+        if not os.path.exists(os.environ.get("MATH_CARD_JUDGE_FLAG") or os.path.join(d, "MATH_CARD_JUDGE_SHADOW_ON")):
+            return
+        sys.stdout.flush()
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("mb_pointer_card_judge", os.path.join(d, "math_card_judge.py"))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        ev = json.loads(raw)
+        try:
+            text = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        except Exception:
+            text = out
+        m.spawn(source, ev.get("session_id"), ev.get("prompt"), text)
+    except Exception:
+        return
+
+
 def main():
     his = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else os.environ["MB_POINTER_HOOK"]
     raw = sys.stdin.read()
@@ -82,6 +106,7 @@ def main():
         out = ""
     if out.strip():
         sys.stdout.write(out)
+        judge(raw, out, his, "headless" if head else "prompt")
         return
     try:
         ev = json.loads(raw)

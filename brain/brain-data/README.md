@@ -1,6 +1,6 @@
 # brain-data
 
-The source of truth for the masters brain after the redo on the creator's systems. Pushed to its private mirror once its changes are audited (`PUSH_ROUTING.md` at the brain root; the digest skill's "Committing").
+The source of truth for the masters brain after the redo on the creator's systems. Pushed to its private mirror after each commit (`PUSH_ROUTING.md` at the brain root; the digest skill's "Committing").
 
 - `bundles/`: our cards as draft bundles for his math store (A). The store, `~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/population/brain.sqlite3`, is built from his export plus a replay of these bundles; it is never the source of truth.
 - `records/`: what does not go to A (B): working lessons and decisions, as framework memory records.

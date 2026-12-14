@@ -1972,6 +1972,59 @@ MAX_ASSUMES_CHARS = 220
 MAX_LABEL_CHARS = 120
 
 
+
+# EVIDENCE NOTES (12 Dec 2026, dot's handoff item 4). The integrity read says, per card, when the card's source
+# artifact was not shipped with the public export it came from. That fact sits beside the card's evidence, apart from
+# its proof and review status, and the agent is told to say so if its answer leans on those bytes.
+_EVIDENCE_NOTES = {}
+
+
+def _noted_gate(gate):
+    import inspect
+    try:
+        takes = "diagnostics" in inspect.signature(gate).parameters
+    except (TypeError, ValueError):
+        takes = False
+    if not takes:
+        return gate
+
+    def noted(hits, store, **kw):
+        diag = []
+        kw.setdefault("diagnostics", diag)
+        out = gate(hits, store, **kw)
+        for d in kw["diagnostics"]:
+            if d.get("status") == "CONSISTENT" and d.get("evidence_notes"):
+                _EVIDENCE_NOTES[d["id"]] = list(d["evidence_notes"])
+        return out
+    return noted
+
+
+def _evidence_line(node_id, indent="    "):
+    notes = _EVIDENCE_NOTES.get(node_id)
+    if not notes:
+        return ""
+    return "\n%sevidence: %s" % (indent, "; ".join(notes))
+
+
+# Said once per block (v4, 13 Dec 2026): the per-card tag names the fact, this line says what to do about it.
+_EVIDENCE_INSTRUCTION = ("[evidence] A card tagged 'evidence: Source artifact not shipped': if your answer says it read, "
+                         "checked or reproduced anything in that card's source, say that the source artifact was not "
+                         "shipped.")
+
+
+def _with_evidence_instruction(assemble):
+    # the line goes in only when a served card is tagged and only when the same cards still fit with it: never at the
+    # cost of a card (the rule _with_pitfall_lines follows)
+    def assembled(header, pieces, budget):
+        block, ids = assemble(header, pieces, budget)
+        if any(_EVIDENCE_NOTES.get(i) for i in ids):
+            lined, lined_ids = assemble(header + "\n" + _EVIDENCE_INSTRUCTION, pieces, budget)
+            if lined_ids == ids:
+                return lined, lined_ids
+        return block, ids
+    return assembled
+
+
 def _render_parts(node, query="", max_text_chars=None):
     """label, text for one hit - reuniting statements with their assumptions.
 
@@ -2744,6 +2797,9 @@ PREFLOOR = PREFLOOR_MODE == 1          # mode 1: the whole candidate list is flo
 _TUPLE_RE = re.compile(r"\(\s*-?\d+\s*,\s*-?\d+\s*\)")
 _CLAUSE_RE = re.compile(r"(?<=[.;?!])\s+|,\s+and\s+|;\s+")
 
+
+
+_assemble_note_block = _with_evidence_instruction(_assemble_note_block)
 
 def _clause_subqueries(prompt):
     if len(prompt) > 1500:
@@ -5674,6 +5730,7 @@ def _main_body(data, out):
         # Check only the final selected cards, including pinned citations.
         # Never refill rejected slots or alter ranking/margin thresholds.
         from math_brain.selection_integrity import consistent_hits, SelectionUnavailable
+        consistent_hits = _noted_gate(consistent_hits)
         remaining = TIME_BUDGET_S - (time.time() - started)
         _rkw = _refusal_kwargs()
         if _rkw is None:
@@ -5803,7 +5860,7 @@ def _main_body(data, out):
                 hint = "EXCERPT, incomplete; " + hint
             pieces.append((node.id,
                 "- %s [%s]: %s\n    (%s | %s)"
-                % (label, kind, text, node.id, hint)
+                % (label, kind, text, node.id, hint) + _evidence_line(node.id)
             ))
         # Owner order 2026-09-02 ("a note can mean something good or bad, not necessarily good ... the
         # brain can give a hint"): the block frames every note as a lead that can cut either way. The
@@ -6017,6 +6074,7 @@ def cli_query(query):
         if not result.hits:
             return
         from math_brain.selection_integrity import consistent_hits
+        consistent_hits = _noted_gate(consistent_hits)
         _rkw = _refusal_kwargs()
         if _rkw is None:
             return                       # a package whose refusal form is unknown serves nothing here either
@@ -6048,6 +6106,8 @@ def cli_query(query):
             label, text = _render_parts(node, query=query, max_text_chars=MAX_STATEMENT_CHARS)
             print("[math-brain] %s [%s]: %s" % (label, kind, text))
             print("  (source-id: %s)" % node.id)
+            if _evidence_line(node.id):
+                print(_evidence_line(node.id, indent="  ").lstrip("\n"))
             hint = _origin_prefix(node, meta) + _trust_tag(meta, reads.get(node.id))
             if _structure_flattened(text):
                 hint = "notation flattened (fractions/exponents lost in the harvest); " + hint
@@ -6059,6 +6119,8 @@ def cli_query(query):
                 print("  proof sketch: %s" % (proof[:400] + ("..." if len(proof) > 400 else "")))
             if node.id in twin_line:
                 print(twin_line[node.id])
+        if any(_EVIDENCE_NOTES.get(h.node.id) for h in chosen):
+            print(_EVIDENCE_INSTRUCTION)
     except Exception:
         return
 

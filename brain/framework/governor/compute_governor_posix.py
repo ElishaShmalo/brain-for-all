@@ -198,7 +198,7 @@ def main():
     os.makedirs(STATE_DIR, exist_ok=True)
     with open(os.path.join(STATE_DIR, "governor.pid"), "w") as f:
         f.write(str(os.getpid()))
-    _start_wedge_watch(a.every)
+    watch_done = _start_wedge_watch(a.every)
     while not os.path.exists(STOP):
         try:
             cycle()
@@ -206,6 +206,8 @@ def main():
             sys.stderr.write("governor cycle failed: %s\n" % e)
         _LAST_TICK[0] = time.monotonic()
         time.sleep(max(5, a.every))
+    if watch_done is not None:
+        watch_done.set()
     return 0
 
 
@@ -214,6 +216,8 @@ def main():
 # session read an old compute state. A watch thread ends the process with exit code 3 when no cycle has finished for
 # GOVERNOR_WEDGE_S seconds (600); launchd's KeepAlive (SuccessfulExit false) then starts a fresh one. The clock is
 # time.monotonic, which stands still while the Mac sleeps, so a night's sleep is not a wedge. GOVERNOR_WEDGE_S=0: off.
+# The watch waits on an Event, not time.sleep, so it stops when the loop does and a test that stubs time.sleep for the
+# loop does not also spin the watch.
 _LAST_TICK = [0.0]
 
 
@@ -224,13 +228,14 @@ def _start_wedge_watch(every):
     except ValueError:
         limit = 600.0
     if limit <= 0:
-        return
+        return None
     limit = max(limit, 3 * max(5, every))
     _LAST_TICK[0] = time.monotonic()
 
+    done = threading.Event()
+
     def watch():
-        while True:
-            time.sleep(min(30.0, limit / 4))
+        while not done.wait(min(30.0, limit / 4)):
             stale = time.monotonic() - _LAST_TICK[0]
             if stale > limit:
                 sys.stderr.write("%s governor wedged: no cycle finished for %d s; exiting so launchd restarts it\n"
@@ -239,6 +244,7 @@ def _start_wedge_watch(every):
                 os._exit(3)
 
     threading.Thread(target=watch, name="wedge-watch", daemon=True).start()
+    return done
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""memory_pull.py - bring memories other computers filed into this computer's memory folder. Insert-only.
+"""memory_pull.py - bring memories other computers filed, and their edits, into this computer's memory folder.
+Never loses a line made here.
 
 When one brain runs on several computers, each computer files its memories into its own folder and one of them (or
 each in turn) pushes them to a shared repository. A memory filed on computer A is dark to recall on computer B until
@@ -17,8 +18,13 @@ Sources (pick one):
 
 What it does: compares the source with this computer's memory folder (BRAIN_MEM_DIR, else the folder
 spread_recall.py names) and writes each file that is MISSING here, newest slug date first, at most --max per run
-(default 200). A file that already exists here is never touched (it is opened with O_EXCL), so a local edit is never
-overwritten and nothing is ever deleted. Files without frontmatter, names that are not memory slugs, and the shared
+(default 200); a new file is opened with O_EXCL. A file that exists here and differs at the source is replaced only
+when nothing made here is lost: the copy here is the one this computer last synced ("fast-forward", by the blob ids
+kept in memory_push's state file), or the source keeps every line of it ("superset", the ORIGIN_AHEAD rule of
+memory_twoway_sync). The old copy is backed up first (memory_pull_backups/<date>/ beside the state file). Changed on
+both sides: LEFT and listed, for a person or an agent to merge. --insert-only writes new files only. Nothing is ever
+deleted. Every file written is recorded in memory_push's state, so push does not take a pulled copy for a local
+change. Files without frontmatter, names that are not memory slugs, and the shared
 indexes (MEMORY.md, INDEX_ARCHIVE.md, MISTAKES.md: each computer keeps its own) are skipped. When anything arrived,
 it runs `bm25.py refresh` so recall sees the new files within seconds. Dry run by default; --apply writes.
 
@@ -47,6 +53,10 @@ def mem_dir():
         return spread_recall.MEM
     except Exception:
         return None
+
+
+class FolderMissing(RuntimeError):
+    """The folder is not on the branch yet: a new repository holds only its README until the first push."""
 
 
 def blob_id(data):
@@ -87,7 +97,9 @@ class RepoSource:
         self.api, self.token = fleet_board.api, fleet_board.token
         self.repo, self.folder, self.branch = repo, folder.strip("/"), branch
         self.state = state or TREE_STATE
-        self.key = "%s@%s:%s>%s" % (repo, branch, self.folder, mem or "")
+        # "v2": a run is complete only when every file here is in step, edits included. A record from the
+        # insert-only pull said complete with stale copies here, and would skip the listing that finds them.
+        self.key = "v2|%s@%s:%s>%s" % (repo, branch, self.folder, mem or "")
         self.sleep, self.log = time.sleep, print
         self.tree = None        # the folder's tree id once listed whole; None means do not record this run
         self.unchanged = False  # True when the listing was skipped
@@ -160,7 +172,7 @@ class RepoSource:
             self.log("%s; listing over REST" % e)
             return self._names_rest()
         if not tree:
-            raise RuntimeError("memory folder not on %s" % self.branch)
+            raise FolderMissing("memory folder not on %s" % self.branch)
         self.tree = tree
         last = self._all_state().get(self.key) or {}
         if last.get("tree") == tree and last.get("complete"):
@@ -179,7 +191,7 @@ class RepoSource:
             raise RuntimeError("parent listing failed: %s" % st)
         sha = next((i["sha"] for i in items if i.get("name") == leaf and i.get("type") == "dir"), None)
         if not sha:
-            raise RuntimeError("memory folder not on %s" % self.branch)
+            raise FolderMissing("memory folder not on %s" % self.branch)
         st, r = self.api("GET", "/repos/%s/git/trees/%s" % (self.repo, sha), timeout=60)
         if st != 200 or "tree" not in r:
             raise RuntimeError("tree listing failed: %s" % st)
@@ -236,7 +248,83 @@ def slug_date(name):
     return m.groups() if m else ("", "", "")
 
 
-def pull(source, mem, apply=False, cap=200, refresh=True, out=print):
+def covered(old, new):
+    """Every non-blank line of `old` is in `new`, or a line of `new` extends it (memory_push's superset rule)."""
+    have = set(new)
+    return all(any(len(k) > len(l) and k.startswith(l) for k in new) for l in old if l.strip() and l not in have)
+
+
+def _text_lines(data):
+    return data.decode("utf-8", "replace").splitlines()
+
+
+def _read_local(mem, n):
+    try:
+        with open(os.path.join(mem, n), "rb") as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
+def edited_elsewhere(source, mem, files, synced):
+    """Files here that differ at the source -> ({name: (why, blob id here)} to update, [names changed on both sides]).
+    A copy here is replaced only when nothing made here is lost: it is the copy this computer last synced
+    ("fast-forward"), or the source keeps every line of it ("superset", the ORIGIN_AHEAD rule of
+    memory_twoway_sync). A copy changed here since the last sync, with the source unchanged since, is push's to send."""
+    upd, both, cand = {}, [], {}
+    for n, rs in files.items():
+        if not NAME.match(n) or n in SKIP:
+            continue
+        data = _read_local(mem, n)
+        if data is None:
+            continue
+        ls = blob_id(data)
+        rs = rs or blob_id(source.read(n))      # a folder source lists no blob ids
+        if ls == rs:
+            synced[n] = rs
+            continue
+        if synced.get(n) == ls:
+            upd[n] = ("fast-forward", ls)
+        elif synced.get(n) != rs:
+            cand[n] = data
+    if cand and hasattr(source, "prefetch"):
+        source.prefetch(sorted(cand))
+    for n, data in sorted(cand.items()):
+        try:
+            theirs = source.read(n)
+            if hasattr(source, "bodies"):
+                source.bodies[n] = theirs        # read() pops it; the update reads it again
+        except Exception:
+            both.append(n)
+            continue
+        if covered(_text_lines(data), _text_lines(theirs)):
+            upd[n] = ("superset", blob_id(data))
+        else:
+            both.append(n)
+    return upd, both
+
+
+def replace_copy(mem, n, body, was, backup_dir):
+    """Back the old copy up, then swap the new one in, unless the file changed since it was read."""
+    p = os.path.join(mem, n)
+    old = _read_local(mem, n)
+    if old is None or blob_id(old) != was:
+        return False
+    os.makedirs(backup_dir, exist_ok=True)
+    with open(os.path.join(backup_dir, n), "wb") as fh:
+        fh.write(old)
+    tmp = p + ".pull.%d" % os.getpid()
+    with open(tmp, "wb") as fh:
+        fh.write(body)
+    os.replace(tmp, p)
+    return True
+
+
+def pull(source, mem, apply=False, cap=200, refresh=True, out=print, synced=None, update=True, backup_dir=None):
+    """Writes each memory missing here, and with `update` brings in an edit made elsewhere when nothing made here is
+    lost (edited_elsewhere). `synced` ({name: blob id} this computer last had in step with the source, kept in
+    memory_push's state) gains every file written, so push does not take an untouched copy for a local change."""
+    synced = {} if synced is None else synced
     files = source.names()
     out("memory folder: %s" % mem)
     if getattr(source, "unchanged", False):
@@ -251,6 +339,11 @@ def pull(source, mem, apply=False, cap=200, refresh=True, out=print):
     if cap and len(missing) > cap:
         out("taking the newest %d this run (--max); the rest come on later runs" % cap)
         missing = missing[:cap]
+        complete = False
+    upd, both = edited_elsewhere(source, mem, {n: files[n] for n in files if n in local}, synced) if update else ({}, [])
+    if cap and len(upd) > max(cap - len(missing), 0):
+        keep = sorted(upd, key=lambda n: (slug_date(n), n), reverse=True)[:max(cap - len(missing), 0)]
+        upd = {n: upd[n] for n in keep}
         complete = False
     if apply and missing and hasattr(source, "prefetch"):
         source.prefetch(missing)
@@ -274,7 +367,29 @@ def pull(source, mem, apply=False, cap=200, refresh=True, out=print):
             continue
         with os.fdopen(fd, "wb") as fh:
             fh.write(body)
+        synced[n] = blob_id(body)
         wrote.append(n)
+    backup_dir = backup_dir or os.path.join(os.path.dirname(STATE), "memory_pull_backups", time.strftime("%Y%m%d"))
+    for n in sorted(upd):
+        out("  %s %-12s %s" % ("update" if apply else "would update", upd[n][0], n))
+        if not apply:
+            continue
+        try:
+            body = source.read(n)
+        except Exception as e:
+            out("    %s" % e)
+            complete = False
+            continue
+        if not body.lstrip(b"\xef\xbb\xbf").startswith(b"---"):
+            out("    skipped: no frontmatter")
+            continue
+        if replace_copy(mem, n, body, upd[n][1], backup_dir):
+            synced[n] = blob_id(body)
+            wrote.append(n)
+    if both:
+        complete = False   # list again next run, so a merge made here is seen
+    for n in both:
+        out("  LEFT (changed here and at the source) %s" % n)
     if apply and wrote and refresh:
         bm = os.path.join(HERE, "bm25.py")
         if os.path.exists(bm):
@@ -284,7 +399,7 @@ def pull(source, mem, apply=False, cap=200, refresh=True, out=print):
             except Exception as e:
                 out("bm25 refresh failed: %r" % e)
     if apply:
-        out("wrote %d" % len(wrote))
+        out("wrote %d (%d new, %d updated)" % (len(wrote), len([n for n in wrote if n not in upd]), len([n for n in wrote if n in upd])))
         if hasattr(source, "finish"):
             source.finish(complete)
     return wrote
@@ -310,8 +425,34 @@ def main(argv=None):
             sys.exit("name a source: --from-dir PATH, or --repo owner/name --folder path (or BRAIN_MEMORY_REPO "
                      "and BRAIN_MEMORY_FOLDER)")
         source = RepoSource(repo, folder, opt("--branch", os.environ.get("BRAIN_MEMORY_BRANCH", "main")), mem=mem)
-    wrote = pull(source, mem, apply=apply, cap=cap, refresh="--no-refresh" not in a)
+    push_state = os.environ.get("BRAIN_MEMORY_PUSH_STATE") or os.path.join(os.path.dirname(STATE),
+                                                                            "memory_push_state.json")
+    try:
+        with open(push_state, encoding="utf-8") as fh:
+            synced = dict(json.load(fh).get("synced") or {})
+    except (OSError, ValueError, AttributeError):
+        synced = {}
+    try:
+        wrote = pull(source, mem, apply=apply, cap=cap, refresh="--no-refresh" not in a, synced=synced,
+                     update="--insert-only" not in a)
+    except FolderMissing as e:
+        print("%s: nothing to pull yet (the folder appears with the first memory_push)" % e)
+        return
     if apply:
+        try:   # what this computer now holds in step with the source, for push (re-read: keep push's other keys)
+            try:
+                with open(push_state, encoding="utf-8") as fh:
+                    ps = json.load(fh)
+            except (OSError, ValueError):
+                ps = {}
+            ps = ps if isinstance(ps, dict) else {}
+            ps.setdefault("synced", {}).update(synced)
+            os.makedirs(os.path.dirname(push_state), exist_ok=True)
+            with open(push_state + ".pull.tmp", "w", encoding="utf-8") as fh:
+                json.dump(ps, fh)
+            os.replace(push_state + ".pull.tmp", push_state)
+        except OSError:
+            pass
         try:
             os.makedirs(os.path.dirname(STATE), exist_ok=True)
             with open(STATE, "w", encoding="utf-8") as fh:

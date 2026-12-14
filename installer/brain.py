@@ -484,9 +484,15 @@ def cards(argv):
     """brain.py cards install <export folder>: build this brain's math store from a card export (the folder
     store/export_cards.py --export writes: one JSONL file per table and MANIFEST.json with their sha256). Every file
     is checked against the manifest first; the store is built beside its place and moved there only when the
-    library's own replay and its digest check pass. An existing store is never replaced."""
-    if len(argv) != 2 or argv[0] != "install":
-        print("usage: brain.py cards install <export folder or .tar.gz>")
+    library's own replay and its digest check pass. An existing store is never replaced.
+
+    The install also writes the export's artifact inventory into the store and activates the store's artifact policy
+    (local_store, root local/artifacts, where the launcher lands artifacts): without a policy the math hook refuses
+    every card that declares an artifact. brain.py cards activate <the same export> does that step alone, for a store
+    installed before it existed."""
+    if len(argv) != 2 or argv[0] not in ("install", "activate"):
+        print("usage: brain.py cards install <export folder or .tar.gz>\n"
+              "       brain.py cards activate <the export the store was installed from>")
         return 2
     import hashlib
     src = os.path.abspath(os.path.expanduser(argv[1]))
@@ -513,13 +519,16 @@ def cards(argv):
             if len(found) != 1:
                 print("not a card export: %s holds %d MANIFEST.json files" % (src, len(found)))
                 return 1
-            return cards(["install", found[0]])
+            return cards([argv[0], found[0]])
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
     target = os.path.join(HERE, "local", "population", "brain.sqlite3")
-    if os.path.exists(target):
+    if argv[0] == "install" and os.path.exists(target):
         print("a math store is already at %s; it is never replaced (move it away first to install these cards)"
               % target)
+        return 1
+    if argv[0] == "activate" and not os.path.exists(target):
+        print("no math store at %s to activate; install one with brain.py cards install" % target)
         return 1
     try:
         with io.open(os.path.join(src, "MANIFEST.json"), encoding="utf-8") as f:
@@ -539,6 +548,8 @@ def cards(argv):
     import export_store  # noqa: E402 - the library's own export code, in <brain>/tools
     import import_store  # noqa: E402
     from pathlib import Path
+    if argv[0] == "activate":
+        return activate_artifacts(target, src)
     spellings = export_store.home_spellings(None, private={})
     rows = {}
     for table in export_store.TABLES:
@@ -561,6 +572,34 @@ def cards(argv):
     print("math store installed: %s (%.0f MB): %d cards, %d claims, %d links"
           % (target, os.path.getsize(target) / 1e6, counts.get("nodes", 0), counts.get("claims", 0),
              counts.get("edges", 0)))
+    return activate_artifacts(target, src)
+
+
+def activate_artifacts(target, src):
+    """Write the export's artifact inventory into the store (import_store.write_inventory: one sealed generation,
+    named by the digest of its rows; writing it again adds nothing) and activate the store's artifact policy with
+    tools/activate_artifact_generation.py, which recounts the rows against that digest before it writes
+    <store folder>/artifact_policy.json. The profile is local_store with root local/artifacts, the folder the
+    launcher lands artifacts in, so this brain's own cards can land."""
+    import subprocess
+    import import_store  # noqa: E402
+    from pathlib import Path
+    sha, n, counts = import_store.write_inventory(Path(target), Path(src))
+    root = os.path.join(HERE, "local", "artifacts")
+    os.makedirs(root, exist_ok=True)
+    cmd = [sys.executable, "-B", os.path.join(HERE, "tools", "activate_artifact_generation.py"),
+           "--policy", os.path.join(os.path.dirname(target), "artifact_policy.json"), "--store", target,
+           "--profile", "local_store", "--artifact-root", root, "--inventory-table", "--expected-sha256", sha,
+           "--manifest", os.path.join(src, "MANIFEST.json")]
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([os.path.join(HERE, "src")] + (
+        [os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else [])))
+    r = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    if r.returncode != 0:
+        print("FAIL the artifact policy was not activated (%s); the math hook refuses cards that declare an "
+              "artifact until brain.py cards activate <this export> succeeds" % (r.stdout.strip() or r.stderr.strip())[-300:])
+        return 1
+    print("artifact policy activated: %d inventory rows, %d of them for cards missing from the export's artifact "
+          "list (inventory %s)" % (n, counts.get("not_in_export", 0), sha[:12]))
     return 0
 
 

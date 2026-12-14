@@ -227,10 +227,13 @@ def save_state(p, st):
 def main():
     raw = getattr(sys.stdin, "buffer", sys.stdin).read()
     ev = json.loads(raw.decode("utf-8", "surrogateescape") if isinstance(raw, bytes) else raw)
-    if ev.get("tool_name") not in ("Read", "Bash", "PowerShell"):
+    # Claude's shell tools are Bash and PowerShell; Codex hooks report exec, shell, shell_command or exec_command
+    if ev.get("tool_name") not in ("Read", "Bash", "PowerShell", "exec", "shell", "shell_command", "exec_command"):
         return
     # A brain readout already shows the memory it names: recognizing it again only repeats the recall.
-    cmd = str((ev.get("tool_input") or {}).get("command") or "")
+    ti = ev.get("tool_input") or {}
+    cmd = ti.get("command") or ti.get("cmd") or ""
+    cmd = " ".join(str(c) for c in cmd) if isinstance(cmd, list) else str(cmd)   # Codex can pass argv
     if BRAIN_READOUT.search(cmd):
         return
     sess = str(ev.get("session_id") or "nosession")

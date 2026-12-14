@@ -1,0 +1,3025 @@
+\documentclass[aspectratio=169,9pt]{beamer}
+\usetheme[progressbar=frametitle,numbering=fraction,sectionpage=progressbar]{metropolis}
+\usepackage[T1]{fontenc}
+\usepackage[sfdefault,lining]{FiraSans}
+\usepackage[scale=0.86]{FiraMono}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc,shapes.geometric,shapes.multipart}
+\usepackage{booktabs,array,tabularx}
+\usepackage{fancyvrb}
+\usepackage{xcolor}
+\usepackage{microtype}
+\DisableLigatures[-]{family=tt*}
+
+\definecolor{ink}{HTML}{23373B}
+\definecolor{accent}{HTML}{C2571A}
+\definecolor{cstore}{HTML}{DCEAF7}
+\definecolor{cdata}{HTML}{E4F2E1}
+\definecolor{cmem}{HTML}{F7E7D4}
+\definecolor{cfw}{HTML}{ECE4F5}
+\definecolor{cproj}{HTML}{EFEFEF}
+\definecolor{cwarn}{HTML}{F9DADA}
+\definecolor{edge}{HTML}{4A4A4A}
+\definecolor{offc}{HTML}{9A9A9A}
+\definecolor{shadc}{HTML}{6A4C9C}
+\definecolor{ctxc}{HTML}{1F6F8B}
+\definecolor{cgreen}{HTML}{4E8A3E}
+\definecolor{cred}{HTML}{B03A3A}
+\setbeamercolor{alerted text}{fg=accent}
+
+\newcommand{\boxfont}{\scriptsize}
+\newcommand{\code}[1]{\texttt{\addfontfeature{RawFeature=-tlig}\detokenize{#1}}}
+\newcommand{\ecode}[1]{\texttt{\addfontfeature{RawFeature=-tlig}\expandafter\detokenize\expandafter{#1}}}
+\newcommand{\muted}[1]{{\color{ink!60}#1}}
+\renewcommand{\arraystretch}{1.15}
+\fvset{fontsize=\footnotesize,frame=single,framesep=2mm,rulecolor=\color{ink!35}}
+
+\tikzset{
+  box/.style={draw=edge, rounded corners=3pt, align=center, inner sep=3pt, font=\boxfont, text width=#1},
+  box/.default=2.6cm,
+  grp/.style={draw=edge!60, rounded corners=6pt, inner sep=6pt},
+  lbl/.style={font=\scriptsize\bfseries, anchor=south west, inner sep=2pt},
+  note/.style={font=\tiny, text=ink!75, align=center},
+  % the legend: four states
+  auto/.style={-{Stealth[length=2mm]}, draw=edge, thick},
+  req/.style={-{Stealth[length=2mm]}, draw=edge, thick, dashed},
+  shad/.style={-{Stealth[length=2mm]}, draw=shadc, thick, dash dot},
+  off/.style={-{Stealth[length=2mm]}, draw=offc, thick, dotted},
+  arr/.style={auto},
+  offbox/.style={draw=offc, dotted, thick, text=offc, fill=white},
+  reqbox/.style={dashed},
+  shadbox/.style={draw=shadc, dash dot, thick, text=shadc!80!black},
+  autobox/.style={},
+  onbox/.style={fill=cfw},
+  % the context window
+  ctx/.style={draw=ctxc, very thick, fill=ctxc!6, rounded corners=4pt, inner sep=4pt, align=left, font=\tiny},
+  ctxlbl/.style={font=\tiny\bfseries, text=ctxc, anchor=south west, inner sep=1pt},
+  ctxline/.style={draw=ctxc!60, fill=white, rounded corners=1.5pt, inner sep=2pt, align=left, font=\tiny, anchor=north west},
+  % graph nodes
+  card/.style={draw=edge, fill=cstore, rounded corners=2pt, align=center, font=\tiny, inner sep=2pt, text width=#1},
+  card/.default=1.9cm,
+  mem/.style={draw=edge, fill=cmem, rounded corners=2pt, align=center, font=\tiny, inner sep=2pt, text width=#1},
+  mem/.default=2.0cm,
+  link/.style={-{Latex[length=1.3mm]}, draw=edge!85, thin},
+  ulink/.style={draw=#1, line width=0.9pt},
+  ulink/.default=edge,
+  hit/.style={line width=1.4pt, draw=accent},
+  ekind/.style={font=\tiny\itshape, text=ink!80, fill=white, inner sep=0.5pt},
+  stp/.style={circle, fill=accent, text=white, font=\tiny\bfseries, inner sep=0.6pt, minimum size=3.2mm},
+  badge/.style={rounded corners=1.5pt, font=\tiny\bfseries, inner sep=1.6pt, minimum height=3.2mm},
+}
+% numbered step marker
+\newcommand{\stepm}[1]{\tikz[baseline=-0.6ex]\node[stp]{#1};}
+\newcommand{\fhead}[1]{{\normalfont\sffamily\bfseries #1}}
+% a message in a lane diagram: style, from x, to x, y, label
+\newcommand{\msg}[5]{\draw[#1] (#2,#4) -- node[above, font=\tiny, fill=white, inner sep=0.8pt, text=ink] {#5} (#3,#4);}
+\newcommand{\msgw}[6]{\draw[#1] (#2,#4) -- node[above, font=\tiny, fill=white, inner sep=0.8pt, text=ink, text width=#6, align=center] {#5} (#3,#4);}
+
+% status badges, one per state; used in the title of every feature slide and in tables
+\newcommand{\sauto}{\tikz[baseline=-0.7ex]\node[badge, fill=ink, text=white]{automatic};}
+\newcommand{\sreq}{\tikz[baseline=-0.7ex]\node[badge, draw=ink, dashed, thick, text=ink, fill=white]{on request};}
+\newcommand{\sshad}{\tikz[baseline=-0.7ex]\node[badge, draw=shadc, dash dot, thick, text=shadc, fill=white]{shadow};}
+\newcommand{\soff}{\tikz[baseline=-0.7ex]\node[badge, draw=offc, dotted, thick, text=offc, fill=white]{off};}
+% the legend strip, drawn in the footer of every feature slide
+\newif\iflegend
+\newcommand{\legendstrip}{%
+  \begin{tikzpicture}[baseline=-0.5ex, font=\tiny]
+    \draw[auto] (0,0) -- (0.5,0); \node[anchor=west, text=ink] at (0.52,0) {automatic};
+    \draw[req] (1.85,0) -- (2.35,0); \node[anchor=west, text=ink] at (2.37,0) {on request};
+    \draw[shad] (3.85,0) -- (4.35,0); \node[anchor=west, text=shadc] at (4.37,0) {shadow (logs only)};
+    \draw[off] (6.25,0) -- (6.75,0); \node[anchor=west, text=offc] at (6.77,0) {off};
+    \node[anchor=west, text=ctxc] at (7.35,0) {\tikz\draw[ctxc, very thick, rounded corners=1pt, fill=ctxc!6] (0,0) rectangle (0.32,0.16);\ the context window};
+  \end{tikzpicture}}
+\setbeamertemplate{frame footer}{\iflegend\legendstrip\fi}
+\newcommand{\legendon}{\legendtrue}
+\newcommand{\legendoff}{\legendfalse}
+
+% the theme's title page is a minipage as tall as the paper, 12.6pt taller than the frame allows
+\makeatletter
+\setbeamertemplate{title page}{
+  \begin{minipage}[b][\dimexpr\paperheight-13pt\relax]{\textwidth}
+    \vfill%
+    \usebeamertemplate*{title}
+    \usebeamertemplate*{subtitle}
+    \usebeamertemplate*{title separator}
+    \usebeamertemplate*{author}
+    \usebeamertemplate*{date}
+    \vfill
+    \vspace*{1mm}
+  \end{minipage}
+}
+\makeatother
+
+\title{The brain, as it runs today}
+\subtitle{Claude Code, what the brain adds as it runs on one Mac, installing it, and two computers on one project}
+\date{9 December 2026}
+\author{brain-for-all}
+
+\begin{document}
+\maketitle
+
+\begin{frame}{Five parts}
+\centering
+\begin{tikzpicture}[x=2.75cm]
+  \foreach \i/\c/\t/\w in {
+    1/cproj/{Claude Code}/{agents, models, tools, subagents, the context window, compaction, hooks, skills, settings},
+    2/cmem/{Core features}/{memories, cards, the checklist, the mesh, compaction, reflexes, stop checks, the dream, cards from memories, the governor, what a session sees first},
+    3/cfw/{Additional features}/{every other switch: what it does, how it runs on this Mac, what the package ships},
+    4/cdata/{Installing}/{the interview, the dry run, the checks, undoing it},
+    5/cstore/{Two computers}/{two brains on one project: code, memories, messages, who owns what}}{
+    \node[box=2.45cm, fill=\c, minimum height=2.75cm] (p\i) at (\i,0) {\textbf{\i. \t}\\[3pt]\w};
+  }
+  \foreach \a/\b in {1/2,2/3,3/4,4/5}{ \draw[auto] (p\a) -- (p\b); }
+\end{tikzpicture}
+
+\bigskip
+\raggedright
+The brain is a set of hooks, files and scheduled jobs added to Claude Code. Part 1 explains the Claude Code pieces
+it is built from, so that the later parts can use them.
+
+\medskip
+\small Parts 2 and 3 describe the brain as it runs on its maker's Mac on 9 December 2026: every status was read off
+that machine that day. Where the installable package (\emph{brain-for-all}) ships a feature differently, the slide
+says so. Parts 4 and 5 are about the package.
+\par
+\end{frame}
+
+% =====================================================================
+\section{Part 1. Claude Code}
+\renewcommand{\boxfont}{\footnotesize}
+% =====================================================================
+
+\begin{frame}{An agent is a model in a loop}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}[node distance=8mm]
+  \node[box=2.3cm, fill=cproj] (you) {you: a request};
+  \node[box=2.3cm, fill=cfw, below=of you] (model) {the model decides\\the next step};
+  \node[box=2.3cm, fill=cstore, right=14mm of model] (tool) {a tool runs:\\Read, Edit, Bash, \dots};
+  \node[box=2.3cm, fill=cdata, below=of model] (ans) {the answer,\\when it is done};
+  \draw[auto] (you) -- (model);
+  \draw[auto] (model.north east) to[bend left=25] node[above, note] {tool call} (tool.north west);
+  \draw[auto] (tool.south west) to[bend left=25] node[below, note] {result} (model.south east);
+  \draw[auto] (model) -- (ans);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+A language model on its own answers one message. An \alert{agent} is the same model in a loop: it reads the
+request, picks an action, calls a \alert{tool}, reads the result, and picks again until the job is done.
+
+\medskip
+\alert{Claude Code} is that loop in your terminal. Its tools read and edit files, run shell commands, search and
+fetch web pages. MCP servers (an open standard for plugging in outside services) can add more tools.
+
+\medskip
+\muted{\small The model never touches your disk itself. Every effect is a tool call that Claude Code runs for it.}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Models, and how hard they think}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \draw[auto] (0,-0.2) -- (0,-3.9) node[below, note] {cheaper, faster};
+  \node[note, anchor=south] at (0,-0.15) {stronger, dearer};
+  \node[box=2.0cm, fill=cfw] (fa) at (1.7,-0.75) {\textbf{Fable}};
+  \node[box=2.0cm, fill=cfw] (op) at (1.7,-2.0) {\textbf{Opus}};
+  \node[box=2.0cm, fill=cfw] (ha) at (1.7,-3.25) {\textbf{Haiku}};
+  \node[note, text width=2.9cm, align=left, anchor=west] at (3.0,-0.75) {here: the advisor (a second model a session can consult); the writer of the nightly dream (Part 2)};
+  \node[note, text width=2.9cm, align=left, anchor=west] at (3.0,-2.0) {here: every session you start; the drafting and checking runs of Part 2};
+  \node[note, text width=2.9cm, align=left, anchor=west] at (3.0,-3.25) {here: short yes-or-no judgments run in bulk, for cents};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+Claude comes in sizes. This deck names three: \alert{Haiku}, the small fast one; \alert{Opus}, the main working model;
+\alert{Fable}, the strongest. A brain feature that calls a model picks the size its task needs.
+
+\medskip
+The \alert{effort level} (\code{low}, \code{medium}, \code{high}, \code{xhigh}, \code{max}) sets how long the model
+thinks before it acts. More effort costs more tokens.
+
+\medskip
+\muted{\small On this Mac the settings file (a later slide) sets the model to Opus at effort \code{xhigh}, and the
+advisor to Fable.}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Permissions: which tool calls ask you first}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}[node distance=6mm]
+  \node[box=2.6cm, fill=cfw] (call) {the model asks for\\a tool call};
+  \node[box=2.6cm, fill=cproj, below=of call] (rules) {allow and deny lists\\and the permission mode\\(in \code{settings.json})};
+  \node[box=1.5cm, fill=cdata, below left=8mm and -4mm of rules] (run) {it runs};
+  \node[box=1.5cm, fill=cmem, below=8mm of rules] (ask) {you are asked};
+  \node[box=1.5cm, fill=cwarn, below right=8mm and -4mm of rules] (no) {refused};
+  \draw[auto] (call) -- (rules);
+  \draw[auto] (rules) -- node[left, note] {allowed} (run);
+  \draw[auto] (rules) -- (ask);
+  \draw[auto] (rules) -- node[right, note] {denied} (no);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+mode & what it does \\
+\midrule
+\code{default} & asks for anything beyond reading \\
+\code{acceptEdits} & file edits go through \\
+\code{plan} & proposes, edits nothing until you approve \\
+\code{auto} & a classifier reviews each action instead of you \\
+\code{dontAsk} & refuses anything that would have asked \\
+\code{bypassPermissions} & no checks; isolated machines only \\
+\bottomrule
+\end{tabularx}
+
+\medskip
+\muted{Most of the brain's unattended runs use \code{dontAsk} with a fixed tool list; a few run with no tools at all.}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Subagents}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}
+  \node[box=3.4cm, fill=cfw] (p) at (0,0) {main session\\(your conversation)};
+  \node[box=1.8cm, fill=cstore] (a) at (-1.5,-2.2) {subagent A\\its own window};
+  \node[box=1.8cm, fill=cstore] (b) at (1.5,-2.2) {subagent B\\its own window};
+  \draw[auto] ($(p.south west)+(0.35,0)$) -- node[left, note] {a brief} (a.north);
+  \draw[auto] ($(p.south east)+(-0.35,0)$) -- node[right, note] {a brief} (b.north);
+  \draw[auto] (a.east) to[bend right=30] ($(p.south)+(-0.15,0)$);
+  \node[note] at (0,-3.05) {one report each};
+  \draw[auto] (b.west) to[bend left=30] ($(p.south)+(0.15,0)$);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+A session can start \alert{subagents} with its \code{Agent} tool. Each one is a fresh agent with its own context
+window and none of your conversation. It gets a written brief, works, and sends back one report.
+
+\medskip
+Good for a wide search, independent pieces of work in parallel, or a second opinion.
+
+\medskip
+\muted{\small The subagent knows only its brief and the parent sees only the report, so detail is lost both ways. Agent types can be defined in \code{.claude/agents/*.md}.}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{The context window}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}
+  \node[ctx, minimum width=5.4cm, minimum height=4.3cm] (cw) at (0,0) {};
+  \node[ctxlbl] at (cw.north west) {context window};
+  \foreach \y/\t/\h/\c in {1.55/{standing instructions}/0.45/cproj, 0.95/{your messages}/0.45/cmem, 0.35/{the model's replies}/0.45/cfw, -0.6/{every tool result: file contents, command output, \dots}/1.2/cstore}{
+    \node[draw=edge!50, fill=\c, rounded corners=1.5pt, minimum width=5cm, minimum height=\h cm, font=\tiny] at (0,\y) {\t};
+  }
+  \node[note] at (0,-1.75) {free space, until the window is full};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+Everything the model knows during a session sits in its \alert{context window}: instructions, your messages, its
+replies and every tool result. Each step re-reads all of it.
+
+\medskip
+The window has a fixed size. Long logs and big file reads fill it.
+
+\medskip
+Nothing in it outlives the session. A new session knows only what is read in at its start.
+
+\medskip
+\muted{\small In every picture from here on, this blue box is the context window: what is drawn inside it is what the
+model actually sees.}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Compaction}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}
+  \node[ctx, minimum width=4.6cm, minimum height=1.7cm, align=center, font=\scriptsize] (full) at (0,0) {hours of messages, tool\\results and decisions};
+  \node[ctxlbl] at (full.north west) {context window, nearly full};
+  \node[box=2.2cm, fill=cdata] (sum) at (0,-1.9) {a written summary};
+  \node[ctx, minimum width=4.6cm, minimum height=1.1cm, align=center, font=\scriptsize] (cont) at (0,-3.55) {the summary, and room to work};
+  \node[ctxlbl] at (cont.north west) {context window, after};
+  \draw[auto] (full) -- node[right, note] {a model summarizes} (sum);
+  \draw[auto] (sum) -- (cont);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+When the window nears its limit, Claude Code \alert{compacts}: a model writes a summary of the session so far, and
+the session goes on from the summary instead of the full history. \code{/compact} does it on demand.
+
+\medskip
+Compaction keeps a session alive for hours, but it is lossy. A commit id, a file path, the exact words of your
+request, a decision from two hours ago: any of them can drop out, and an agent that trusts its summary repeats work
+or loses the thread.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Hooks: commands that run at fixed moments}
+\centering
+\begin{tikzpicture}[x=0.95cm,y=1cm]
+  \draw[auto, very thick] (0,0) -- (14.3,0);
+  \foreach \x/\ev/\what in {
+    0.8/SessionStart/{the session opens\\or resumes},
+    2.85/UserPromptSubmit/{you send\\a message},
+    4.9/PreToolUse/{before a tool call;\\can refuse it},
+    6.95/PostToolUse/{after the call,\\with its result},
+    9.0/PreCompact/{before the\\summary is written},
+    11.05/PostCompact/{after\\compaction},
+    13.1/Stop/{the agent is about to stop;\\can send it back}}{
+    \fill[accent] (\x,0) circle (2.2pt);
+    \node[font=\tiny\bfseries, above] at (\x,0.12) {\ev};
+    \node[note, below] at (\x,-0.12) {\what};
+  }
+  \draw[edge!60, rounded corners=2pt] (5.0,-0.95) -- (5.0,-1.2) -- (9.6,-1.2) -- (9.6,-0.95);
+  \node[note, anchor=north, text width=6.2cm] at (7.3,-1.25) {a failed call gets \textbf{PostToolUseFailure} instead; a call that starts a subagent adds \textbf{SubagentStart} as it begins and \textbf{SubagentStop} as it ends};
+  \node[box=2.4cm, fill=cproj] (in) at (2.2,-2.75) {the moment, as JSON\\on the hook's input};
+  \node[box=2.2cm, fill=cfw] (h) at (6.0,-2.75) {the hook command\\(any script)};
+  \node[box=2.2cm, fill=cproj] (s) at (10.2,-2.15) {stays silent};
+  \node[ctx, text width=2.0cm, align=center, font=\scriptsize] (t) at (10.2,-2.9) {adds text};
+  \node[box=2.2cm, fill=cwarn] (b) at (10.2,-3.65) {blocks the action};
+  \draw[auto] (in) -- (h); \draw[auto] (h.east) -- (s.west); \draw[auto] (h.east) -- (t.west); \draw[auto] (h.east) -- (b.west);
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+A \alert{hook} is a command Claude Code runs at one of these moments. It reads a JSON description of the moment, and
+it can stay silent, put text into the context window, or block (a refusal before a tool call, or a stop sent back
+with a reason). Hooks are listed in \code{settings.json}. Almost every brain feature is a hook.
+\par
+\end{frame}
+
+\begin{frame}{Skills and slash commands}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}
+  \node[box=2.3cm, fill=cproj] (sk) at (0,0.45) {a skill folder:\\\code{SKILL.md}, a name,\\a one-line description};
+  \node[ctx, text width=2.6cm, minimum height=2.6cm, anchor=north west] (cw) at (1.9,0.65) {};
+  \node[ctxlbl] at (cw.north west) {context window};
+  \node[ctxline, text width=2.4cm] (d) at ($(cw.north west)+(0.1,-0.1)$) {every skill's description, always};
+  \node[ctxline, text width=2.4cm, below=1.5mm of d.south west, anchor=north west] (f) {the whole procedure, once a task matches or you type \code{/name}};
+  \draw[auto] (sk.east) -- (d.west);
+  \draw[req] (sk.south) |- (f.west);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+A \alert{skill} is a folder with a \code{SKILL.md}: a procedure for one kind of task. Only its description sits in
+the window until it is needed; then the whole procedure loads.
+
+\medskip
+A \alert{slash command} is the older form: a prompt kept in \code{.claude/commands/<name>.md}, run by typing
+\code{/<name>}.
+
+\medskip
+The brain adds skills such as \code{/remember} and commands such as \code{/checklist}.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{CLAUDE.md and settings.json}
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}
+  \node[box=2.4cm, fill=cproj] (g) at (0,0.5) {\code{~/.claude/CLAUDE.md}\\every project};
+  \node[box=2.4cm, fill=cproj] (p) at (0,-0.6) {\code{CLAUDE.md} in a\\project folder};
+  \node[ctx, text width=2.2cm, minimum height=1.6cm, align=center] (cw) at (3.6,0) {both, read in at the start of every session};
+  \node[ctxlbl] at (cw.north west) {context window};
+  \draw[auto] (g.east) -- (cw.west); \draw[auto] (p.east) -- (cw.west);
+  \node[box=2.4cm, fill=cfw] (s) at (0,-2.3) {\code{settings.json}\\(yours, or a project's)};
+  \node[box=2.4cm, fill=cproj, text width=2.3cm] (cc) at (3.6,-2.3) {Claude Code itself:\\permissions, environment\\variables, hooks, model};
+  \draw[auto] (s) -- node[above, note] {read by} (cc);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\textbf{CLAUDE.md} files are standing instructions, written by hand and read in at the start of every session: one
+in \code{~/.claude/} for every project, one in a project folder for that project.
+
+\medskip
+\textbf{settings.json} is read by Claude Code, not by the model: permissions, the \code{env} block of variables
+every session and command gets, the list of hooks, the model.
+
+\medskip
+\muted{\small The brain's installer writes its hooks into your \code{settings.json} (Part 4).}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Sessions, headless runs, the advisor}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}
+  \node[box=2.2cm, fill=cproj] (i) at (0,0) {you, at the terminal};
+  \node[box=2.2cm, fill=cfw] (s1) at (3.1,0) {a session\\(an id, a saved\\transcript)};
+  \node[box=2.2cm, fill=cproj] (j) at (0,-1.8) {a script or a\\scheduled job};
+  \node[box=2.2cm, fill=cfw] (s2) at (3.1,-1.8) {\code{claude -p "..."}:\\one task, nobody\\watching, then exits};
+  \node[box=2.2cm, fill=cstore] (adv) at (3.1,-3.5) {the advisor: a stronger\\model that reviews};
+  \draw[auto] (i) -- (s1); \draw[auto] (j) -- (s2);
+  \draw[req] (s1.east) to[bend left=35] node[right, note] {asks} (adv.east);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\textbf{Sessions.} Each conversation has an id and a transcript on disk; \code{claude --continue} or \code{claude --resume} picks one up again.
+
+\medskip
+\textbf{Headless.} \code{claude -p "<prompt>"} runs one task and exits. It spends tokens with nobody there, so the
+brain marks each feature that does this.
+
+\medskip
+\textbf{Worktrees.} \code{claude --worktree <name>} gives a session its own git checkout.
+
+\medskip
+\textbf{The advisor} is a stronger model an agent can consult mid-task; it sees the whole conversation.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{What plain Claude Code does not do}
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}
+  \node[box=1.7cm, fill=cfw] (m) at (0,0) {Monday's session};
+  \node[box=1.7cm, fill=cfw] (t) at (4.4,0) {Tuesday's session};
+  \draw[edge!45, thin] (m) -- node[above, note] {nothing carries over} (t);
+  \node[box=1.7cm, fill=cfw] (a) at (0,-1.5) {session 1};
+  \node[box=1.7cm, fill=cfw] (b) at (4.4,-1.5) {session 2};
+  \node[box=1.2cm, fill=cwarn] (f) at (2.2,-2.5) {\code{export.py}};
+  \draw[auto] (a) -- (f); \draw[auto] (b) -- (f);
+  \node[note] at (2.2,-1.5) {neither knows\\of the other};
+  \node[box=1.7cm, fill=cfw] (c1) at (0,-3.6) {computer A};
+  \node[box=1.7cm, fill=cfw] (c2) at (4.4,-3.6) {computer B};
+  \draw[edge!45, thin] (c1) -- node[above, note] {two islands} (c2);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{itemize}
+  \item It forgets: each session starts from the CLAUDE.md files and a short memory index, nothing else.
+  \item The same slip can happen every week.
+  \item A compaction can drop the one detail that mattered.
+  \item Two sessions in one folder can edit the same file or take the same job.
+  \item Nothing records what you asked for and whether it got done.
+  \item Two computers share files through git, and nothing else.
+\end{itemize}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\renewcommand{\boxfont}{\scriptsize}
+
+\section{Part 2. The core features}
+\legendon
+% =====================================================================
+
+\begin{frame}{The brain at a glance}
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[every node/.append style={anchor=west}]
+  \node[box=6.8cm, fill=cproj, align=left, anchor=north west, minimum height=5.2cm] (b) at (0,0) {};
+  \node[font=\scriptsize\bfseries, anchor=north west] at (0.1,-0.05) {\code{<brain>}, the brain folder};
+  \foreach \y/\c/\p/\t in {
+    -0.6/cmem/{memory/}/{memories, one Markdown file each, and their index \code{MEMORY.md}},
+    -1.25/cstore/{local/population/}/{the math store, one SQLite file},
+    -1.9/cfw/{local/runtime/}/{hook scripts, flag files, built graphs, reflexes, logs},
+    -2.55/cfw/{local/agents/}/{the agent mesh's database},
+    -3.2/cdata/{brain-data/}/{the library, draft bundles, the launcher that writes the store},
+    -3.85/cfw/{framework/}/{the hooks, the mesh, the governor, the installer's parts},
+    -4.5/cproj/{brain.py}/{the doctor, feature switches, kits}}{
+    \node[draw=edge!60, fill=\c, rounded corners=2pt, font=\tiny\ttfamily, minimum width=2.2cm, anchor=west] at (0.2,\y) {\p};
+    \node[note, align=left, text width=3.9cm, anchor=west] at (2.55,\y) {\t};
+  }
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.4\textwidth}
+\textbf{Outside the folder}, the install writes two things:
+\begin{itemize}
+  \item the brain's hooks, into \code{~/.claude/settings.json};
+  \item its scheduled jobs: launchd files on a Mac, Task Scheduler entries on Windows.
+\end{itemize}
+
+\medskip
+\code{<rt>} below is short for \code{<brain>/local/runtime}.
+
+\medskip
+\muted{\small The package ships with no memories and no reflexes of anyone's. Your brain fills from your own work.
+On this Mac, on 9 December: 878 memories, and 89,639 cards (Core 2) with 152,897 links in the math store.}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{How the brain plugs into Claude Code}
+\centering
+\begin{tikzpicture}[x=0.89cm]
+  \node[box=2.3cm, fill=cproj] (ev) at (0,0) {any hook event\\(a prompt, a tool call, a stop, \dots)};
+  \node[box=2.3cm, fill=cfw] (st) at (3.1,0) {\code{settings.json}:\\six events call\\one dispatcher};
+  \node[box=2.5cm, fill=cfw] (dl) at (6.3,0) {the dispatcher reads\\\code{hook_dispatch_list.json}\\and runs each script listed};
+  \node[box=2.3cm, fill=cfw] (sc) at (9.4,0.65) {a listed script};
+  \node[box=2.3cm, offbox] (fl) at (9.4,-0.65) {a script with a flag:\\runs only if its flag\\file exists};
+  \node[ctx, text width=2.0cm, align=center, font=\scriptsize] (cw) at (12.4,0) {what the scripts print};
+  \node[ctxlbl] at (cw.north west) {context window};
+  \draw[auto] (ev) -- (st); \draw[auto] (st) -- (dl);
+  \draw[auto] (dl.east) -- (sc.west); \draw[off] (dl.east) -- (fl.west);
+  \draw[auto] (sc.east) -- (cw.west); \draw[off] (fl.east) -- (cw.west);
+  \node[note, text width=4.7cm, align=left, anchor=north west] at (1.95,-0.75) {the six: a prompt, before and after a tool call, a failed tool call, a stop, and session start after a compaction. Compaction, subagent events and the rest of session start call their scripts straight from \code{settings.json}.};
+
+  \node[box=2.3cm, fill=cproj] (clk) at (0,-3.05) {the clock};
+  \node[box=2.3cm, fill=cfw] (sch) at (3.1,-3.05) {the scheduler: launchd,\\or Task Scheduler};
+  \node[box=2.5cm, fill=cfw] (core) at (6.3,-2.65) {three core jobs, on in every install: the dream, the governor, the recall keeper};
+  \node[box=2.5cm, fill=cfw] (oth) at (6.3,-3.85) {13 more jobs, loaded on this Mac; the package has 12 of them, off};
+  \draw[auto] (clk) -- (sch); \draw[auto] (sch.east) -- (core.west); \draw[auto] (sch.east) -- (oth.west);
+  \node[note, text width=4.9cm, align=left, anchor=west] at (8.0,-3.2) {\textbf{The dream} is a job that runs about once a day while you are away and does the brain's upkeep (Core 8). Several features below hand it work.};
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+\alert{Automatic} in this deck means a hook or a scheduled job does it unasked. The appendix lists every hook script on
+this Mac by event. The settings also carry \code{BRAIN_HOOKS=off}, but no hook reads that variable, so it switches
+nothing off.
+\par
+\end{frame}
+
+\begin{frame}{How to read the pictures}
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}
+  \node[box=2.0cm, fill=cfw] (h) at (0,0) {a hook or a job};
+  \node[box=2.0cm, fill=white, reqbox] (c) at (0,-1.0) {a command the agent or you run};
+  \node[box=2.0cm, fill=white, shadbox] (sh) at (0,-2.0) {a part in shadow};
+  \node[box=2.0cm, offbox] (o) at (0,-3.0) {a part that is off};
+  \node[ctx, text width=2.6cm, minimum height=2.3cm, anchor=north west] (cw) at (2.6,0.55) {};
+  \node[ctxlbl] at (cw.north west) {context window};
+  \node[ctxline, text width=2.4cm] (l1) at ($(cw.north west)+(0.1,-0.2)$) {a line the hook added};
+  \node[ctxline, text width=2.4cm] (l2) at ($(cw.north west)+(0.1,-1.15)$) {what the command printed};
+  \draw[auto] (h.east) -- (l1.west);
+  \draw[req] (c.east) -- (l2.west);
+  \draw[cdata!60!black, thick] (cw.south) ++(0,-0.9) node[draw=edge!60, fill=cmem!40, rounded corners=2pt, font=\tiny, text width=2.2cm, align=center] (lg) {a log file};
+  \draw[shad] (sh.east) -- (lg.west);
+  \draw[off] (o.east) -- ++(0.5,0);
+  \node[card, text width=1.3cm] (k1) at (0.0,-4.1) {a card};
+  \node[mem, text width=1.3cm] (m1) at (1.9,-4.1) {a memory};
+  \node[card, text width=1.3cm, hit] (k2) at (3.8,-4.1) {picked};
+  \draw[link] (k1) -- node[ekind, above=1pt] {a link} (m1);
+  \node[stp] at (5.2,-4.1) {3};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.4\textwidth}
+\scriptsize
+\textbf{Solid arrow}: automatic. A hook or a scheduled job does it, unasked.
+
+\medskip
+\textbf{Dashed}: on request. Someone runs a command; nothing happens until they do.
+
+\medskip
+\textbf{Purple dash-dot}: shadow. It runs and writes a log, but nothing it finds reaches the context window.
+
+\medskip
+\textbf{Grey dotted}: off, behind a switch.
+
+\medskip
+The badge in a slide's title says which of the four the feature is \emph{on this Mac}; where the package ships it
+otherwise, the slide says so.
+
+\medskip
+\textbf{Blue box}: the context window. Only what is drawn inside it reaches the model.
+
+\medskip
+\textbf{Thin lines with small heads} are stored links between items; an orange frame marks what was picked; numbered
+dots are the steps of an example.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]{Core 1. A memory on disk}
+\begin{columns}[T]
+\begin{column}{0.6\textwidth}
+\centering
+\begin{tikzpicture}
+  \node[draw=edge, fill=cmem!50, rounded corners=2pt, font=\tiny\ttfamily, align=left, anchor=north west, text width=4.3cm] (f) at (0,0) {%
+\fhead{memory/inclusive\_vs\_exclusive\_ranges.md}\\[1pt]
+-{}-{}-\\
+name: inclusive\_vs\_exclusive\_ranges\\
+description: page ends are exclusive; an\\
+\ \ inclusive end repeats a row\\
+metadata:\\
+\ \ type: feedback\\
+\ \ created: 2026-03-02\\
+\ \ status: verified\\
+\ \ evidence: the export test, 2 Mar\\
+\ \ supersedes: page\_size\_note\\
+-{}-{}-\\
+The end index of a page is exclusive \dots\\
+See [[date\_range\_boundaries]].};
+  \node[draw=edge, fill=cmem!50, rounded corners=2pt, font=\tiny\ttfamily, align=left, anchor=north west, text width=2.9cm] (old) at (5.1,0) {%
+\fhead{memory/page\_size\_note.md}\\[1pt]
+\dots\\
+superseded\_by:\\
+\ \ inclusive\_vs\_exclusive\_ranges};
+  \node[draw=edge, fill=cmem, rounded corners=2pt, font=\tiny\ttfamily, align=left, anchor=north west, text width=2.9cm] (idx) at (5.1,-1.3) {%
+\fhead{memory/MEMORY.md}\\[1pt]
+- [inclusive\_vs...md] - page\\
+\ \ ends are exclusive; \dots\\
+- [page\_size\_note.md] - \dots\\
+\fhead{\mdseries the newest lines only}};
+  \node[draw=edge, fill=cmem!30, rounded corners=2pt, font=\tiny, align=left, anchor=north west, text width=2.9cm] (att) at (5.1,-2.85) {%
+\textbf{attachments}: \code{node_documents/<slug>/}, a hashed manifest; read with the memory or on demand (no memory on this Mac has any)};
+  \draw[link] (f.east |- old.west) -- (old.west);
+  \draw[link] (f.east |- att.west) -- (att.west);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.37\textwidth}
+\scriptsize
+A \alert{memory} is one fact in one Markdown file: a name, a one-line description, a type, a status, the
+evidence. A corrected memory is never deleted: the old file gets \code{superseded_by:} (61 files here).
+
+\medskip
+\code{brain.py remember} (on request) writes the file, adds its line to \code{MEMORY.md}, stamps the old one when it
+replaces one, refreshes the word index and starts its meaning vector. It prints the nearest earlier memory as a
+suggested \code{[[link]]}; it does not add it.
+
+\medskip
+Claude Code loads \code{MEMORY.md} into every new session (the install points its memory folder here). It keeps
+only the newest lines: past 22,000 bytes the oldest move to \code{INDEX_ARCHIVE.md}, which recall reads and a session
+does not. Here: 80 lines in \code{MEMORY.md}, 775 in the archive.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Core 1. How memories link: the association graph \hfill\sauto}
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[mem] (m1) at (0,0) {\textbf{M1} pagination\_\\off\_by\_one};
+  \node[mem] (m2) at (3.6,0) {\textbf{M2} inclusive\_vs\_\\exclusive\_ranges};
+  \node[mem] (m3) at (0,-1.7) {\textbf{M3} api\_cursor\_\\pagination};
+  \node[mem] (m5) at (0,-3.4) {\textbf{M5} sql\_limit\_\\offset\_cost};
+  \node[mem] (m4) at (3.6,-1.7) {\textbf{M4} date\_range\_\\boundaries};
+  \node[mem] (m4b) at (3.6,-3.4) {\textbf{M4b} date\_range\_\\boundaries, older copy};
+  \node[mem, fill=cmem!40] (m6) at (1.8,0.95) {\textbf{M6} page\_size\_note};
+  \draw[ulink] (m1) -- node[ekind, above] {wiki 1.0} (m2);
+  \draw[ulink] (m2) -- node[ekind, right] {wiki 1.0} (m4);
+  \draw[ulink=accent] (m1) -- node[ekind, left] {co-read} (m3);
+  \draw[ulink=accent] (m3) -- node[ekind, left] {co-read} (m5);
+  \draw[ulink=cgreen] (m4) -- node[ekind, right] {date twin 0.5} (m4b);
+  \draw[link, draw=cred] (m6) -- node[ekind, above right=-1pt] {superseded\_by} (m2);
+\end{tikzpicture}
+
+\smallskip
+\muted{\tiny one association graph, undirected and weighted; the red link is a stamp in the old file}
+\end{column}
+\begin{column}{0.4\textwidth}
+\scriptsize
+\textbf{Where each link comes from}
+\begin{itemize}
+  \item \textbf{wiki}: a \code{[[slug]]} written in a memory's text, by hand. Weight 1.0.
+  \item \textbf{co-read}: two memories read in one session. A hook logs each read; at the next stop the pairs are
+        folded into \code{coactivation.tsv}, where they strengthen with use and fade with a 14-day half-life. Weight
+        1.6 times that strength.
+  \item \textbf{date twin}: a memory and its dated copy. Weight 0.5.
+  \item Orphan, series and keyword edges from their own files.
+\end{itemize}
+The dream (Core 8) rebuilds the graph \code{spread_edges.tsv} from all of these; links of memories filed since then are
+added from a fresh file. Here: 2,348 links over 845 memories, 369 of them co-reads. Since 8 December the dream
+also writes \code{[[links]]} itself (Core 8).
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Core 1. Example: what reaches the context window unasked \hfill\sauto}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=6.0cm, fill=cproj, anchor=north west] (q) at (0,0.4) {You: ``the last row of each page shows up twice in the export''};
+  \node[mem, hit, text width=2.2cm] (m1) at (1.1,-0.8) {\textbf{M1} pagination\_off\_by\_one\\(the seed)};
+  \node[mem, text width=2.2cm] (m2) at (4.9,-0.8) {\textbf{M2} inclusive\_vs\_\\exclusive\_ranges};
+  \node[mem, text width=2.2cm] (m3) at (1.1,-2.4) {\textbf{M3} api\_cursor\_\\pagination (hop 1)};
+  \node[mem, hit, text width=2.2cm] (m5) at (1.1,-4.0) {\textbf{M5} sql\_limit\_\\offset\_cost (hop 2)};
+  \node[mem, text width=2.2cm] (m4) at (4.9,-2.4) {\textbf{M4} date\_range\_\\boundaries};
+  \draw[ulink] (m1) -- (m2); \draw[ulink] (m2) -- (m4);
+  \draw[ulink=accent] (m1) -- (m3); \draw[ulink=accent] (m3) -- (m5);
+  \node[stp, anchor=north east] at ($(m1.north west)+(-0.04,0)$) {2};
+  \node[stp, anchor=north east] at ($(m5.north west)+(-0.04,0)$) {3};
+  \draw[auto] (m5.east) -- (6.55,-4.0) |- (l2.west);
+
+  \node[ctx, text width=6.0cm, minimum height=5.3cm, anchor=north west] (cw) at (7.0,0.4) {};
+  \node[ctxlbl] at (cw.north west) {context window};
+  \node[ctxline, text width=5.7cm] (l0) at ($(cw.north west)+(0.18,-0.18)$) {\code{MEMORY.md}, loaded by Claude Code at the start: one line for each of the newest memories (about 80), M1 to M6 among them};
+  \node[ctxline, text width=5.7cm, below=1.6mm of l0.south west, anchor=north west] (l1) {[metamemory] a memory lands on this: \code{pagination_off_by_one} (verified): \emph{its description}. Also near it: \code{api_cursor_pagination}, \code{inclusive_vs_exclusive_ranges}; run \code{brain.py recall}};
+  \node[ctxline, text width=5.7cm, below=1.6mm of l1.south west, anchor=north west] (l2) {[association] this reminds me of \code{sql_limit_offset_cost} (via \code{api_cursor_pagination}): \emph{its one-line description}};
+  \node[stp, anchor=north east] at ($(l0.north west)+(-0.04,0)$) {1};
+  \node[stp, anchor=north east] at ($(l1.north west)+(-0.04,0)$) {2};
+  \node[stp, anchor=north east] at ($(l2.north west)+(-0.04,0)$) {3};
+  \node[ctxline, text width=5.7cm, below=1.6mm of l2.south west, anchor=north west, draw=edge!70] (l3) {[subconscious] up to two lines from the use-grown graph: a memory it is reminded of, or where sessions like this one go next};
+  \node[note, text width=5.8cm, align=left, anchor=north west] at ($(l3.south west)+(0,-0.12)$) {No memory's text is injected at prompt time, only such lines. Line 2 (\code{fok_probe}) needs a strong word match that stands clear of the rest. Line 3 (\code{spread_recall}): one memory at most, the same one at most once in 12 hours. The last line is from the membrane hook (Core 8), on on this Mac and off in the package.};
+\end{tikzpicture}
+
+\smallskip
+\raggedright\footnotesize
+\stepm{2} The prompt's words touch M1, the seed. \stepm{3} Activation spreads two hops, halving each hop and divided
+among each node's links. M5, reached through M3, is neither a seed nor a word match and clears the activation floors,
+so it is the one memory named.
+\par
+\end{frame}
+
+\begin{frame}[fragile]{Core 1. Example: what the agent pulls on request \hfill\sreq}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=4.4cm, fill=white, reqbox, align=left, anchor=north west, font=\tiny] (r) at (0,0.4) {\code{brain.py recall "page boundary duplicate row"}\\\code{  --or "off by one pagination"}};
+  \node[stp, anchor=north east] at ($(r.north west)+(-0.04,0)$) {4};
+  \foreach \y/\n/\t in {-0.75/a/{a head: memories routed by policy, fresh attachments}, -1.45/b/{the body: word hits (BM25) fused with a meaning lane; a meaning-only memory can rank high}, -2.15/c/{the graph lane reorders the body a little}, -2.85/d/{tails the body missed: word-only, graph-only (the 2-hop walk), meaning-only}}{
+    \node[draw=edge!60, fill=cmem!40, rounded corners=2pt, font=\tiny, text width=4.2cm, align=left, anchor=north west, inner sep=2pt] (\n) at (0.1,\y) {\t};
+  }
+  \node[note, text width=4.3cm, align=left, anchor=north west] at (0.1,-3.55) {each \code{--or} wording is ranked this way, then the lists are merged by rank};
+  \node[box=4.4cm, fill=white, reqbox, align=left, anchor=north west, font=\tiny] (n) at (0,-4.15) {\code{brain.py node pagination_off_by_one}};
+  \node[stp, anchor=north east] at ($(n.north west)+(-0.04,0)$) {5};
+
+  \node[ctx, text width=7.9cm, minimum height=5.15cm, anchor=north west] (cw) at (5.0,0.4) {};
+  \node[ctxlbl] at (cw.north west) {context window};
+  \node[ctxline, text width=7.6cm, font=\tiny\ttfamily] (l1) at ($(cw.north west)+(0.18,-0.18)$) {%
+0.91 \ lex+graph+sem \ pagination\_off\_by\_one \ \ \ export pages repeat \dots\\
+0.74 \ lex+sem \ \ \ \ \ \ api\_cursor\_pagination \ \ \ cursors avoid \dots\\
+0.55 \ sem \ \ \ \ \ \ \ \ \ \ fencepost\_in\_csv\_writer \ (meaning only)\\
+0.31 \ graph \ \ \ \ \ \ \ \ sql\_limit\_offset\_cost \ \ \ (a graph tail)\\
+0.28 \ graph \ \ \ \ \ \ \ \ date\_range\_boundaries \ \ (a graph tail)\\
+\fhead{\mdseries about 8 rows of score, lanes, status, slug and description; then the top row's auto-read attachments}};
+  \node[ctxline, text width=7.6cm, below=3mm of l1.south west, anchor=north west] (l2) {M1's file whole, and every verified attached document. Its text names \code{[[inclusive_vs_exclusive_ranges]]}; that memory is not loaded with it.};
+  \node[stp, anchor=north east] at ($(l1.north west)+(-0.04,0)$) {4};
+  \node[stp, anchor=north east] at ($(l2.north west)+(-0.04,0)$) {5};
+  \draw[req] (r.east) -- (l1.west |- r.east);
+  \draw[req] (n.east) -- (l2.west |- n.east);
+\end{tikzpicture}
+
+\smallskip
+\raggedright\footnotesize
+A superseded hit is folded onto its correction. To follow a link the agent runs \code{node} again on the linked slug;
+\code{brain.py neighbors <slug>} lists a memory's graph and meaning neighbours. No memory here has attachments, so that
+part prints nothing as of 9 December.
+\par
+\end{frame}
+
+\begin{frame}{Core 1. Example: reading a memory, and what the session leaves behind}
+\centering
+\begin{tikzpicture}[x=0.9cm,y=1cm]
+  \node[box=3.0cm, fill=white, reqbox] (rd) at (0,0) {\stepm{6} the agent Reads\\\code{memory/page_size_note.md}};
+  \node[box=2.6cm, fill=cfw] (sr) at (4.2,0) {PostToolUse:\\\code{spread_recall}};
+  \node[ctx, text width=5.0cm, minimum height=1.25cm, anchor=west] (cw) at (6.6,0) {};
+  \node[ctxlbl] at (cw.north west) {context window};
+  \node[ctxline, text width=4.75cm, anchor=west] (l1) at ($(cw.west)+(0.12,0)$) {M6 was superseded by \code{inclusive_vs_exclusive_ranges}; read the correction. (A memory with attachments brings its auto-read documents here too.)};
+  \draw[req] (rd) -- (sr); \draw[auto] (sr) -- (l1.west);
+
+  \node[box=2.6cm, fill=cfw] (cl) at (4.2,-1.6) {PostToolUse:\\\code{coactivation_log}};
+  \draw[auto] (rd.south) |- (cl.west);
+  \node[box=3.2cm, fill=cmem!50] (log) at (8.3,-1.6) {each memory read is logged (M1 and M3 were read earlier in this turn)};
+  \draw[auto] (cl) -- (log);
+
+  \node[box=2.6cm, fill=cfw] (st) at (4.2,-3.2) {\stepm{7} Stop, after every turn: \code{coactivation_end}};
+  \node[box=3.2cm, fill=cmem!50] (co) at (8.3,-3.2) {\code{coactivation.tsv}: the pairs among M1, M3 and M6 strengthen};
+  \node[box=2.2cm, fill=cfw] (dr) at (11.8,-3.2) {the next dream: graph rebuilt with it};
+  \draw[auto] (st) -- (co); \draw[auto] (co) -- (dr);
+  \draw[auto] (log.south) -- ++(0,-0.45) -| ($(st.north)+(0.6,0)$);
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+Two things happen because the agent read a memory file itself: a pointer to the correction when the file is
+superseded, and a logged co-read. The co-read is what makes M1 and M3 neighbours in the graph of the earlier
+example. Attachment text comes in other ways: \code{node} prints it, \code{recall} prints the top row's, and one marked \emph{wake} rides the session-start text.
+\par
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Core 2. The math store: cards and typed links}
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[card] (c1) at (2.3,0) {\textbf{C1} Ising model\\(definition)};
+  \node[card] (c2) at (0,-1.35) {\textbf{C2} Peierls argument,\\$d=2$ (theorem)};
+  \node[card] (c3) at (4.6,-1.35) {\textbf{C3} Kramers--Wannier\\duality (theorem)};
+  \node[card] (c5) at (2.3,-2.5) {\textbf{C5} Pitfall: the contour\\count needs $d\ge2$};
+  \node[card] (c4) at (0,-3.65) {\textbf{C4} Peierls argument\\for the Potts model};
+  \node[card] (c6) at (4.6,-3.65) {\textbf{C6} Onsager free\\energy (theorem)};
+  \node[card, fill=cdata, text width=1.3cm] (s1) at (0,-4.85) {\textbf{S1} textbook\\(source)};
+  \node[card, text width=1.4cm] (c8) at (2.3,-4.85) {\textbf{C8} a result};
+  \node[card, text width=1.6cm] (c7) at (4.6,-4.85) {\textbf{C7} an open\\problem};
+  \draw[link] (c2) -- node[ekind, sloped, above=1pt] {depends\_on} (c1);
+  \draw[link] (c3) -- node[ekind, sloped, above=1pt] {depends\_on} (c1);
+  \draw[link] (c3) -- node[ekind, above=1pt] {depends\_on} (c2);
+  \draw[link, draw=cred] (c2) -- node[ekind, sloped, below=1pt] {fails\_under} (c5);
+  \draw[link] (c4) -- node[ekind, left] {generalizes} (c2);
+  \draw[link] (c3) -- node[ekind, right] {semantic\_association} (c6);
+  \draw[link] (c4) -- node[ekind, left] {cites} (s1);
+  \draw[link] (c8) -- node[ekind, above] {proves} (c7);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\scriptsize
+The \alert{math store} is one SQLite file of \alert{cards}: definitions, lemmas, theorems, proof attempts,
+conjectures, computations, examples, counterexamples, and also sources, evidence, mistakes and open questions.
+
+\medskip
+\textbf{Links are typed and directed}: \code{depends_on}, \code{defines}, \code{proves}, \code{refutes},
+\code{generalizes}, \code{specializes}, \code{analogous_to}, \code{cites}, \code{verified_by},
+\code{fails_under}, \code{triggers}, \code{supersedes}, \code{semantic_association}, \code{bridges_to}. Three
+are negative (red): \code{refutes}, \code{fails_under}, \code{triggers}.
+
+\medskip
+Every link carries a written reason and a weight. A wrong link is retracted (a row records it), never deleted.
+\code{depends_on} and \code{supersedes} may not form a cycle.
+
+\medskip
+\muted{Beside the links, a log of cards printed together gives ``used together'' strengths. They are not links.}
+
+\medskip
+On this Mac: 89,639 claim cards, 3,751 sources, 929 evidence nodes; 152,897 links, and 231 retracted.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Core 2. How a link gets into the store \hfill\sreq}
+\centering
+\begin{tikzpicture}[x=0.96cm,y=1cm]
+  \node[box=3.0cm, fill=white, reqbox] (dr) at (0,0) {\code{/digest} or \code{/remember}: a draft card with a \texttt{\#\# Links} list, each target checked};
+  \node[box=3.0cm, fill=white, reqbox] (bd) at (4.0,0) {the bundle builder turns link words into link kinds (table below)};
+  \node[box=3.0cm, fill=white, reqbox] (ln) at (8.0,0) {the launcher lands the bundle: each relation becomes a link};
+  \node[card, text width=1.7cm, minimum height=1.0cm, font=\scriptsize] (st) at (11.6,0) {\textbf{the store}};
+  \draw[req] (dr) -- (bd); \draw[req] (bd) -- (ln); \draw[req] (ln) -- (st);
+
+  \node[anchor=north, font=\tiny] at (3.8,-0.62) {%
+  \begin{tabular}{@{}ll@{}}
+  \toprule
+  in the draft & in the store \\
+  \midrule
+  \code{uses} & \code{depends_on} \\
+  \code{derives} & \code{proves} \\
+  \code{special_case_of} & \code{specializes} \\
+  \code{cites}, \code{analogous_to} & the same \\
+  \code{related}, \code{contradicts}, \dots & \code{semantic_association} \\
+  a card id in the text & \code{cites} (``mentions'') \\
+  \bottomrule
+  \end{tabular}};
+  \node[note, text width=3.0cm, align=left, anchor=north west] at (7.3,-0.85) {A link to a card already in the store is kept. On this path, a link between two cards that are both already there is refused.};
+
+  \foreach \x/\n/\a/\b in {0/cr/{a correction bundle}/{\code{supersedes}, new to old}, 2.95/au/{an audit's evidence}/{\code{verified_by} if it passed, \code{refutes} for a counterexample}, 5.9/mi/{a recorded mistake}/{\code{fails_under}, \code{triggers}}}{
+    \node[box=2.6cm, fill=white, reqbox] (\n) at (\x,-4.05) {\a\\[1pt]{\tiny \b}};
+    \draw[req, -] (\n.north) -- (\x,-3.3);
+  }
+  \draw[req] (0,-3.3) -- (11.4,-3.3) -- (11.4,-0.5);
+  \node[box=2.9cm, fill=cfw] (mt) at (9.3,-4.05) {the old memory transport, a job every 15 minutes: card plus evidence, no other link; nothing since 23 October};
+  \draw[auto] (mt.east) -| (12.15,-0.5);
+\end{tikzpicture}
+
+\medskip
+\raggedright\footnotesize
+This is the road for new cards, not for most links: of the 151,542 links other than \code{supersedes}, 37,176 came in
+a bundle and 101,361 from rule-based builder rounds of late October. Since 8 December the dream's card-link step
+(Core 8) also links two cards already in the store when a second model agrees: 24 so far. Core 9 is the new road from
+a memory to cards.
+\par
+\end{frame}
+
+\begin{frame}{Core 2. Example: a question reaches the store, unasked \hfill\sauto}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=6.2cm, fill=cproj, anchor=north west] (q) at (0,0.4) {You: ``Why does the 2D Ising model order at low temperature?''};
+  \node[card] (c1) at (3.0,-0.7) {\textbf{C1} Ising model\\(definition)};
+  \node[card] (c2) at (0.95,-1.85) {\textbf{C2} Peierls argument,\\$d=2$ (theorem)};
+  \node[card] (c3) at (5.05,-1.85) {\textbf{C3} Kramers--Wannier\\duality (theorem)};
+  \node[card] (c5) at (3.0,-2.85) {\textbf{C5} Pitfall: the contour\\count needs $d\ge2$};
+  \node[card, fill=white] (c4) at (0.95,-3.95) {\textbf{C4} Peierls argument\\for the Potts model};
+  \node[card, fill=white] (c6) at (5.05,-3.95) {\textbf{C6} Onsager\\free energy (theorem)};
+  \node[card, fill=white, text width=1.2cm] (s1) at (0.95,-4.95) {\textbf{S1} textbook};
+  \node[card, fill=white, text width=1.4cm] (c8) at (3.0,-4.95) {\textbf{C8} a result};
+  \node[card, fill=white, text width=1.6cm] (c7) at (5.05,-4.95) {\textbf{C7} an open problem};
+  \draw[link] (c2) -- (c1); \draw[link] (c3) -- (c1); \draw[link] (c3) -- (c2);
+  \draw[link, draw=cred] (c2) -- (c5); \draw[link] (c4) -- (c2); \draw[link] (c3) -- (c6);
+  \draw[link] (c4) -- (s1); \draw[link] (c8) -- node[ekind, above] {proves} (c7);
+  \begin{scope}[on background layer]
+    \node[draw=accent!60, fill=accent!7, rounded corners=6pt, fit=(c1)(c2)(c3)(c5), inner sep=4pt] (pool) {};
+  \end{scope}
+  \node[font=\tiny\bfseries, text=accent, anchor=south east] at (pool.south east) {the pool};
+  \foreach \c in {c1,c2,c3}{ \draw[hit, rounded corners=2pt] (\c.south west) rectangle (\c.north east); }
+  \node[stp, anchor=north east] at ($(pool.north west)+(-0.04,0)$) {2};
+  \node[stp, anchor=west] at ($(c7.east)+(0.05,0)$) {3};
+
+  \node[ctx, text width=5.9cm, minimum height=2.95cm, anchor=north west] (cw) at (7.0,0.4) {};
+  \node[ctxlbl] at (cw.north west) {context window};
+  \node[ctxline, text width=5.6cm] (l0) at ($(cw.north west)+(0.15,-0.12)$) {[math-brain] leads, not verdicts \dots};
+  \node[ctxline, text width=5.6cm, below=0.8mm of l0.south west, anchor=north west] (l1) {- Peierls argument, $d=2$ [theorem]: \emph{its statement, up to 480 characters} (C2 \textbar\ origin, trust \textbar\ matched: order, low, temperature)\\\hspace*{2mm}on record: Pitfall: the contour count needs $d\ge2$ (C5)};
+  \node[ctxline, text width=5.6cm, below=0.8mm of l1.south west, anchor=north west] (l2) {- Ising model [definition]: \emph{statement} (C1 \textbar\ \dots)};
+  \node[ctxline, text width=5.6cm, below=0.8mm of l2.south west, anchor=north west] (l3) {- Kramers--Wannier duality [theorem]: \emph{statement} (C3 \textbar\ \dots)};
+  \node[ctxline, text width=5.6cm, below=0.8mm of l3.south west, anchor=north west] (l4) {Card + links: \code{math_recall.py --id ID}};
+  \node[stp, anchor=north east] at ($(l1.north west)+(-0.04,0)$) {5};
+  \draw[auto] (c2.north east) to[bend left=10] (l1.west);
+
+  \node[anchor=north west, text width=5.9cm, align=left, font=\tiny] (steps) at (7.0,-2.75) {%
+  The math hook, \code{math_sense}, on every prompt:\\[1pt]
+  \textbf{1 gate}: the prompt must read as mathematics.\\[1pt]
+  \textbf{2 pool}: the 300 best word matches (here C1, C2, C3, C5).\\[1pt]
+  \textbf{3 closure}: up to 3 cards that \emph{prove} or \emph{refute} each pool card join (C8, had C7 been in the pool).\\[1pt]
+  \textbf{4 rank}: activation spreads 2 hops over the links inside the pool only.\\[1pt]
+  \textbf{5 select}: 3 cards not yet shown this session (4 for a numbered argument, up to 10 when the prompt quotes more than 3 stored entries), plus up to 2 that prove or refute one; under a card, up to 2 record lines a block, such as a pitfall it \emph{fails\_under}.};
+\end{tikzpicture}
+
+\raggedright\scriptsize
+C4, C6 and S1 are not loaded; the block shows statements, not neighbours. On this Mac a wrapper around the hook adds one
+line telling the agent to search the store when the hook shows nothing for a prompt that reads as mathematics.
+\par
+\end{frame}
+
+\begin{frame}[fragile]{Core 2. Example: the walk, on request \hfill\sreq}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[card, hit] (c2) at (0.95,-0.1) {\textbf{C2} Peierls argument,\\$d=2$};
+  \node[card] (c1) at (3.3,-0.1) {\textbf{C1} Ising model};
+  \node[card, line width=1.1pt, dashed, draw=accent] (c4) at (0.95,-1.55) {\textbf{C4} Peierls argument\\for the Potts model};
+  \node[card, line width=1.1pt, dashed, draw=accent] (c5) at (3.3,-1.55) {\textbf{C5} Pitfall: the\\contour count \dots};
+  \node[card, fill=cdata, text width=1.3cm] (s1) at (0.95,-2.95) {\textbf{S1} textbook};
+  \draw[link] (c2) -- (c1); \draw[link] (c4) -- (c2); \draw[link, draw=cred] (c2) -- (c5); \draw[link] (c4) -- (s1);
+  \node[note, anchor=west, text width=1.9cm, align=left] at (1.95,-2.95) {reached only with \code{--depth 2}};
+  \node[stp, anchor=north east] at ($(c2.north west)+(-0.04,0)$) {1};
+  \node[stp, anchor=north east] at ($(c4.north west)+(-0.04,0)$) {2};
+  \node[stp, anchor=north east] at ($(s1.north west)+(-0.04,0)$) {3};
+
+  \node[box=4.4cm, fill=white, reqbox, align=left, anchor=north west, font=\tiny] (r1) at (-0.1,-3.6) {\code{math_recall.py "Peierls argument"}\\\code{  --or "low temperature order Ising"}};
+  \node[box=4.4cm, fill=white, reqbox, align=left, anchor=north west, font=\tiny] (r2) at (-0.1,-4.45) {\code{math_recall.py --id C4 C5}};
+  \node[stp, anchor=north east] at ($(r1.north west)+(-0.04,0)$) {1};
+  \node[stp, anchor=north east] at ($(r2.north west)+(-0.04,0)$) {2};
+
+  \node[ctx, text width=7.9cm, minimum height=5.35cm, anchor=north west] (cw) at (5.0,0.4) {};
+  \node[ctxlbl] at (cw.north west) {context window};
+  \node[ctxline, text width=7.6cm, font=\tiny\ttfamily] (l1) at ($(cw.north west)+(0.18,-0.18)$) {%
+\fhead{\mdseries up to 8 cards, each with its id, score, matched words, text (up to 4,000 characters) and up to 8 links:}\\[1pt]
+Peierls argument, d = 2 [theorem] \ C2 \ score 7.9\\
+\ \ \fhead{\mdseries\itshape the statement and its proof sketch}\\
+\ \ -> depends\_on: \ \ Ising model (C1)\\
+\ \ <- generalizes: Peierls argument for the Potts model (C4)\\
+\ \ -> fails\_under: Pitfall: the contour count needs d >= 2 (C5)\\
+\ \ <- depends\_on: \ \ Kramers-Wannier duality (C3)\\
+\fhead{\mdseries \dots\ the next cards. Neighbours appear as titles and ids only.}};
+  \node[ctxline, text width=7.6cm, below=2.5mm of l1.south west, anchor=north west] (l2) {C4 and C5 whole, each with all of its links (up to 60). Reading linked cards by id is \alert{the walk}; the agent chooses each step.};
+  \node[ctxline, text width=7.6cm, below=2.5mm of l2.south west, anchor=north west] (l3) {Only with \code{--depth 2}: activation flows C2 $\to$ C4 $\to$ S1 and can bring in cards the words did not find. A search runs at depth 0 unless asked.};
+  \node[stp, anchor=north east] at ($(l1.north west)+(-0.04,0)$) {1};
+  \node[stp, anchor=north east] at ($(l2.north west)+(-0.04,0)$) {2};
+  \node[stp, anchor=north east] at ($(l3.north west)+(-0.04,0)$) {3};
+  \draw[req] (r1.east) -- (l1.west |- r1.east);
+  \draw[req] (r2.east) -- (l2.west |- r2.east);
+\end{tikzpicture}
+
+\medskip
+\raggedright\scriptsize
+Superseded cards are left out, and a link to one says where it went. A recall server, kept up by the
+\code{recall_keeper} job, holds the store loaded so a search answers at once.
+\par
+\end{frame}
+
+\begin{frame}{Core 2. Cards for a subagent, and the card judge \hfill\sauto\,\sshad}
+\centering
+\begin{tikzpicture}[x=0.93cm,y=1cm]
+  \node[box=2.2cm, fill=cproj] (call) at (0,0) {an agent starts a subagent with a task};
+  \node[box=2.6cm, fill=cfw] (ad) at (3.2,0) {PreToolUse: the adapter runs the math hook on the task's text};
+  \node[draw=edge, fill=cdata, rounded corners=2pt, font=\tiny, text width=1.8cm, align=center] (st) at (6.2,0) {the block, kept waiting up to 10 minutes};
+  \node[box=2.2cm, fill=cfw] (ss) at (8.9,0) {SubagentStart: hands the block to the child};
+  \node[ctx, text width=2.6cm, minimum height=1.6cm, anchor=west] (cw) at (10.5,0) {};
+  \node[ctxlbl] at (cw.north west) {the child's context window};
+  \node[ctxline, text width=2.4cm, anchor=west] at ($(cw.west)+(0.1,0)$) {``The math hook attached these cards from the math store to your task'', then the block};
+  \draw[auto] (call) -- (ad); \draw[auto] (ad) -- (st); \draw[auto] (st) -- (ss); \draw[auto] (ss) -- (cw.west);
+  \node[stp, anchor=north east] at ($(ad.north west)+(-0.04,0)$) {1};
+  \node[stp, anchor=north east] at ($(ss.north west)+(-0.04,0)$) {2};
+
+  \node[box=2.4cm, fill=white] (hold) at (3.2,-1.75) {1 call in 5: no block (a control)};
+  \draw[auto] (ad) -- (hold);
+  \node[box=3.4cm, fill=white, shadbox] (jd) at (7.5,-1.85) {the card judge: Haiku rereads the task and each card, and says keep or drop};
+  \draw[shad] (st.south) -- (jd.north -| st.south);
+  \node[draw=edge!60, fill=cmem!40, rounded corners=2pt, font=\tiny, text width=2.4cm, align=center] (lg) at (11.6,-1.85) {a ledger: ids, verdicts, time, cost};
+  \draw[shad] (jd) -- (lg);
+  \node[stp, anchor=north east] at ($(jd.north west)+(-0.04,0)$) {3};
+\end{tikzpicture}
+
+\medskip
+\raggedright\scriptsize
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\stepm{1} & The adapter sees the call before it runs and keeps the block for the child. Until 9 December 08:41 it wrote
+the block into the call's own text; now the call is left as it is. \code{MATH_SUBAGENT_ADAPTER_ON} switches it
+(here since 7 December; the package turns it on at install). \\
+\stepm{2} & The child gets the block before its first turn. Today, 9 December, to 16:45: 23 subagent starts, 6 held
+back as controls, 9 given a block of 1 to 6 cards. Since 8 December the math hook served 19 blocks: 17 to subagents
+and 2 to sessions at a prompt. \\
+\stepm{3} & In shadow since 9 December 09:30 (\code{MATH_CARD_JUDGE_SHADOW_ON}; not in the package): the child sees
+nothing of it. So far 7 blocks, 17 cards, 3 kept and 14 dropped, \$0.04 in all. It would start removing cards only
+after at least 50 judged blocks over 5 days, an independent grading, and your decision. \\
+\end{tabularx}
+\par
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Core 3. The task checklist \hfill\sauto}
+\begin{columns}[T]
+\begin{column}{0.58\textwidth}
+\centering
+\begin{tikzpicture}[x=0.94cm,y=1cm]
+  \node[box=1.7cm, fill=cproj] (you) at (0,0) {you send a message};
+  \node[box=1.3cm, fill=cmem] (o) at (2.5,0) {open};
+  \node[box=1.3cm, fill=cmem] (w) at (4.4,0) {working};
+  \node[box=1.3cm, fill=cdata] (d) at (6.3,0) {done};
+  \node[box=1.3cm, fill=cdata] (s) at (6.3,-1.45) {seen};
+  \draw[auto] (you) -- (o);
+  \draw[req] (o) -- (w); \draw[req] (w) -- (d); \draw[req] (d) -- (s);
+  \draw[req] (w.north) to[out=60,in=120,looseness=5] node[above, note] {\code{note}} ($(w.north)+(0.2,0)$);
+  \node[note, below=0.5mm of o] {the hook files it};
+  \node[note, below=0.5mm of w] {the agent};
+  \node[note, left=1mm of s, align=right] {you, with \code{/seen};\\no agent marks it};
+
+  \node[draw=edge, fill=cmem!50, rounded corners=2pt, font=\tiny, text width=2.0cm, align=left] (f1) at (0.6,-2.7) {\textbf{ledger.jsonl}\\every event, appended, never edited};
+  \node[draw=edge, fill=cmem!50, rounded corners=2pt, font=\tiny, text width=2.0cm, align=left] (f2) at (3.1,-2.7) {\textbf{state.json}\\each entry as it stands now};
+  \node[draw=edge, fill=cmem!50, rounded corners=2pt, font=\tiny, text width=2.0cm, align=left] (f3) at (5.6,-2.7) {\textbf{CHECKLIST.md}\\the list by day, to read};
+  \node[note, anchor=west, text width=7.4cm, align=left] at (-0.55,-3.6) {an entry: an id (\code{T-YYYYMMDD-NNN}), the time, your words, the agent it went to, its state};
+
+  \node[box=1.9cm, fill=cfw] (h1) at (0.1,-4.6) {first prompt, and after a compaction: open, and done but not seen};
+  \node[box=1.9cm, fill=cfw] (h2) at (2.45,-4.6) {each prompt: other agents' open entries};
+  \node[box=1.9cm, fill=cfw] (h3) at (4.8,-4.6) {Stop: last activity recorded};
+  \node[box=1.3cm, fill=cfw] (h4) at (6.75,-4.6) {the dream: stale asks};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.39\textwidth}
+\small
+Every message you send to any session becomes an entry, in your words, with the time and the agent that got it.
+A short follow-up joins the open entry instead.
+
+\medskip
+The agent marks its progress with \code{working}, \code{note} and \code{done}. Only you mark an entry
+\code{seen}: that is how you say you have looked at the result.
+
+\medskip
+\code{/checklist} shows what is open, what is done and not yet seen, and what you have seen.
+
+\medskip
+\muted{\scriptsize On here; the install writes its flag, so it is on in the package too. Your prompts stay on your computer, except inside the encrypted weekly backup when that job is on.}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Core 3. Example: one ask, from your message to seen}
+\centering
+\begin{tikzpicture}[x=0.93cm,y=-0.62cm]
+  \foreach \x/\n in {0/you, 3.4/session A, 7.2/the checklist, 10.6/session B}{
+    \node[draw=edge, fill=cfw, rounded corners=2pt, font=\scriptsize, minimum width=2.4cm, inner sep=2pt] at (\x,0) {\n};
+    \draw[edge!35] (\x,0.5) -- (\x,8.4);
+  }
+  \msg{auto}{0}{3.4}{1.2}{09:10 ``make the export skip empty rows''}
+  \msg{auto}{3.4}{7.2}{1.9}{the prompt hook files \code{T-20261208-001}, under A, in your words}
+  \msg{auto}{0}{3.4}{2.9}{09:12 ``and keep the header row''}
+  \msg{auto}{3.4}{7.2}{3.4}{a short follow-up: joined to 001}
+  \msg{req}{3.4}{7.2}{4.6}{\code{working 001 "filter rows in export.py"}}
+  \msg{auto}{7.2}{10.6}{5.6}{09:30, B's next prompt: the hook shows A's open 001}
+  \msg{req}{3.4}{7.2}{6.6}{\code{done 001 "empty rows skipped; test passes"}}
+  \msg{req}{0}{7.2}{7.8}{\code{/seen T-20261208-001}}
+  \foreach \y/\n in {1.2/1, 1.9/2, 2.9/3, 3.6/4, 4.6/5, 5.6/6, 6.6/7, 7.8/8}{ \node[stp] at (-0.55,\y) {\n}; }
+  \node[note, anchor=west, text width=2.4cm, align=left] at (10.75,6.8) {B leaves the export alone and takes other work};
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+Steps 1 and 3 are your messages; 2, 4 and 6 happen by themselves; 5, 7 and 8 are commands. Session B never asked
+about A's work: the open entry was put in front of it with its next prompt.
+\par
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Core 4. The agent mesh \hfill\sreq}
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=1.6cm, fill=cfw] (a) at (0,0) {session A};
+  \node[box=1.6cm, fill=cfw] (b) at (2.4,0) {session B};
+  \node[box=1.6cm, fill=cfw] (c) at (4.8,0) {a subagent};
+  \node[draw=edge, fill=cstore, rounded corners=3pt, minimum width=6.4cm, minimum height=2.6cm] (db) at (2.4,-2.2) {};
+  \node[font=\tiny\bfseries, anchor=north west] at (db.north west) {\code{agent_mesh.sqlite3}, one per computer};
+  \foreach \x/\t in {-0.25/agents, 1.0/claims, 2.25/messages, 3.5/tasks, 4.75/events}{
+    \node[draw=edge!60, fill=white, font=\tiny, minimum width=1.1cm, inner sep=2pt] at (\x,-1.55) {\t};
+  }
+  \node[draw=accent, fill=white, font=\tiny\ttfamily, align=left, text width=5.9cm, inner sep=3pt] at (2.4,-2.6) {claim: file:src/export.py \ \ mode: write \ \ holder: A\\purpose: ``skip empty rows'' \ \ lease until 10:40 (45 min)};
+  \foreach \n in {a,b,c}{ \draw[req] (\n.south) -- (\n.south |- db.north); }
+  \node[note] at (2.4,-0.65) {\code{hello}, \code{claim}, \code{assert}, \code{pulse}, \code{send}, \code{bye}, \dots};
+  \node[box=6.2cm, fill=cfw] at (2.4,-4.2) {on this Mac a hook joins every subagent when it starts (its own id, its parent's, the digest) and, when it stops, says \code{bye} and frees its claims};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.4\textwidth}
+\small
+Sessions on one computer say what they are doing and \alert{claim} what they will change, in a small local
+database.
+\begin{itemize}
+  \item \code{hello} and \code{digest}: join, read who is doing what;
+  \item \code{claim} the narrowest file or topic, then \code{assert} it just before each write;
+  \item \code{pulse} renews the lease; \code{bye} releases everything;
+  \item \code{send}, \code{inbox}, \code{handoff}: messages, and work passed on with an explicit accept.
+\end{itemize}
+Agents do this because the installed \code{CLAUDE.md} tells them to: every step is on request, except a subagent's
+join and leave here. A main session joins by hand. The package does not wire this hook.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Core 4. Example: two sessions want the same file}
+\centering
+\begin{tikzpicture}[x=1.05cm, y=1cm]
+  \draw[auto] (0.9,-3.4) -- (12.4,-3.4) node[below left, note] {time};
+  \foreach \y/\who in {0/{session A}, -1.25/{session B}, -2.5/{session C}}{
+    \node[font=\scriptsize\bfseries, anchor=east] at (0.9,\y) {\who};
+    \draw[edge!30] (1,\y) -- (12.2,\y);
+  }
+  \fill[cdata, draw=edge] (1.4,-0.13) rectangle (7.0,0.13);
+  \foreach \x/\t in {1.4/{claim F: granted}, 3.1/{assert F, commit}, 4.9/{pulse: lease renewed}, 7.0/{release F}}{
+    \fill[accent] (\x,0) circle (2pt); \node[note, above] at (\x,0.15) {\t};
+  }
+  \fill[accent] (3.9,-1.25) circle (2pt);
+  \node[box=3.0cm, fill=cwarn, font=\tiny, inner sep=2pt, anchor=north] at (3.9,-1.4) {claim F: exit 3, ``held by A''. B messages A, takes another file, or waits};
+  \fill[cdata, draw=edge] (7.6,-1.38) rectangle (11.2,-1.12);
+  \fill[accent] (7.6,-1.25) circle (2pt); \node[note, above] at (7.6,-1.1) {claim F: granted};
+  \fill[cmem, draw=edge, dashed] (1.9,-2.63) rectangle (8.2,-2.37);
+  \fill[accent] (1.9,-2.5) circle (2pt); \node[note, above] at (1.9,-2.35) {claim G};
+  \node[text=accent, font=\small\bfseries] at (3.1,-2.5) {X};
+  \node[note, below] at (3.1,-2.65) {crashes, stops pulsing};
+  \node[note, below] at (8.2,-2.65) {45 minutes on: G is free again};
+  \node[stp] at (0.3,0.42) {1}; \node[stp] at (3.9,-0.85) {2}; \node[stp] at (6.5,-0.95) {3}; \node[stp] at (8.2,-2.05) {4};
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+\stepm{1} Session A claims F, here \code{src/export.py}. \stepm{2} A second claim on a held resource fails with exit code 3; there is no force flag.
+\stepm{3} After A releases, B's claim goes through. \stepm{4} A crashed agent stops renewing, so its claims expire by
+themselves (45 minutes is the default lease). Every step on this timeline is a command the agent runs; by itself the
+mesh only lets leases run out.
+\par
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Core 5. Surviving compaction: the compaction node \hfill\sauto}
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[mem, hit, text width=2.3cm] (n) at (2.6,-1.6) {\textbf{this compaction}\\session S, 14:05};
+  \node[mem, text width=2.0cm] (hub) at (2.6,0) {the compactions hub};
+  \node[mem, text width=2.0cm] (prev) at (-0.2,-0.4) {the previous one of session S, 11:40};
+  \node[mem, text width=2.0cm] (tsk) at (-0.2,-2.9) {session T's compaction on the same task};
+  \node[mem, text width=1.6cm] (m1) at (5.3,-0.8) {M1 pagination\_ off\_by\_one};
+  \node[mem, text width=1.6cm] (m3) at (5.3,-2.4) {M3 api\_cursor\_ pagination};
+  \foreach \t in {hub,prev,tsk,m1,m3}{ \draw[link] (n) -- (\t); }
+  \node[note, text width=1.6cm] at (5.3,-3.35) {the memories recall finds nearest};
+  \node[draw=edge, fill=cproj, rounded corners=2pt, font=\tiny, text width=5.8cm, align=left] at (2.5,-4.4) {saved as files: the full summary under \code{<rt>/brain_graph/compactions/<date>/}, and an anchor memory holding these \code{[[links]]}. The anchor gets no \code{MEMORY.md} line.};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.4\textwidth}
+\small
+Compaction drops detail (Part 1). The brain keeps each summary whole, as a node in the memory graph, linked to:
+\begin{itemize}
+  \item the session's previous compaction;
+  \item other sessions' compactions on the same checklist entries;
+  \item the hub of all compactions;
+  \item the memories nearest to it.
+\end{itemize}
+The links are \code{[[links]]}, so the dream turns them into graph edges the next time it rebuilds the graph, and a
+later recall can reach the summary.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Core 5. Example: one compaction, step by step}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=2.6cm, fill=cwarn] (s1) at (0,0) {the window nears its limit};
+  \node[box=2.6cm, fill=cfw] (s2) at (0,-1.25) {PreCompact hook};
+  \node[box=2.6cm, fill=cdata] (s3) at (0,-2.5) {the summary is written};
+  \node[box=2.6cm, fill=cfw] (s4) at (0,-3.75) {PostCompact hook};
+  \draw[auto] (s1) -- (s2); \draw[auto] (s2) -- (s3); \draw[auto] (s3) -- (s4);
+  \foreach \n/\k in {s1/1,s2/2,s3/3,s4/4}{ \node[stp, anchor=north east] at ($(\n.north west)+(-0.04,0)$) {\k}; }
+
+  \node[ctx, text width=4.4cm, minimum height=1.3cm, anchor=west] (c1) at (2.2,-1.25) {};
+  \node[ctxlbl] at (c1.north west) {context window, before};
+  \node[ctxline, text width=4.2cm, anchor=west] at ($(c1.west)+(0.1,0)$) {keep word for word: the open asks with their ids, commit ids, paths, claims held, the agent's id, the NEXT line};
+  \draw[auto] (s2) -- (c1);
+  \node[ctx, text width=4.4cm, minimum height=0.9cm, anchor=west] (c2) at (2.2,-2.75) {};
+  \node[ctxlbl] at (c2.north west) {context window, after};
+  \node[ctxline, text width=4.2cm, anchor=west] at ($(c2.west)+(0.1,0)$) {the summary, with that list in it};
+  \draw[auto] (s3) -- (c2);
+  \node[mem, text width=2.6cm] (nd) at (3.6,-4.1) {the compaction node and its links (previous slide)};
+  \draw[auto] (s4) -- (nd);
+
+  \node[box=3.6cm, fill=white, reqbox] (s5) at (9.6,0) {the agent rereads its NEXT line, its checklist entries and its mesh inbox, as \code{CLAUDE.md} asks};
+  \node[box=3.6cm, fill=cfw] (s6) at (9.6,-1.45) {it tries to stop with entries still open: the first such stop is sent back to them};
+  \node[box=3.6cm, offbox] (s7) at (9.6,-2.9) {the sweep for compactions no hook saw (subagents, Codex): \code{COMPACT_NO_SPAWN=1} keeps sessions from starting it};
+  \node[box=3.6cm, fill=cfw] (s8) at (9.6,-4.2) {the next dream turns the node's links into graph edges};
+  \foreach \n/\k in {s5/5,s6/6,s7/7,s8/8}{ \node[stp, anchor=north east] at ($(\n.north west)+(-0.04,0)$) {\k}; }
+  \draw[req] (c2.east) -| ($(s5.west)+(-0.6,0)$) -- (s5.west);
+  \draw[auto] (s5) -- (s6);
+  \draw[auto] (nd.east) -- (s8.west);
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+\stepm{6} is the \code{keep_working_after_compact} Stop hook; it acts on the first stop after a compaction only. The
+first prompt after a compaction is told the node's name. On this Mac a session also compacts itself when a turn closes
+a task at 150,000 tokens or more: a helper types \code{/compact} once your keyboard is still (Part 3).
+\par
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Core 6. Reflexes: what one is \hfill\sauto}
+\begin{columns}[T]
+\begin{column}{0.58\textwidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[draw=edge, fill=cmem!50, rounded corners=2pt, font=\tiny, text width=6.7cm, align=left, anchor=north west] (row) at (0,0) {%
+  \textbf{one row of \code{instincts.tsv}}\\[2pt]
+  \begin{tabular}{@{}ll@{}}
+  id & \code{delete_through_variable} \\
+  mode & \code{fire} (or \code{guide}, \code{carry}) \\
+  trigger & \code{rm -rf +"?[$][A-Z_]+} \quad (a regular expression) \\
+  gut & ``a delete through a variable: check it is set'' \\
+  sting & ``an empty variable once emptied the wrong folder'' \\
+  source & \code{[[rm_rf_empty_variable]]}, the memory it came from \\
+  charge, validity & how strong, how long it holds \\
+  \end{tabular}};
+  \node[box=2.0cm, fill=cmem] (seed) at (0.9,-2.75) {seed reflexes, shipped in code};
+  \node[box=2.0cm, fill=cmem] (lrn) at (3.4,-2.75) {learned ones, written by the dream};
+  \node[box=2.0cm, offbox] (offl) at (5.9,-2.75) {\code{instincts_off.txt}: one switched off};
+  \node[box=3.0cm, fill=cfw] (comp) at (2.15,-4.15) {compile: \code{instincts.tsv}, and \code{INSTINCTS.md}, the full list};
+  \draw[auto] (seed) -- (comp); \draw[auto] (lrn) -- (comp); \draw[off] (offl) |- (comp);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.39\textwidth}
+\scriptsize
+A \alert{reflex} is a short rule tied to a past mistake. Its trigger is matched against your prompt and against
+the input of tool calls that change things (Bash, Edit, Write, writing MCP tools).
+\begin{itemize}
+  \item at most 2 fire at once; on a prompt or a read-only command the scars about commands stay quiet, but for 10
+        safety scars;
+  \item after a fire the same reflex waits 30 minutes, then 2 hours, then up to 8 hours;
+  \item a \code{guide} cue (``this worked here before'') judged on point under a quarter of the time goes silent; a
+        \code{fire} scar is only ranked lower.
+\end{itemize}
+The dream (Core 8) writes learned reflexes and compiles the table. Here: 48 rows (40 \code{fire}, 6 \code{guide},
+2 \code{carry}) from 27 seed and 34 learned reflexes, 13 switched off; 138 fires in the last 24 hours.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Core 6. Example: one mistake, from memory to reflex to a fire}
+\centering
+\begin{tikzpicture}[x=0.88cm,y=1cm]
+  \node[box=2.7cm, fill=cwarn] (e1) at (0,0) {Monday: \code{rm -rf "$OUT"/*} runs with \code{OUT} empty};
+  \node[mem, text width=2.6cm] (e2) at (0,-1.5) {the agent files a memory: \code{rm_rf_empty_variable} (the scar)};
+  \node[box=2.7cm, fill=cfw] (e3) at (3.6,-1.5) {that night the dream's REM pass writes a reflex file to the inbox, with commands it must and must not fire on};
+  \node[box=2.7cm, fill=cfw] (e4) at (3.6,-3.35) {the dream's tail: merge, self-test against those commands, compile};
+  \node[draw=edge, fill=cmem!50, rounded corners=2pt, font=\tiny, text width=2.6cm, align=center] (e5) at (0,-3.35) {a row in \code{instincts.tsv}, trigger \code{rm -rf +"?[$][A-Z_]+}};
+  \draw[req] (e1) -- (e2); \draw[auto] (e2) -- (e3); \draw[auto] (e3) -- (e4); \draw[auto] (e4) -- (e5);
+
+  \node[box=2.9cm, fill=cproj] (f1) at (7.6,0) {Friday: the agent is about to run \code{rm -rf $CACHE_DIR/old}};
+  \node[box=2.9cm, fill=cfw] (f2) at (7.6,-1.5) {PreToolUse: \code{instinct_prime} matches the trigger};
+  \draw[auto] (f1) -- (f2);
+  \draw[auto] (e5.south) -- ++(0,-0.4) -| ($(f2.south)+(0.6,0)$);
+
+  \node[ctx, text width=3.4cm, minimum height=2.4cm, anchor=north west] (cw) at (9.55,0.45) {};
+  \node[ctxlbl] at (cw.north west) {context window};
+  \node[ctxline, text width=3.15cm] (l1) at ($(cw.north west)+(0.12,-0.12)$) {[reflex] a delete through a variable: check it is set. Scar: an empty variable once emptied the wrong folder. \code{[[rm_rf_empty_variable]]}; judged on point 7 of 9 times};
+  \node[ctxline, text width=3.15cm, below=1mm of l1.south west, anchor=north west] (l2) {[danger sense] slow down; check before an irreversible step};
+  \draw[auto] (f2.east) -- (l1.west |- f2.east);
+  \node[box=3.0cm, fill=cproj] (f3) at (11.25,-3.35) {the agent decides: echo the variable first, or go ahead; the reflex is then muted for a while};
+  \draw[auto] (cw.south) -- (f3.north);
+  \foreach \n/\k in {e1/1,e2/2,e3/3,e4/4,f1/5,f2/6}{ \node[stp, anchor=north east] at ($(\n.north west)+(-0.04,0)$) {\k}; }
+  \node[stp, anchor=north east] at ($(cw.north west)+(-0.04,-0.3)$) {7};
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+A reflex is a hint, not a verdict: the hook says how often this one was judged on point. Reflexes found by walking the
+reflex graph are only logged (shadow) while \code{graph_fire/ENABLED} is absent, as it is here. Two gates can turn a
+reflex into a one-time refusal of a tool call; they are armed, and no refusal is on record.
+\par
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Core 7. Checks before the agent stops \hfill\sauto}
+\centering
+\begin{tikzpicture}[x=1cm,y=0.88cm]
+  \node[box=2.2cm, fill=cproj] (m) at (0,0) {the agent writes its closing message};
+  \node[box=1.6cm, fill=cfw] (st) at (2.7,0) {Stop hooks read it};
+  \draw[auto] (m) -- (st);
+  \foreach \k/\y/\c/\h/\t in {
+     1/1.75/cwarn/{conscience, reality monitor, verify gate, the owner-contract check}/{may hold the stop \textbf{once}: trouble buried in the report, success claimed with errors unowned, a fix or a proof claimed with no check in the turn},
+    2/0.85/cwarn/{summary hook}/{holds every stop once for an eight-line summary: what it was told, what it has done (on at install, asked about)},
+    3/0.05/cwarn/{work clock}/{after ``work N hours'', holds stops until the time is up; a stop phrase ends it},
+    4/-0.7/cwarn/{fleet mailbox}/{a waiting local message becomes the next instruction (at most once in 30 minutes)},
+    5/-1.45/cwarn/{cluster, data and submission checks; the loop keeper}/{hold once each in their own case, such as cluster jobs running with nothing watching them},
+    6/-2.2/white/{money-figure, retraction and report guards}/{shadow: they log only},
+    7/-2.95/cproj/{co-reads, checkpoints, the checklist}/{bookkeeping; never holds a stop}}{
+    \node[draw=edge, fill=\c, rounded corners=2pt, font=\tiny\bfseries, text width=2.6cm, align=center, inner sep=2pt] (h\k) at (5.4,\y) {\h};
+    \node[font=\tiny, text width=5.3cm, align=left, anchor=west] at (6.85,\y) {\t};
+    \draw[auto, thin] (st.east) -- (h\k.west);
+  }
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+A \code{Stop} hook can answer \texttt{\{"decision": "block"\}} with a reason, and the agent goes back to work with that
+reason in its window. Most of these checks hold a stop once, then let it through; the work clock holds until its time is up.
+\par
+\end{frame}
+
+\begin{frame}[fragile]{Core 7. Example: a stop held once}
+\centering
+\begin{tikzpicture}[x=1cm,y=-0.68cm]
+  \foreach \x/\n in {0/the agent, 5.2/Stop hooks, 10.4/the context window}{
+    \node[draw=edge, fill=cfw, rounded corners=2pt, font=\scriptsize, minimum width=2.4cm, inner sep=2pt] at (\x,0) {\n};
+    \draw[edge!35] (\x,0.5) -- (\x,7.3);
+  }
+  \msg{auto}{0}{5.2}{1.2}{closing message: ``Fixed the export bug. Done.''}
+  \msg{auto}{5.2}{10.4}{2.2}{verify gate: block, ``a fix is claimed and no test ran in this turn''}
+  \msg{auto}{10.4}{0}{3.2}{the reason is now in front of the agent}
+  \msg{auto}{0}{5.2}{4.4}{runs the export test (it passes), then: ``Fixed; the export test passes.''}
+  \msg{auto}{5.2}{10.4}{5.4}{summary hook: ``give the eight-line summary first''}
+  \msg{auto}{0}{5.2}{6.6}{the summary; this stop goes through}
+  \foreach \y/\n in {1.2/1, 2.2/2, 3.2/3, 4.4/4, 5.4/5, 6.6/6}{ \node[stp] at (-0.5,\y) {\n}; }
+\end{tikzpicture}
+
+\smallskip
+\raggedright\footnotesize
+Each of these checks holds a given stop at most once, so the agent cannot be trapped in a loop. Conscience and the reality
+monitor are off while \code{/dont} has disconnected the session from the brain, or while the flag file
+\code{brain_offline/ALL.flag} exists (every session). The verify gate's one switch here, \code{verify_gate_SHADOW},
+would make it log only; it is absent.
+\par
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Core 8. The dream: one run, in order \hfill\sauto}
+\centering
+\begin{tikzpicture}[x=0.92cm,y=1cm]
+  \node[box=1.8cm, fill=cfw] (t) at (0,0) {launchd tick, every 15 minutes};
+  \node[draw=edge, fill=cstore, diamond, aspect=2.4, font=\tiny, inner sep=0.5pt, align=center] (g) at (2.55,0) {run\\now?};
+  \node[box=1.7cm, fill=cstore] (sn) at (5.0,0) {store snapshot (5 kept)};
+  \node[box=2.0cm, fill=cfw] (ag) at (7.65,0) {card pairs picked; the agenda written};
+  \node[box=2.6cm, fill=cmem] (rem) at (11.3,0) {REM: one headless Claude session, on Fable};
+  \draw[auto] (t) -- (g); \draw[auto] (g) -- node[above, note] {yes} (sn); \draw[auto] (sn) -- (ag); \draw[auto] (ag) -- (rem);
+  \node[note, text width=3.0cm, align=left, anchor=north] at (2.55,-0.62) {yes when: no \code{STOP} file; the clock between 23:00 and 05:59; you idle 30 minutes; the last complete dream 20 hours old (6 after one that failed)};
+  \node[note, text width=2.5cm, align=left, anchor=north] at (7.65,-0.62) {\code{DREAM_AGENDA.md}: recent work, pairs to link or dismiss, contradictions, stale items, a random replay};
+  \node[note, text width=3.1cm, align=left, anchor=north] at (11.3,-0.62) {\code{claude -p}, \code{dontAsk}, a fixed tool list; the memory folder copied first; works the whole agenda until a deadline (100 minutes here) and is resumed if it stops early};
+
+  \node[draw=edge, fill=cfw, rounded corners=3pt, text width=12.6cm, align=left, font=\tiny, anchor=north] (tail) at (6.0,-2.75) {%
+  \textbf{the tail, 85 mechanical steps}: merge the inboxes; card links checked by a second model and landed; the math
+  transport judge (Core 9); reflex self-test and compile; grow the association network; rebuild the edge files and the
+  memory graph; the word index and the meaning vectors; stale checklist asks; evaluations; hook liveness; commit the
+  memory folder to a local git history; \dots{} then ``dream cycle complete''.};
+  \draw[auto] (rem.east) -- ++(0.3,0) |- ($(tail.north east)+(-0.4,0.25)$) -- ($(tail.north east)+(-0.4,0)$);
+  \node[box=2.6cm, offbox, anchor=north west] at (0.0,-3.85) {\code{REM_OFF}: no REM (absent here)};
+  \node[box=4.6cm, offbox, anchor=north west] at (3.15,-3.85) {\code{DREAM_STEPS_OFF.txt}: a step off or report-only (here 3 off, 2 report-only)};
+  \node[box=2.4cm, offbox, anchor=north west] at (8.45,-3.85) {transport drafting: a tail step, flag absent};
+  \node[box=1.6cm, fill=white, reqbox, anchor=north west] at (11.4,-3.85) {\code{/dream}: now};
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+The \alert{dream} is where the brain learns: most of what the other features build up over a day is folded in here.
+\alert{REM} is the dream's one model session, named after the sleep phase; the \alert{tail} is plain scripts.
+\par
+\end{frame}
+
+\begin{frame}{Core 8. Example: what the 15-minute ticks said, 8 to 9 December}
+\centering
+\begin{tikzpicture}[x=0.84cm,y=1cm]
+  % 17:45 (8 Dec) = 0 ... 07:00 (9 Dec) = 13.25 hours; x = hours since 17:45
+  \fill[cdata!70] (5.25,-0.35) rectangle (12.25,1.6);
+  \node[font=\tiny\bfseries, text=cgreen, anchor=south] at (8.75,1.6) {the dream hours, 23:00 to 05:59};
+  \draw[auto] (0,0) -- (13.6,0);
+  \foreach \x/\l in {0.25/18:00, 2.25/20:00, 4.25/22:00, 6.25/00:00, 8.25/02:00, 10.25/04:00, 12.25/06:00}{
+    \draw[edge] (\x,0.07) -- (\x,-0.07); \node[font=\tiny, below] at (\x,-0.08) {\l};
+  }
+  % segments: start, end (hours since 17:45), colour, label row
+  \foreach \a/\b/\c/\y in {0.03/0.04/cfw/0.35, 0.12/0.13/cmem/0.35, 0.37/0.87/cproj/0.35, 1.0/5.12/white/0.35, 5.37/5.62/cproj/0.35, 5.87/6.37/cmem/0.35, 6.62/6.87/cproj/0.35, 7.12/7.62/cmem/0.35, 7.87/12.12/cproj/0.35, 12.37/13.12/white/0.35}{
+    \draw[edge, fill=\c] (\a,0.2) rectangle (\b+0.08,0.55);
+  }
+  \node[stp] at (0.04,1.0) {1};
+  \node[note, anchor=south west, text width=2.0cm, align=left] at (-0.4,1.15) {17:47 the 8 Dec dream ends};
+  \node[stp] at (3.0,0.9) {2};
+  \node[stp] at (5.5,0.9) {3};
+  \node[stp] at (6.1,0.9) {4};
+  \node[stp] at (10.0,0.9) {5};
+  \node[stp] at (12.75,0.9) {6};
+  % key
+  \node[draw=edge, fill=white, minimum width=3mm, minimum height=2mm, inner sep=0pt] at (0.2,-1.05) {};
+  \node[note, anchor=west] at (0.4,-1.05) {outside the hours};
+  \node[draw=edge, fill=cmem, minimum width=3mm, minimum height=2mm, inner sep=0pt] at (3.2,-1.05) {};
+  \node[note, anchor=west] at (3.4,-1.05) {you were active};
+  \node[draw=edge, fill=cproj, minimum width=3mm, minimum height=2mm, inner sep=0pt] at (6.0,-1.05) {};
+  \node[note, anchor=west] at (6.2,-1.05) {the last dream ended under 20 hours ago};
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\stepm{1} & The dream of 8 December ended at 17:47 (it had been started by hand at 15:43). \\
+\stepm{2} & The hours file was written at 18:44. From 18:45 to 22:52, 18 ticks stopped at the hour gate. \\
+\stepm{3}\,\stepm{4}\,\stepm{5} & Inside the hours, 28 ticks from 23:07 to 05:52: 6 found you at the keyboard in the last 30
+minutes, 22 found the last dream under 20 hours old. No dream ran that night. \\
+\stepm{6} & From 06:07 the hour gate again. The 20 hours ran out at 13:47 on 9 December, so the first tick that can start
+a dream is 23:07 that night, if you have been away 30 minutes. \\
+\end{tabularx}
+
+\smallskip
+\muted{\scriptsize The gates are tried in this order: \code{STOP}, the hours, your idle time, the last dream. Each tick
+writes one line to \code{nightly_dream.log}.}
+\par
+\end{frame}
+
+\begin{frame}{Core 8. Example: the REM session of 8 December, and its resumes}
+\centering
+\begin{tikzpicture}[x=0.075cm,y=1cm]
+  % minutes since 15:40; 15:40 = 0, 18:30 = 170
+  \draw[auto] (0,0) -- (172,0);
+  \foreach \m/\l in {0/15:40, 20/16:00, 50/16:30, 80/17:00, 110/17:30, 140/18:00, 170/18:30}{
+    \draw[edge] (\m,0.07) -- (\m,-0.07); \node[font=\tiny, below] at (\m,-0.08) {\l};
+  }
+  \draw[edge, fill=cfw] (3.3,0.25) rectangle (3.65,0.6);
+  \draw[edge, fill=cmem] (3.65,0.25) rectangle (115.95,0.6);
+  \node[font=\tiny, align=center] at (59.8,0.425) {one session on Fable: 1,254 turns, \$85.18, 60 memory files changed};
+  \draw[edge, fill=cmem!50] (115.95,0.25) rectangle (124.15,0.6);
+  \draw[edge!60] (120,0.6) -- (128,1.05);
+  \node[note, anchor=west, text width=1.45cm, align=left] at (128,1.05) {6 resumes, each brief; in all \$91.42, 61 memory files};
+  \draw[edge, fill=cfw] (124.15,0.25) rectangle (127.05,0.6);
+  \node[note, anchor=west] at (136,-0.95) {the tail, 3 minutes};
+  \draw[cred, thick, dashed] (153,-0.2) -- (153,1.4) node[above, font=\tiny, text=cred] {deadline 18:13};
+  \draw[cred, thick] (163,-0.2) -- (163,1.0) node[above, font=\tiny, text=cred] {kill 18:23};
+  \draw[ctxc, thick, dashed] (103.3,-0.2) -- (103.3,1.4) node[above, font=\tiny, text=ctxc, align=center] {the deadline now\\(100 minutes)};
+  \node[stp] at (3.5,0.95) {1}; \node[stp] at (60,0.95) {2}; \node[stp] at (114,0.95) {3}; \node[stp] at (132,-0.95) {4};
+\end{tikzpicture}
+
+\medskip
+\raggedright\footnotesize
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\stepm{1} & 15:43, the pre-steps (20 seconds), then the REM session starts. It is told to work the whole agenda, and given
+a deadline: then 150 minutes, now 100 (the file \code{REM_MINUTES}, 8 Dec 20:41). A watchdog kills it 10 minutes past. \\
+\stepm{2} & It worked for 112 minutes. The dreams of 1 to 7 December had each stopped after 15 to 28 minutes, 97 to 179
+turns and \$9.56 to \$16.20, with the agenda half done. \\
+\stepm{3} & A session that returns before its deadline is resumed in the same session, up to 6 times, unless under 15
+minutes remain. A resume that takes 3 turns or fewer and changes no memory ends it: ``nothing left to do''. \\
+\stepm{4} & 17:44 the tail; 17:47 ``dream cycle complete''. \\
+\end{tabularx}
+
+\smallskip
+\muted{\scriptsize If the Fable session ends on a transient error or produces nothing, the night is tried on Opus; if
+that too ends on a transient error, on Codex, OpenAI's coding agent (its switch \code{REM_CODEX_ARM_ON} is present
+here). \code{REM_EXTENDED_OFF} would go back to one 45-minute session; it is absent.}
+\par
+\end{frame}
+
+\begin{frame}{Core 8. The link step for memories: one memory, two pairs \hfill\sauto}
+\centering
+\begin{tikzpicture}[x=0.9cm,y=1cm]
+  \node[mem, text width=2.6cm, hit] (a) at (0,0) {memory A: a lesson about batch edits};
+  \node[mem, text width=2.6cm] (b) at (5.2,1.0) {memory B: a lesson about shared output files};
+  \node[mem, text width=2.6cm] (c) at (5.2,-1.0) {memory C: a lesson about file paths};
+  \draw[ulink=edge!40, dashed] (a) -- node[ekind, above, sloped] {AA 3.46} (b);
+  \draw[ulink=edge!40, dashed] (a) -- node[ekind, below, sloped] {AA 3.48} (c);
+  \foreach \y/\s in {2.0/n1, 1.6/n2, -1.6/n3, -2.0/n4}{ \node[circle, draw=edge!60, fill=cmem!40, inner sep=1.6pt] (\s) at (2.6,\y) {}; }
+  \draw[edge!45] (a) -- (n1) -- (b); \draw[edge!45] (a) -- (n2) -- (b);
+  \draw[edge!45] (a) -- (n3) -- (c); \draw[edge!45] (a) -- (n4) -- (c);
+  \node[note] at (2.6,2.35) {shared neighbours};
+  \node[stp] at (-1.55,0.55) {1};
+  \node[box=2.7cm, fill=cdata, anchor=west] (lk) at (7.0,1.0) {\textbf{related}: one \code{[[link]]} line, with a clause saying why, in one of the two};
+  \node[box=2.7cm, fill=cproj, anchor=west] (fe) at (7.0,-1.0) {\textbf{not related}: a row in \code{false_echoes.tsv}, with the reason; never offered again};
+  \draw[auto] (b) -- (lk); \draw[auto] (c) -- (fe);
+  \node[stp] at (6.85,1.55) {2}; \node[stp] at (6.85,-0.45) {2};
+  \node[box=2.7cm, fill=cfw, anchor=west] (gr) at (10.4,1.0) {the tail rebuilds the memory graph with the new link};
+  \draw[auto] (lk) -- (gr); \node[stp] at (10.25,1.55) {3};
+\end{tikzpicture}
+
+\smallskip
+\raggedright\footnotesize
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\stepm{1} & The agenda's section B lists pairs of memories that look related and have no link: pairs with many shared
+neighbours in the memory graph (scored by Adamic--Adar, AA: shared neighbours, the rarer the better), and pairs whose
+meaning vectors are close. \\
+\stepm{2} & The REM opens both memories and decides. It must judge at least 15 pairs, all of them if fewer. \\
+\stepm{3} & On 8 December section B of the agenda held 24 pairs. The REM wrote 12 links and recorded 15 false echoes. \\
+\end{tabularx}
+\par
+\end{frame}
+
+\begin{frame}{Core 8. The link step for cards: proposed, judged, checked, landed \hfill\sauto}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=2.4cm, fill=cfw] (p) at (0,0) {\code{card_links.py propose}, before the agenda};
+  \node[box=2.4cm, fill=cmem] (j) at (3.3,0) {the REM judges each pair (agenda section B2)};
+  \node[box=2.4cm, fill=cfw] (k) at (6.6,0) {in the tail: a second model checks each yes};
+  \node[box=2.2cm, fill=cstore] (l) at (9.8,0) {both agree: the link lands in the store};
+  \draw[auto] (p) -- node[above, note] {25} (j); \draw[auto] (j) -- node[above, note] {25 yes} (k); \draw[auto] (k) -- node[above, note] {24} (l);
+  \node[note, text width=2.4cm, anchor=north] at (0,-0.6) {up to 25 card pairs with no link, from the store's own connection finder, store opened read-only};
+  \node[note, text width=2.4cm, anchor=north] at (3.3,-0.6) {link, and which kind, or not; with a reason};
+  \node[note, text width=2.4cm, anchor=north] at (6.6,-0.6) {Opus, no tools, hooks off; sees both cards and the dream's reason};
+  \node[note, text width=2.2cm, anchor=north] at (9.8,-0.6) {\code{semantic_association} 0.4, or \code{depends_on} 0.55; ids kept for undo};
+
+  \node[card, text width=2.6cm, hit] (c1) at (1.0,-3.0) {Reduced recursion for robust star islands};
+  \node[card, text width=2.6cm] (c2) at (5.2,-2.45) {Piece renormalization by passes for robust star islands};
+  \node[card, text width=2.6cm] (c3) at (5.2,-3.6) {free inheritance for star islands};
+  \draw[link] (c1.east) -- (c2.west);
+  \draw[link, draw=offc, dotted, thick] (c1.east) -- (c3.west);
+  \node[note, anchor=west, text width=4.6cm, align=left] at (6.8,-2.45) {the dream: related (\code{semantic_association}); the check agreed: landed};
+  \node[note, anchor=west, text width=4.6cm, align=left] at (6.8,-3.6) {the dream: the first uses the second (\code{depends_on}); the check disagreed: not landed};
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+8 December, the first night: of 25 pairs the dream judged all 25 related. In the dream the check failed, because the
+checker session ran the brain's own hooks; after the fix (hooks off for the checker) it was run again by hand: it agreed
+on 24, and 24 links landed, 19 \code{semantic_association} and 5 \code{depends_on}. None has been retracted.
+\code{CARD_LINKS_OFF} would stop the step; it is absent.
+\par
+\end{frame}
+
+\begin{frame}{Core 8. Example: one night, for the earlier examples}
+\centering
+\begin{tikzpicture}[x=1cm,y=-0.56cm]
+  \node[box=2.2cm, fill=cmem] (r) at (0,3.6) {the REM session and the tail};
+  \foreach \y/\c/\t/\f in {
+    0/cmem/{the co-reads of M1, M3 and M6, folded at a stop during the day, enter the rebuilt memory graph}/{Core 1},
+    1.2/cmem/{\code{[[links]]} written since the last dream, the compaction node's among them, become graph edges}/{Cores 1, 5},
+    2.4/cmem/{the REM judges 15 or more unlinked memory pairs: a \code{[[link]]} or a false echo}/{Core 1},
+    3.6/cstore/{it judges up to 25 unlinked card pairs; a second model checks each yes before it lands}/{Core 2},
+    4.8/cmem/{the reflex for \code{rm_rf_empty_variable} is merged, self-tested and compiled}/{Core 6},
+    6.0/cstore/{the judge reads the day's memories: does one record a finished result? (Core 9)}/{Core 9},
+    7.2/cmem/{checklist entries left open too long are listed}/{Core 3},
+    8.4/cproj/{the word index and the meaning vectors catch up with the day's new memories}/{Core 1}}{
+    \node[draw=edge, fill=\c, rounded corners=2pt, font=\tiny, text width=7.4cm, align=left, inner sep=2.5pt, anchor=west] (i) at (3.0,\y) {\t};
+    \node[note, anchor=west] at (10.7,\y) {\f};
+    \draw[auto, thin] (r.east) -- (i.west);
+  }
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+What the next session sees of it (Core 11): the dream's reflection, the state of mind, open questions and
+predictions it wrote, and the reflexes in \code{instincts.tsv}.
+\par
+\end{frame}
+
+\begin{frame}{Core 8. What the dream and the jobs grow, and what reads it}
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[draw=edge, fill=cproj, rounded corners=3pt, minimum width=6.2cm, minimum height=2.3cm] (net) at (2.9,0) {};
+  \node[font=\tiny\bfseries, anchor=north west] at (net.north west) {the association network, \code{net.sqlite3}};
+  \node[circle, draw=edge, fill=cstore, font=\tiny, inner sep=1pt] (k1) at (0.8,0.15) {kw};
+  \node[circle, draw=edge, fill=cmem, font=\tiny, inner sep=1pt] (m) at (2.3,0.4) {mem};
+  \node[circle, draw=edge, fill=cproj, font=\tiny, inner sep=1pt] (p) at (3.6,-0.25) {prompt};
+  \node[circle, draw=edge, fill=cfw, font=\tiny, inner sep=1pt] (tl) at (5.0,0.25) {tool};
+  \draw[ulink] (k1) -- node[ekind, above] {co} (m); \draw[ulink] (m) -- node[ekind, right] {co} (p);
+  \draw[link] (p) -- node[ekind, below] {seq} (tl);
+  \node[note, anchor=south] at (2.9,-1.1) {3,378 nodes, 290,575 edges; grown in each dream};
+  \node[box=6.0cm, offbox] at (2.9,-1.6) {pattern completion: the code exists, no hook calls it};
+
+  \node[draw=edge, fill=cproj, rounded corners=3pt, minimum width=6.2cm, minimum height=0.9cm, anchor=north] (rg) at (2.9,-2.05) {};
+  \node[font=\tiny\bfseries, anchor=north west] at (rg.north west) {the reflex graph};
+  \node[note, anchor=north] at (2.9,-2.35) {reflexes and the actions near them; recalibrated each dream};
+  \node[box=6.0cm, fill=white, shadbox] at (2.9,-3.25) {its fires are logged only (no \code{graph_fire/ENABLED})};
+
+  \node[draw=edge, fill=cproj, rounded corners=3pt, minimum width=6.2cm, minimum height=0.9cm, anchor=north] (gb) at (2.9,-3.7) {};
+  \node[font=\tiny\bfseries, anchor=north west] at (gb.north west) {the use-grown graph store};
+  \node[note, anchor=north] at (2.9,-4.0) {built from what sessions did, by three jobs (Part 3)};
+  \node[box=6.0cm, fill=cfw] at (2.9,-4.9) {the membrane hook: up to 2 \code{[subconscious]} lines};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.41\textwidth}
+\scriptsize
+Three structures grow beside the memory graph.
+\begin{itemize}
+  \item The \alert{association network}: every keyword, memory, prompt and tool is one node, with edges learned from
+        what was used together and in sequence. Its recall of a past situation (pattern completion) is wired to no
+        hook.
+  \item The \alert{reflex graph}: reflexes it would fire from graph nearness go to a log (shadow).
+  \item The \alert{use-grown graph store}: its jobs ship off, and run on this Mac. Its \alert{membrane} hook adds up to
+        two \code{[subconscious]} lines on a prompt or a tool call: a memory it is reminded of, or where sessions
+        doing the same thing usually go next. At most 6 an hour; 15 printed since 6 December, 2 in the last day. \code{/dont} does not
+        silence it; only its own \code{STOP} file does.
+\end{itemize}
+Recall's graph lane walks only links between memories, but it reads them from a side file these jobs keep.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Core 9. Cards from memories: the pieces \hfill\sauto\,\soff}
+\centering
+\begin{tikzpicture}[x=0.87cm,y=1cm]
+  \node[mem, text width=2.0cm, minimum height=0.9cm] (m) at (0,0) {a memory that records a result};
+  % old path
+  \node[box=2.6cm, fill=cfw] (old) at (3.5,1.55) {rule-based transport, a job every 15 minutes};
+  \draw[auto] (m.north) |- (old.west);
+  \node[note, anchor=west, text width=3.4cm, align=left] at (5.45,1.55) {needs the memory marked as a result; 673 runs from 2 December to 9 December 16:52, none carried anything};
+  % new path
+  \node[box=2.1cm, fill=cfw] (j) at (3.3,0) {\textbf{judge}: Haiku, in the dream's tail};
+  \node[box=2.3cm, offbox] (d) at (6.6,0) {\textbf{drafter}: Opus, effort high, Fable advisor};
+  \node[draw=edge, fill=cdata, rounded corners=2pt, font=\tiny, text width=1.6cm, align=center] (b) at (9.5,0) {a draft bundle, \code{...-claude}\\\code{.json.pending}};
+  \node[box=1.8cm, fill=white, reqbox] (a) at (12.0,0) {\textbf{audit}: an independent agent};
+  \draw[auto] (m) -- (j); \draw[off] (j) -- node[above, note] {yes} (d); \draw[off] (d) -- (b); \draw[req] (b) -- (a);
+  \node[box=1.15cm, fill=cdata] (pass) at (10.3,-1.7) {PASS};
+  \node[box=1.15cm, fill=cmem] (fix) at (12.0,-1.7) {FIX};
+  \node[box=1.15cm, fill=cwarn] (fail) at (13.7,-1.7) {FAIL};
+  \draw[req] (a) -- (pass); \draw[req] (a) -- (fix); \draw[req] (a) -- (fail);
+  \node[box=2.4cm, fill=white, reqbox] (l) at (7.6,-2.9) {the \textbf{launcher} lands the bundle};
+  \node[card, text width=1.6cm, minimum height=0.8cm, font=\scriptsize] (s) at (4.3,-2.9) {cards in the store};
+  \draw[req] (pass.south) |- (l.east); \draw[req] (fix.south) |- node[below, note, pos=0.75] {the auditor's fixes applied} (l.east);
+  \draw[req] (l) -- (s);
+  \node[note, text width=1.4cm] at (13.7,-2.45) {not landed};
+  \node[note, text width=2.0cm, anchor=north] at (3.3,-0.6) {does it record a finished result? 2,500 characters each, 20 a session};
+  \node[note, text width=2.3cm, anchor=north] at (6.6,-0.6) {searches the store, writes up to 4 cards; no tools};
+\end{tikzpicture}
+
+\medskip
+\raggedright\scriptsize
+A \alert{draft} is a card written but not yet in the store; a \alert{bundle} is the file that carries drafts to the
+store, and the \alert{launcher} is the one program that writes bundles into it. An \alert{audit} is a second agent,
+with none of the writer's context, that reruns what it can and returns PASS, FIX (with the exact replacements) or FAIL.
+Since 10 December Claude's cards land at once, unaudited. \textbf{Status here:} the judge is a tail step behind \code{MATH_TRANSPORT_JUDGE_ON}
+(present since 9 Dec 01:40); the drafter's tail step waits for \code{MATH_TRANSPORT_DRAFT_ON} (absent), so drafting
+runs only by hand; audits and landing are asked for.
+\par
+\end{frame}
+
+\begin{frame}{Core 9. Example: one memory, from the judge to four cards}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[mem, text width=2.1cm, hit] (m) at (0,0) {a research project's memory, filed 1 Dec};
+  \node[box=1.7cm, fill=cfw] (j) at (2.75,0) {judge: yes};
+  \node[box=2.0cm, fill=cfw] (d) at (5.3,0) {4 drafts in 4 min, \$2.31};
+  \node[box=2.6cm, fill=white, reqbox] (a) at (8.5,0) {audit, with its own reruns};
+  \node[box=1.6cm, fill=cmem] (f) at (11.35,0) {4 of 4: FIX};
+  \draw[auto] (m) -- (j); \draw[req] (j) -- (d); \draw[req] (d) -- (a); \draw[req] (a) -- (f);
+  \foreach \n/\t in {j/{01:36}, d/{09:54}, a/{to 10:21}, f/{}}{ \node[note, anchor=south] at (\n.north) {\t}; }
+  \node[stp, anchor=north east] at ($(j.north west)+(-0.04,0)$) {1};
+  \node[stp, anchor=north east] at ($(d.north west)+(-0.04,0)$) {2};
+  \node[stp, anchor=north east] at ($(a.north west)+(-0.04,0)$) {3};
+
+  \node[card, text width=3.3cm] (c1) at (1.2,-2.0) {card 1: a result};
+  \node[card, text width=3.3cm] (c2) at (5.0,-2.0) {card 2: a second result};
+  \node[card, text width=3.3cm] (c3) at (1.2,-3.45) {card 3: an attempt};
+  \node[card, text width=3.3cm] (c4) at (5.0,-3.45) {card 4: a lemma};
+  \begin{scope}[on background layer]
+    \node[draw=accent!60, fill=accent!7, rounded corners=6pt, fit=(c1)(c2)(c3)(c4), inner sep=5pt] (pool) {};
+  \end{scope}
+  \node[font=\tiny\bfseries, text=accent, anchor=south west] at (pool.north west) {landed 10:25, one bundle};
+  \node[stp, anchor=north east] at ($(pool.north west)+(-0.04,0)$) {4};
+  \draw[req] (f.south) |- (pool.east);
+  \node[card, fill=white, text width=1.8cm] (o1) at (9.0,-2.2) {earlier cards on the same question};
+  \node[card, fill=white, text width=1.8cm] (o2) at (9.0,-3.4) {earlier cards of the project};
+  \draw[link] (pool.east |- o1) -- node[ekind, above] {13 links} (o1.west);
+  \draw[link] (pool.east |- o2) -- (o2.west);
+\end{tikzpicture}
+
+\raggedright\scriptsize
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\stepm{1} & The judge, run by hand at 01:36, read the memory and said it records a finished result. \\
+\stepm{2} & The drafter wrote four cards and the bundle, stamped as Claude's. (A second run at 09:59 drafted four other cards, never audited or landed.) \\
+\stepm{3} & The auditor reran the claims with its own code: an exact count against brute force on 600 random cases, 0 mismatches; every size the cards cover; the numbers by its own method; the project's own script; a search for duplicates, none. Its fixes: symbols used before they were defined, a reading the paper states outright, wrong authors on a cited theorem, a short card id. \\
+\stepm{4} & The bundle with the fixes landed: 4 cards and 13 links (1 \code{generalizes}, 2 \code{depends_on}, 10 \code{semantic_association}). \\
+\end{tabularx}
+\par
+\end{frame}
+
+\begin{frame}{Core 9. The first day, 9 December, in numbers}
+\centering
+\begin{tikzpicture}[x=2.75cm,y=1cm]
+  \foreach \i/\n/\t/\c in {
+    0/298/{memories judged by Haiku, \$0.15 in all}/cproj,
+    1/25/{judged yes: they record a finished result}/cdata,
+    2/17/{drafted, into 44 cards; 9 held (a card already said it), 2 failed}/cmem,
+    3/44/{drafts audited: 0 PASS, 39 FIX, 5 FAIL}/cmem,
+    4/39/{cards landed, in 15 bundles, all after the auditors' fixes}/cstore}{
+    \node[box=2.2cm, fill=\c, minimum height=2.0cm] (n\i) at (\i,0) {{\Large\textbf{\n}}\\[3pt]\t};
+  }
+  \foreach \a/\b in {0/1,1/2,2/3,3/4}{ \draw[auto] (n\a) -- (n\b); }
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\textbf{Drafting}: 17 memories gave 44 drafts, counted from the 7 audit reports; \$20.98 for the day, between 30
+seconds and 4 minutes a memory. Of the yeses, 9 were held because a card already said it and 2 runs failed (some
+memories came up more than once). Every draft passed the drafter's own checks (allowed fields only, no proof section, no number or
+id it was not given).
+\end{column}
+\begin{column}{0.46\textwidth}
+\textbf{Auditing}: not one draft was right as written. The 5 FAILs: 3 duplicated a card already in the store, 2
+recorded progress a later proof had overtaken. The FIXes were about wording and evidence: a claim broader than what was
+shown, evidence text gone stale, a number whose data file was not named.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Core 9. Landing after the audit: the new tool \hfill\soff}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=2.1cm, fill=white, reqbox] (au) at (0,0) {the auditor commits \code{VERDICTS.json} beside its report};
+  \node[box=2.1cm, offbox] (sc) at (2.75,0) {\code{scan}: every 15 minutes, in the transport job (proposed)};
+  \node[box=2.3cm, fill=white, reqbox] (ap) at (5.55,0) {\code{apply}: FIX pairs put in, FAIL drafts dropped, the bundle rebuilt};
+  \node[box=2.5cm, fill=white, reqbox] (ld) at (8.45,0) {\code{land}: label check, one ingest through the launcher, reviews recorded};
+  \node[card, text width=1.3cm, minimum height=0.8cm, font=\scriptsize] (st) at (10.95,0) {cards in the store};
+  \draw[req] (au) -- (sc); \draw[off] (sc) -- (ap); \draw[req] (ap) -- (ld); \draw[req] (ld) -- (st);
+  \node[stp, anchor=north east] at ($(au.north west)+(-0.04,0)$) {1};
+  \node[stp, anchor=north east] at ($(sc.north west)+(-0.04,0)$) {2};
+  \node[stp, anchor=north east] at ($(ap.north west)+(-0.04,0)$) {3};
+  \node[stp, anchor=north east] at ($(ld.north west)+(-0.04,0)$) {4};
+
+  \node[box=2.3cm, fill=cwarn] (fl) at (5.55,-1.75) {every entry FAIL: nothing built, the waiting bundle deleted};
+  \draw[req] (ap) -- (fl);
+  \node[draw=edge!60, fill=cmem!40, rounded corners=2pt, font=\tiny, text width=2.3cm, align=center] (fu) at (8.3,-1.75) {follow-ups (a missing card, a missing link) appended to a list; the tool drafts nothing};
+  \draw[req] (ld) -- (fu);
+  \node[draw=edge!60, fill=cmem!40, rounded corners=2pt, font=\tiny, text width=1.9cm, align=center] (gt) at (11.15,-1.75) {commit by path, the secret scan; a push only with \code{--push}};
+  \draw[req] (ld.south east) -- (gt.north west);
+\end{tikzpicture}
+
+\medskip
+\raggedright\scriptsize
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\stepm{1} & An audit brief beside the tool asks the auditor for a second file beside its report: per entry PASS, FIX with the exact replacements,
+or FAIL with the reason, and the checks commit that backs it. \\
+\stepm{2} & Nothing calls the scan yet. The proposal is one line in the 15-minute transport job, so the two writers of
+the store never overlap; it waits for your yes. Without the flag file \code{MATH_TRANSPORT_LAND_ON} (absent) the scan
+only reports what is waiting. \\
+\stepm{3}\,\stepm{4} & What was done by hand for the 15 bundles of 9 December, as one tool. It stops at the first failure
+with the stage and the reason, stands aside while an ingest, the memory transport or a dream runs, and resumes where it
+stopped. \\
+\end{tabularx}
+
+\smallskip
+\muted{\tiny Since 10 December the plain route is \code{ingest}, which lands a bundle as it is, Claude's entries marked
+unaudited; the route above stays for a bundle held back for an audit by choice. As of 9 December 18:05: in the brain and, since 17:16, in the package. Run by hand that evening on three bundles: 17:21, one card
+the audit passed as written; 17:26, three revised cards after \code{apply} put in one fix (the first try stood aside while the transport job ran, the
+rerun finished it); 17:56, two cards after 11 fixes. The tool queued the five follow-ups the audits raised: two cards since landed, one link
+closed under the ruling of 21 November, and a card and a link a session is drafting.}
+\par
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]{Core 10. The compute governor \hfill\sauto}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=2.4cm, fill=cfw] (gv) at (0,0) {the governor, every 20 seconds: CPU, load, memory, swap, disk, your idle time};
+  \node[draw=edge, fill=cstore, rounded corners=2pt, font=\tiny\ttfamily, align=left, text width=3.4cm] (js) at (3.9,0) {%
+\fhead{compute\_state.json}\\[2pt]
+\{\\
+\ \ "status": "ok",\\
+\ \ "mode": "owner\_present\_polite",\\
+\ \ \fhead{\mdseries\itshape and the measurements}\\
+\}};
+  \draw[auto] (gv) -- node[above, note] {writes} (js);
+  \node[note, anchor=south] at (3.9,-1.4) {the three modes};
+  \node[box=3.2cm, fill=cfw] (cs) at (8.6,1.0) {\code{compute_sense} hook: on \code{distress} or a warning, or a state file over 10 minutes old, puts the compute rules in front of the session};
+  \node[box=3.2cm, fill=cfw] (wk) at (8.6,-0.2) {the wake: shows the state};
+  \node[box=3.2cm, fill=cfw] (dm) at (8.6,-1.2) {the dream reads it};
+  \node[box=3.2cm, fill=white, reqbox] (ag) at (8.6,-2.4) {the agent, before heavy work: size it to the mode, run it under \code{nice}};
+  \draw[auto] (js.east) -- (cs.west); \draw[auto] (js.east) -- (wk.west); \draw[auto] (js.east) -- (dm.west);
+  \draw[req] (js.east) -- (ag.west);
+  \node[draw=edge!60, fill=cdata, font=\tiny, text width=3.3cm, align=left, rounded corners=2pt] at (3.9,-1.75) {\code{owner_away_open}: no input for 10 minutes; work may grow};
+  \node[draw=edge!60, fill=cmem, font=\tiny, text width=3.3cm, align=left, rounded corners=2pt] at (3.9,-2.45) {\code{owner_present_polite}: you are here; yield};
+  \node[draw=edge!60, fill=cwarn, font=\tiny, text width=3.3cm, align=left, rounded corners=2pt] at (3.9,-3.15) {\code{throttle}: distress, or saturated while you are here; scale down now};
+\end{tikzpicture}
+
+\medskip
+\raggedright\footnotesize
+The rule is that you come first: background work yields when you are at the keyboard. The governor only observes and
+publishes; it never renices, stops or kills anything. Acting on its state is up to each job and agent (the installed
+\code{CLAUDE.md} says how).
+\par
+\end{frame}
+
+\begin{frame}{Core 10. Guards that are always on, and health checks \hfill\sauto}
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+\centering
+\begin{tikzpicture}[x=0.82cm,y=1cm]
+  \node[box=1.6cm, fill=cproj] (tc) at (0,0) {a tool call};
+  \node[draw=edge, fill=cwarn, rounded corners=3pt, font=\tiny, text width=2.6cm, align=left] (gt) at (3.2,0) {\textbf{PreToolUse guards}\\a delete in the brain's data (an unlanded draft bundle may go, since 9 Dec)\\a full checkout of the brain's repository\\danger mode: four shapes, such as a phone-flood sender\\a launch above the effort cap\\public prose with an AI tell};
+  \node[box=1.4cm, fill=cdata] (ok) at (6.6,0.6) {runs};
+  \node[box=1.4cm, fill=cwarn] (no) at (6.6,-0.6) {refused, with the reason};
+  \draw[auto] (tc) -- (gt); \draw[auto] (gt.east) -- (ok.west); \draw[auto] (gt.east) -- (no.west);
+  \node[box=1.6cm, fill=cproj] (fl) at (0,-2.2) {a command fails};
+  \node[box=2.4cm, fill=cfw] (em) at (3.2,-2.2) {PostToolUse: the error monitor};
+  \node[ctx, text width=1.9cm, font=\tiny] (cw) at (6.6,-2.2) {stop, read what happened, fix it first};
+  \draw[auto] (fl) -- (em); \draw[auto] (em) -- (cw);
+  \node[box=2.4cm, fill=white, reqbox] (dc) at (1.0,-3.8) {\code{brain.py doctor}: one line per feature};
+  \node[box=2.6cm, fill=white, reqbox] (vi) at (4.4,-3.8) {\code{verify_install.py}: every hook on a realistic input};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.41\textwidth}
+\scriptsize
+A few guards are on in every install and are not asked about: the guards on the brain's own data and checkout,
+danger mode, the ghdata audit once that kit is set up, and the governor. On this Mac the secret scan before a push is
+a command the agent runs (\code{safe_push.py}), not a git hook.
+
+\medskip
+After a failed command, a hook asks the agent to stop and read what happened before building on it.
+
+\medskip
+Two commands report health on request: the doctor, and the install check (Part 4).
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Core 11. Example: what a new session sees before you type \hfill\sauto}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=1.6cm, fill=cfw] (ss) at (0,-0.2) {SessionStart hooks, and Claude Code itself};
+  \node[ctx, text width=11.0cm, minimum height=5.2cm, anchor=north west] (cw) at (1.2,0.45) {};
+  \node[ctxlbl] at (cw.north west) {context window, at the start of a session};
+  \draw[auto] (ss) -- (cw.west |- ss);
+  \foreach \i/\t/\f in {
+    0/{\code{MEMORY.md}: the newest 80 lines}/{Core 1},
+    1/{who the agent is, how you like to work}/{Core 1},
+    2/{the body: load, memory pressure; the compute state}/{Core 10},
+    3/{the waking check: did the dream run, are the files current}/{Core 8},
+    4/{the newest 6 memory lines}/{Core 1},
+    5/{the last dream's reflection; the state of mind}/{Core 8},
+    6/{open questions, curiosity, predictions}/{Core 8},
+    7/{the conscience's last reading}/{Core 7},
+    8/{the load-bearing reflexes, from \code{instincts.tsv}}/{Core 6}}{
+    \node[ctxline, text width=3.9cm, inner sep=1.5pt] at ($(cw.north west)+(0.15,-0.15-0.555*\i)$) {\t};
+    \node[note, anchor=north west] at ($(cw.north west)+(4.3,-0.2-0.555*\i)$) {\f};
+  }
+  \foreach \i/\t/\f in {
+    0/{where it was; up to three open intentions; where the partner is}/{wake text},
+    1/{in a project folder: the project's newest record}/{project wake},
+    2/{one line of encouragement}/{motivation},
+    3/{after a compaction: the state of a \code{/loop}}/{loop keeper},
+    4/{with your first prompt: open checklist entries, the fundamental hook (a line you chose at install), the working rules for this folder}/{Core 3, install}}{
+    \node[ctxline, text width=3.9cm, inner sep=1.5pt] at ($(cw.north west)+(5.55,-0.15-0.7*\i)$) {\t};
+    \node[note, anchor=north west] at ($(cw.north west)+(9.7,-0.2-0.7*\i)$) {\f};
+  }
+  \node[ctxline, offbox, text width=3.9cm, inner sep=1.5pt] at ($(cw.north west)+(5.55,-3.75)$) {messages from other computers};
+  \node[note, anchor=north west] at ($(cw.north west)+(9.7,-3.8)$) {Part 5, off};
+  \node[ctxline, offbox, text width=3.9cm, inner sep=1.5pt] at ($(cw.north west)+(5.55,-4.4)$) {the last job's readme};
+  \node[note, anchor=north west] at ($(cw.north west)+(9.7,-4.45)$) {switch off};
+\end{tikzpicture}
+
+\medskip
+\raggedright\footnotesize
+Waking up is where the other features meet; each line names the feature it comes from. On this Mac the dispatcher's
+own start list runs only after a compaction, so the checklist, that line and the rules come with the first prompt. The
+grey lines are off here: board messages need a board (Part 5), and the last job's readme has its own switch, which is off.
+\par
+\end{frame}
+
+\begin{frame}{A working day with the brain}
+\centering
+\begin{tikzpicture}[x=0.88cm,y=-0.53cm]
+  \foreach \x/\n in {0/you, 2.7/the agent, 5.4/hooks, 8.1/memories, 10.8/math store, 13.5/checklist}{
+    \node[draw=edge, fill=cfw, rounded corners=2pt, font=\scriptsize, minimum width=2.0cm, inner sep=2pt] at (\x,0) {\n};
+    \draw[edge!35] (\x,0.5) -- (\x,10.3);
+  }
+  \msg{auto}{5.4}{2.7}{1.2}{wake: memories, reflexes}
+  \msg{auto}{0}{2.7}{2.1}{a request}
+  \msg{auto}{5.4}{13.5}{3.0}{filed as an entry}
+  \msg{auto}{5.4}{2.7}{3.9}{one association line, a math block}
+  \msg{req}{2.7}{10.8}{4.8}{\code{math_recall}, then \code{--id}}
+  \msg{req}{2.7}{8.1}{5.7}{\code{brain.py recall}, \code{node}}
+  \msg{auto}{5.4}{2.7}{6.6}{a reflex fires before a risky step}
+  \msg{req}{2.7}{8.1}{7.5}{\code{remember} a decision}
+  \msg{req}{2.7}{13.5}{8.4}{\code{done}}
+  \msg{auto}{5.4}{2.7}{9.3}{a stop held once}
+  \draw[auto] (8.1,9.7) to[out=-20,in=20,looseness=5] node[right, note] {the dream, at night} (8.1,10.2);
+\end{tikzpicture}
+\par
+\end{frame}
+
+\section{Part 3. The additional features}
+% =====================================================================
+
+\begin{frame}{How the installer asks about a feature}
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[draw=edge, fill=cfw!60, rounded corners=2pt, font=\tiny, text width=3.3cm, align=left, anchor=north west] (row) at (0,0) {%
+  \textbf{a row of \code{features.json}}\\[2pt]
+  \code{id}: \code{summary_hook}\\
+  what it does\\
+  what can go wrong\\
+  the safer alternative, and whether it was tested\\
+  the maker's setting (\code{live})\\
+  the recommendation\\
+  its risk classes: 4\\
+  its switch (a flag file, a settings key, a job)};
+  \node[box=2.4cm, fill=white, reqbox] (iv) at (5.2,-0.45) {the interview: one feature at a time, in plain words};
+  \node[box=2.4cm, fill=cdata] (an) at (5.2,-1.85) {\code{answers.json}: \code{"summary_hook": "on"}};
+  \node[box=2.4cm, fill=cfw] (in) at (5.2,-3.25) {the install sets the switch};
+  \node[box=3.3cm, fill=white, reqbox, anchor=north west] (ch) at (0,-3.0) {later: \code{brain.py feature on|off <id>}, \code{feature list}};
+  \draw[req] (row.east |- iv) -- (iv); \draw[req] (iv) -- (an); \draw[auto] (an) -- (in);
+  \draw[req] (ch.east) -- (in.west);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.4\textwidth}
+\footnotesize
+Each additional feature is set the way the brain's maker runs it, for one person's work and machine. The
+installer goes through them one at a time and asks.
+
+\medskip
+\textbf{Risk classes}, marked on every row:
+\begin{enumerate}
+  \item skips a permission prompt;
+  \item starts Claude unattended, spending tokens;
+  \item sends data off the computer;
+  \item blocks a tool call or a stop;
+  \item deletes or moves files you would miss;
+  \item edits \code{~/.claude} or a project's CLAUDE.md.
+\end{enumerate}
+\muted{\scriptsize Rows marked \emph{not set up} are not asked; they wait for their own setup. In the tables that follow,
+\emph{here} is how the feature runs on this Mac on 9 December, and \emph{rec.} is the package's recommendation.}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Permissions and settings \hfill\sauto}
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\centering
+\resizebox{\linewidth}{!}{\begin{tikzpicture}[x=0.8cm,y=1cm]
+  \node[box=1.9cm, fill=cproj] (tc) at (0,0) {a tool call that would ask you};
+  \node[box=1.9cm, fill=cmem] (ask) at (6.5,0) {you are asked};
+  \draw[auto] (tc) -- (ask);
+  \node[box=2.6cm, fill=cfw] (h) at (2.8,-1.3) {a hook answers \emph{allow}: a firing reflex, a mailbox message};
+  \node[box=2.6cm, fill=cfw] (a) at (2.8,-2.55) {\code{auto} mode, and the dangerous-mode prompt skipped};
+  \node[box=2.6cm, fill=cfw] (l) at (2.8,-3.8) {a command on the allow list (8 here)};
+  \node[box=1.9cm, fill=cdata] (run) at (6.5,-2.55) {it runs, unasked};
+  \foreach \n in {h,a,l}{ \draw[auto] (tc.south) |- (\n.west); \draw[auto] (\n.east) -- (run.west); }
+\end{tikzpicture}}
+\end{column}
+\begin{column}{0.54\textwidth}
+\scriptsize
+\begin{tabularx}{\linewidth}{@{}>{\tiny}l>{\raggedright\arraybackslash}X ll@{}}
+\toprule
+id & what & here & rec. \\
+\midrule
+\code{hook_approvals} & a hook's allow skips the prompt; an allow on an irreversible-looking command is still dropped & on & off \\
+\code{auto_permission_mode} & \code{auto} mode and the skipped prompt & on & off \\
+\code{allowed_commands} & named commands run without asking & 8 & none \\
+\code{settings_merge} & the brain's hooks and env written into \code{~/.claude/settings.json} & merged & merge \\
+\bottomrule
+\end{tabularx}
+
+\medskip
+\small On this Mac all three ways around the prompt are in use. The package ships all three off.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Claude started with nobody watching}
+\centering
+\begin{tikzpicture}[x=1cm,y=-0.62cm]
+  \foreach \i/\st/\when/\what/\lim/\id/\rec in {
+    0/auto/{each dream}/{the REM pass: \code{claude -p}}/{\code{dontAsk}, a fixed tool list (\code{dream_dontask}, no switch)}/{rem_pass}/{on, on},
+    1/auto/{hourly}/{Haiku writes three plain questions per new memory}/{no tools; \$0.50 a call; 400 memories an hour}/{doc_expansion}/{on, on},
+    2/auto/{weekly, when idle}/{blind auditors on a sample of recent cards}/{\code{dontAsk}; \$6 each}/{audit_sample}/{on, ask},
+    3/off/{weekly, when idle}/{a read of the week's public writing for AI tells (a Windows job)}/{killed at 8 minutes; no dollar cap}/{humanness_check}/{off, ask},
+    4/auto/{a turn closes a task at 150k tokens}/{Terminal types \code{/compact} into the session (Mac)}/{waits for the session to go idle}/{compaction_typer}/{on, ask},
+    5/auto/{at login, after a crash}/{crashed sessions resumed}/{with permissions skipped; armed here, never fired}/{fleet_autorecover}/{on, off},
+    6/auto/{each dream, from 9 Dec}/{the transport judge: Haiku, one session a batch (Core 9)}/{no tools, hooks off; 2,500 characters a memory}/{(new)}/{on, --},
+    7/off/{by hand only}/{the transport drafter: Opus with a Fable advisor (Core 9)}/{at most 3 memories a night once on}/{(new)}/{off, --}}{
+    \node[font=\tiny, text width=2.1cm, align=right, anchor=east] at (2.2,\i*1.02) {\when};
+    \node[draw=edge, fill=cfw, rounded corners=2pt, font=\tiny, text width=3.7cm, align=left, inner sep=1.6pt, anchor=west, \st box] (w\i) at (2.35,\i*1.02) {\what};
+    \node[font=\tiny, text width=3.4cm, align=left, anchor=west] at (6.45,\i*1.02) {\lim};
+    \node[font=\tiny, anchor=west] at (10.0,\i*1.02) {\ecode{\id}};
+    \node[font=\tiny\bfseries, anchor=west] at (12.2,\i*1.02) {\rec};
+  }
+  \node[font=\tiny\bfseries, anchor=west] at (10.0,-0.8) {id};
+  \node[font=\tiny\bfseries, anchor=west] at (12.2,-0.8) {here, rec.};
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+Each of these spends tokens with nobody there (risk class 2), and sends memory or card text to the model provider, as
+any session does. In the package the hourly and weekly jobs ship off, so those features do not run, whatever their
+own switch says, until the job is turned on.
+\par
+\end{frame}
+
+\begin{frame}{Guards that can refuse a tool call \hfill\sauto}
+\begin{columns}[T]
+\begin{column}{0.38\textwidth}
+\centering
+\resizebox{\linewidth}{!}{\begin{tikzpicture}[x=0.78cm,y=1cm]
+  \node[box=1.8cm, fill=cproj] (tc) at (0,0) {a tool call};
+  \node[draw=edge, fill=cwarn, rounded corners=3pt, minimum width=1.4cm, minimum height=3.4cm, font=\tiny, align=center] (g) at (2.4,-1.3) {PreTool-\\Use};
+  \node[box=1.6cm, fill=cdata] (ok) at (4.8,0) {runs};
+  \node[box=1.6cm, fill=cwarn] (no) at (4.8,-1.3) {refused, with the reason};
+  \node[ctx, text width=1.6cm, font=\tiny] (fx) at (4.8,-2.6) {the corrected command, when there is one};
+  \draw[auto] (tc) -- (g.north west |- tc); \draw[auto] (g.north east |- ok) -- (ok);
+  \draw[auto] (g.east |- no) -- (no); \draw[auto] (no) -- (fx);
+\end{tikzpicture}}
+
+\medskip
+\raggedright\tiny
+The effort guard holds launched agents to high, while this Mac's own sessions run at xhigh (a setting, not a launch).
+\end{column}
+\begin{column}{0.6\textwidth}
+\scriptsize
+\begin{tabularx}{\linewidth}{@{}>{\tiny}l>{\raggedright\arraybackslash}X ll@{}}
+\toprule
+id & refuses & here & rec. \\
+\midrule
+\code{reflex_denies} & a call after its reflex was read past twice and tied to a recent failure, once & armed & ask \\
+\code{proof_deny} & a command certain to fail (a mangled path, a heredoc that does not compile), with the fix; at most 3 a session & shadow & shadow \\
+\code{voice_guard} & an edit of public prose with an AI-writing tell, naming the line & on & ask \\
+\code{effort_guard} & starting Claude at effort xhigh or max, or on Fable & on & ask \\
+\code{codex_profile_hooks} & a Codex launch with hooks turned off & on & on \\
+\code{gpu_refusal} & CUDA or diffusers work on the local GPU & on & off \\
+\bottomrule
+\end{tabularx}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Switches on the stop side \hfill\sauto}
+\begin{columns}[T]
+\begin{column}{0.4\textwidth}
+\centering
+\resizebox{\linewidth}{!}{\begin{tikzpicture}[x=0.85cm,y=1cm]
+  \node[box=1.9cm, fill=cproj] (m) at (0,0) {the agent tries to stop};
+  \node[box=1.6cm, fill=cfw] (s) at (2.7,0) {Stop hooks};
+  \node[box=1.6cm, fill=cdata] (go) at (5.0,0.6) {it stops};
+  \node[box=1.6cm, fill=cwarn] (bk) at (5.0,-0.6) {sent back, with a reason};
+  \draw[auto] (m) -- (s); \draw[auto] (s.east) -- (go.west); \draw[auto] (s.east) -- (bk.west);
+  \draw[auto] (bk.south) -- ++(0,-0.5) -| (m.south);
+\end{tikzpicture}}
+
+\medskip
+\raggedright\small
+Core 7 showed these at work. Here are their switches.
+\end{column}
+\begin{column}{0.57\textwidth}
+\scriptsize
+\begin{tabularx}{\linewidth}{@{}>{\tiny}l>{\raggedright\arraybackslash}X ll@{}}
+\toprule
+id & holds a stop when & here & rec. \\
+\midrule
+\code{stop_checks} & the closing message claims success with errors unowned, or a fix with no check & on & on \\
+\code{summary_hook} & always, once, for an eight-line summary & on & ask \\
+\code{keep_working_after_compact} & the first stop after a compaction with open entries & on & on \\
+\code{work_timer} & a timed ask's clock is still running & on & on \\
+\code{fleet_mailbox} & local mail waits (at most once in 30 minutes) & on & on \\
+\bottomrule
+\end{tabularx}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Background upkeep \hfill\sauto}
+\centering
+\begin{tikzpicture}[x=1cm,y=-0.55cm]
+  \draw[edge!40] (0,-0.4) -- (0,9.4);
+  \foreach \i/\st/\when/\what/\id in {
+    0/auto/{every 5 min}/{new transcript activity into the graph store's fast layer}/{graph_fast},
+    1/auto/{every 10 min}/{measures what makes the computer feel slow}/{slow_probe},
+    2/auto/{every 15 min}/{result memories become cards, by rule; 673 runs since 2 December carried nothing}/{math_transport},
+    3/auto/{hourly}/{transcripts into the graph store's touch events, and its learner}/{graph_capture},
+    4/auto/{hourly}/{a reminder of the delegation method to every agent's mesh inbox}/{high_broadcast},
+    5/auto/{about hourly}/{your recent prompts and their threads rebuilt (on a Mac by the dream job's tick)}/{owner_prompts_hourly},
+    6/auto/{every 3 hours}/{new memories into the meaning index, and the word index}/{embedding_refresh},
+    7/auto/{every 6 hours}/{the graph store rebuilt from all it captured}/{graph_build},
+    8/auto/{each dream}/{a store snapshot first; past the newest 5, deleted}/{store_snapshot_prune},
+    9/auto/{each dream}/{old memory-embedding generations past 6 deleted, after a publish that passed}/{embedding_generation_prune}}{
+    \node[font=\tiny, anchor=east] at (-0.15,\i) {\when};
+    \fill[accent] (0,\i) circle (1.5pt);
+    \node[draw=edge, fill=cfw, rounded corners=2pt, font=\tiny, text width=6.6cm, align=left, inner sep=1.8pt, anchor=west, \st box] at (0.25,\i) {\what};
+    \node[font=\tiny, anchor=west] at (7.4,\i) {\ecode{\id}};
+  }
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+All of these run on this Mac. In the package the timed jobs ship off (on a Mac the prompt layers ride the dream
+job's tick, as here); the two dream steps are on. The graph
+store is the use-grown graph of Core 8.
+\par
+\end{frame}
+
+\begin{frame}{Data that leaves the computer}
+\begin{columns}[T]
+\begin{column}{0.41\textwidth}
+\centering
+\begin{tikzpicture}[x=0.78cm,y=0.9cm]
+  \node[box=1.7cm, fill=cfw, minimum height=1.4cm] (pc) at (0,0) {this computer};
+  \node[box=2.3cm, fill=cproj] (gh) at (4.2,1.2) {private GitHub repositories, pushed after a secret scan};
+  \node[box=2.3cm, fill=cproj] (ph) at (4.2,-0.2) {your phone};
+  \node[box=2.3cm, fill=cproj] (cl) at (4.2,-1.4) {cloud storage};
+  \node[box=2.3cm, fill=cproj] (hb) at (4.2,-2.6) {a hub computer, over ssh};
+  \node[box=1.7cm, fill=cmem] (lg) at (0,-2.2) {a local git history};
+  \draw[req] (pc.east) -- (gh.west);
+  \draw[auto] (pc.north) |- node[above, note, pos=0.75] {backup, error graph} ($(gh.west)+(0,0.25)$);
+  \draw[auto] (pc.east) -- (ph.west);
+  \draw[off] (pc.east) -- (cl.west);
+  \draw[off] (pc.east) -- (hb.west);
+  \draw[auto] (pc) -- node[left, note] {each dream} (lg);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.55\textwidth}
+\scriptsize
+\begin{tabularx}{\linewidth}{@{}>{\tiny}l>{\raggedright\arraybackslash}X >{\tiny}l>{\tiny}l@{}}
+\toprule
+id & what goes out & here & rec. \\
+\midrule
+\code{memory_history} & each dream commits the memory folder; never pushed on a Mac & local & local \\
+\code{brain_pushes} & the brain's repositories, after the secret scan & on request & ask \\
+\code{push_notifications} & a line per finished task, to your phone & on & off \\
+\code{graph_release} & the graph store as a dated release & off & off \\
+\code{error_graph_upload} & closed error-graph sessions, daily & on & ask \\
+\code{local_backup} & \code{local/}, and \code{memory/} from its next run, encrypted, weekly & on & ask \\
+\code{disaster_backup} & a text snapshot and the encrypted store & off & not set up \\
+\code{fleet_board} & messages and task lists (Part 5) & off & not set up \\
+\code{coordination_hub} & claims and tasks across computers (Part 5) & off & not set up \\
+\bottomrule
+\end{tabularx}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Writing hooks, and hooks that ship off}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\centering
+\begin{tikzpicture}[x=0.78cm,y=1cm]
+  \node[box=1.9cm, fill=cproj] (e) at (0,0) {an edit, a command or a prompt};
+  \node[box=1.7cm, fill=cfw] (h) at (2.7,0) {writing hooks};
+  \node[ctx, text width=1.7cm, font=\tiny] (n) at (5.2,0.5) {a note: cite this, check that};
+  \node[box=1.8cm, fill=cwarn] (r) at (5.5,-1.0) {paper rules: they warn; an optional gate, absent here, can refuse};
+  \draw[auto] (e) -- (h); \draw[auto] (h.east) -- (n.west); \draw[auto] (h.east) -- (r.west);
+\end{tikzpicture}
+
+\smallskip
+\scriptsize
+\begin{tabularx}{\linewidth}{@{}>{\tiny}l>{\raggedright\arraybackslash}X l@{}}
+\toprule
+\code{paper_writing_hooks} & TeX, bibliographies and submissions against the writing rules; on here & ask \\
+\code{citation_hooks} & reminders about citing sources; warns only; on here & on \\
+\code{common_sense_hooks} & one plain question before a broad delete or a number too good; warns only; on here & on \\
+\bottomrule
+\end{tabularx}
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+\begin{tikzpicture}[x=0.9cm,y=-0.62cm]
+  \node[box=2.0cm, fill=cfw] (d) at (0,2.55) {the dispatch list};
+  \foreach \i/\t/\s/\a in {0/{graph membrane hook (\code{HOOK_ENABLED}): on here}/onbox/auto, 1/{math subagent adapter: on here, and on at install}/onbox/auto, 2/{live inbox (\code{HOOK_ON}): off}/offbox/off, 3/{project memory (\code{PROJECT_MEMORY_ON}): off}/offbox/off}{
+    \node[box=3.0cm, \s, anchor=west] (o\i) at (1.55,\i*1.7) {\t};
+    \draw[\a] (d.east) -- (o\i.west);
+  }
+  \node[box=3.0cm, fill=cfw, anchor=west] (w) at (1.55,6.9) {the math hook's ``search the store'' wrapper: in use here; the package wires the hook bare};
+\end{tikzpicture}
+
+\smallskip
+\raggedright\scriptsize
+The four on the dispatch list each sit behind a flag file; of these, the package's install writes only the adapter's flag.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Kits: set up later, one at a time}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=3.0cm, fill=white, reqbox] (k) at (0,0) {\code{brain.py kit setup <name>}: a short walk-through};
+  \foreach \i/\a/\n/\t in {
+    0/1.6/cluster/{numerics on a compute cluster: scripts up by git, jobs within a job-hour budget, data back by rsync; guard hooks refuse raw job control and remote deletes},
+    1/0.55/ghdata/{research data as checksummed shards in releases of a private data repository; the manifest stays with the code; a publish is audited first},
+    2/-0.5/lean/{check a proof step in Lean against Mathlib; a compiled theorem is a receipt, not a certificate of the prose},
+    3/-1.55/codex/{a Codex CLI session gets the brain's hooks: reflexes, the checklist, compaction nodes, the stop guard},
+    4/-2.6/gemini/{a Gemini CLI session gets the brain's lanes through one adapter},
+    5/-3.65/fleet/{a supervisor that keeps Codex threads you enrolled going, at most two at a time}}{
+    \node[draw=edge, fill=cdata, rounded corners=2pt, font=\scriptsize\bfseries, minimum width=1.5cm] (n\i) at (3.6,\a) {\n};
+    \node[font=\tiny, text width=7.4cm, align=left, anchor=west] at (4.5,\a) {\t};
+    \draw[req] (k.east) -- (n\i.west);
+  }
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+Feature ids: \code{cluster_kit}, \code{ghdata_kit}, \code{lean_kit}, \code{codex_kit}, \code{gemini_kit},
+\code{fleet_supervisor_kit}. Each ships \emph{not set up} until its own file is filled in.
+\par
+\end{frame}
+
+\begin{frame}{Skills, commands, and fix reports}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\textbf{Skills}: \code{/remember}, \code{/digest} (Core 2); for long jobs \code{agent-kickoff}, \code{brain-loop},
+\code{loop-writer}, \code{brain-orient}, \code{brain-github-storage}.
+
+\medskip
+\textbf{Commands}
+\begin{itemize}
+  \item \code{/checklist}, \code{/seen}: your task list (Core 3);
+  \item \code{/dream}: a dream now (Core 8);
+  \item \code{/dont}, \code{/connect}: work without the brain for a while, then reconnect;
+  \item \code{/high}: the delegation method for cheap worker agents;
+  \item \code{/install}: in the package folder (Part 4).
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+\begin{tikzpicture}[x=0.82cm,y=1cm]
+  \node[box=1.8cm, fill=cproj] (b) at (0,0) {the brain fixes a bug in its own files};
+  \node[box=2.3cm, fill=cfw] (s) at (3.0,0) {a report: home folder, names and secrets taken out};
+  \node[box=1.3cm, fill=cdata] (i) at (5.4,0) {a public issue};
+  \draw[auto] (b) -- (s); \draw[off] (s) -- (i);
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+\textbf{Fix reports} tell the package's maintainers. \code{brain.py fix-reports <mode>}: \code{off} (the default),
+\code{ask}, \code{auto} (at most three a day) or \code{collect} (kept until \code{brain.py report send}). Prompts, memories, cards and file contents never go
+in, and a report is printed exactly as it will be sent.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Every switch in the package, with its recommendation (1 of 2)}
+\scriptsize
+\begin{tabularx}{\textwidth}{@{}lXl@{\hspace{1.5em}}lXl@{}}
+\toprule
+id & feature & rec. & id & feature & rec. \\
+\midrule
+\code{hook_approvals} & hooks approving calls & off & \code{stop_checks} & checks on closing message & on \\
+\code{auto_permission_mode} & auto permission mode & off & \code{reflex_denies} & reflexes that refuse & ask \\
+\code{allowed_commands} & allowed commands & none & \code{proof_deny} & refuse proven failures & shadow \\
+\code{nightly_dream} & the dream & on & \code{voice_guard} & writing check & ask \\
+\code{rem_pass} & the dream's REM pass & on & \code{effort_guard} & effort and model cap & ask \\
+\code{dream_dontask} & REM in dontAsk mode & on & \code{codex_profile_hooks} & Codex keeps hooks & on \\
+\code{fleet_autorecover} & session recovery & off & \code{gpu_refusal} & refuse local GPU & off \\
+\code{fleet_resume_skip_permissions} & skip prompts on resume & off & \code{fleet_mailbox} & fleet mailbox & on \\
+\code{audit_sample} & weekly blind audit & ask & \code{memory_history} & memory history & local \\
+\code{doc_expansion} & memory questions & on & \code{brain_pushes} & pushing repositories & ask \\
+\code{compaction_typer} & compact at task end & ask & \code{push_notifications} & notifications & off \\
+\code{math_transport} & math transport & on & \code{graph_release} & graph release & off \\
+\code{store_snapshot_prune} & store snapshots & on & \code{fleet_board} & cross-computer board & not set up \\
+\code{embedding_generation_prune} & old embeddings & on & \code{coordination_hub} & cross-computer hub & not set up \\
+\code{settings_merge} & hooks into settings & merge & \code{disaster_backup} & disaster backup & not set up \\
+\code{summary_hook} & summary before stop & ask & \code{error_graph_upload} & error-graph upload & ask \\
+\code{keep_working_after_compact} & back to work & on & \code{local_backup} & weekly backup & ask \\
+\code{work_timer} & work clock & on & & & \\
+\bottomrule
+\end{tabularx}
+\par
+\end{frame}
+
+\begin{frame}{Every switch in the package, with its recommendation (2 of 2)}
+\scriptsize
+\begin{tabularx}{\textwidth}{@{}lXl@{\hspace{1.5em}}lXl@{}}
+\toprule
+id & feature & rec. & id & feature & rec. \\
+\midrule
+\code{cluster_kit} & cluster kit & kit & \code{humanness_check} & weekly writing check & ask \\
+\code{ghdata_kit} & ghdata kit & kit & \code{embedding_refresh} & recall refresh & on \\
+\code{lean_kit} & Lean kit & kit & \code{owner_prompts_hourly} & prompt layers & on \\
+\code{codex_kit} & Codex hooks kit & kit & \code{paper_writing_hooks} & paper writing & ask \\
+\code{gemini_kit} & Gemini hooks kit & kit & \code{citation_hooks} & citation & on \\
+\code{fleet_supervisor_kit} & fleet supervisor & kit & \code{common_sense_hooks} & common sense & on \\
+ & & & \code{dream_extended} & the extended dream & on \\
+ & & & \code{card_links} & the dream's card links & on \\
+\bottomrule
+\end{tabularx}
+
+\medskip
+\footnotesize
+\textbf{Scheduled jobs.} Core and on: \code{dream}, \code{governor}, \code{recall_keeper}. Off unless you turn them on:
+\code{embedding_refresh}, \code{math_transport}, \code{graph_fast}, \code{graph_capture}, \code{graph_build},
+\code{doc_expand}, \code{slow_probe}, \code{high_broadcast}, \code{fleet_autorecover}, \code{audit_sample},
+\code{owner_prompts_hourly}, \code{humanness_check}; not set up: \code{error_graph_upload}, \code{local_backup}.
+On this Mac 16 jobs are loaded: the three core ones, the first ten of the off list, the two not set up, and a cluster
+watcher the package does not have. The prompt layers ride the dream job's tick here; the writing check is a Windows job.
+
+\medskip
+\muted{\small A job left off never runs, and a feature that lives inside it (the recall refresh, the memory questions,
+the prompt layers) does not run either, whatever its own switch says. The math transport is the exception: with its
+job off, the installer hands it back to the dream. The installer says so when it asks, and \code{brain.py doctor} says
+how to turn a job on.}
+\par
+\end{frame}
+
+\section{Part 4. Installing your own brain}
+% =====================================================================
+
+\begin{frame}{Before you start}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=2.5cm, fill=cfw, minimum height=1cm] (pc) at (0,0) {a Mac or a Windows computer};
+  \foreach \i/\a/\c/\t in {0/1.4/cdata/{Python 3.11 or newer}, 1/0.45/cdata/{git (2.45 or newer is asked for; nothing checks it)}, 2/-0.5/cdata/{Claude Code, logged in}, 3/-1.45/white/{the GitHub CLI \code{gh}, logged in (for the cards)}, 4/-2.4/white/{\code{psutil}, \code{pymupdf} (optional)}}{
+    \node[box=2.6cm, fill=\c] (r\i) at (3.6,\a) {\t};
+    \draw[auto] (r\i.west) -- (pc.east);
+  }
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\small
+\begin{itemize}
+  \item The \code{python3} that macOS ships is 3.9: too old for the math store.
+  \item \code{gh} downloads the cards, and is used for private copies of the brain's repositories, fix reports,
+        and the kits that use GitHub.
+  \item \code{psutil} serves the Lean and fleet kits; \code{pymupdf} lets the paper-writing hooks read a compiled
+        PDF. The doctor names either one when it is missing.
+\end{itemize}
+The installer itself installs no Python module.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{The install, start to finish}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=2.3cm, fill=white, reqbox] (in) at (0,0) {\code{/install} in the package folder};
+  \node[box=2.3cm, fill=cfw] (iv) at (3.3,0) {the interview: one question at a time};
+  \node[box=2.3cm, fill=cdata] (an) at (6.6,0) {\code{answers.json}, written as you go};
+  \node[box=2.3cm, fill=cstore] (dr) at (9.9,0) {the dry run: the plan, nothing written};
+  \node[box=2.3cm, fill=cwarn] (ap) at (9.9,-2.0) {\code{--apply}: the install, with a backup of each file it changes};
+  \node[box=2.3cm, fill=white, reqbox] (cd) at (6.6,-2.0) {the cards: \code{brain.py cards install}};
+  \node[box=2.3cm, fill=white, reqbox] (ck) at (3.3,-2.0) {the checks: \code{brain.py doctor}, \code{verify_install.py}};
+  \draw[req] (in) -- (iv); \draw[req] (iv) -- (an); \draw[req] (an) -- (dr);
+  \draw[req] (dr) -- node[right, note] {your yes} (ap);
+  \draw[req] (ap) -- (cd); \draw[req] (cd) -- (ck);
+  \draw[req] ([xshift=5mm]iv.north) .. controls +(60:0.9) and +(120:0.9) .. node[above, note] {interrupted? it resumes here} ([xshift=-5mm]iv.north);
+  \node[note, text width=3.0cm, align=left, anchor=north west] at (-1.15,-1.45) {The interview asks: your system; where the brain lives; your projects folder; what it calls you; which jobs run; private GitHub copies; notifications; fix reports; the risky features one by one; the fundamental hook (what every session is reminded of); a few questions about you; which folders to register.};
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+Every step here is on request: nothing is written until you have read the dry run and said yes. Without Claude Code,
+copy \code{answers.example.json} to \code{answers.json}, edit it, and run the same two commands.
+\par
+\end{frame}
+
+\begin{frame}[fragile]{The commands}
+\begin{Verbatim}[fontsize=\scriptsize]
+git clone https://github.com/<owner>/brain-for-all && cd brain-for-all
+claude                                                 # then type /install
+python3 installer/install.py answers.json              # the plan, nothing written
+python3 installer/install.py answers.json --apply      # the install
+gh release download cards-v1 -R <this repository> -p bfa-cards-v1.tar.gz
+python3 <brain>/brain.py cards install bfa-cards-v1.tar.gz
+python3 <brain>/brain.py doctor
+python3 tests/install/verify_install.py
+\end{Verbatim}
+\small
+\begin{itemize}
+  \item The plan shows the brain folder, the number of files, and all it writes outside it: \code{settings.json} and
+        the scheduled jobs. A dated backup is kept of any file that already exists.
+  \item Three settings are added only where you have none of your own: \code{autoCompactWindow} 300000,
+        \code{advisorModel} fable, \code{promptSuggestionEnabled} false.
+  \item On Windows type \code{python} for \code{python3}.
+\end{itemize}
+\par
+\end{frame}
+
+\begin{frame}{What has to be true for ``automatic'' to hold}
+\centering
+\begin{tikzpicture}[x=0.92cm,y=1cm]
+  \node[box=2.6cm, fill=cdata] (a1) at (0,0) {\code{settings_merge} answered \emph{merge}};
+  \node[box=2.6cm, fill=cfw] (a2) at (3.5,0) {the hooks are in \code{~/.claude/settings.json} (old file backed up)};
+  \node[box=2.4cm, fill=cfw] (a3) at (7.0,0) {the dispatcher is armed at install};
+  \node[box=2.6cm, fill=cfw] (a4) at (10.5,0) {hooks run; flagged ones only if their flag exists};
+  \draw[auto] (a1) -- (a2); \draw[auto] (a2) -- (a3); \draw[auto] (a3) -- (a4);
+  \node[box=2.6cm, offbox] (b1) at (0,-1.5) {answered off, or \code{merge_settings: false}};
+  \node[box=3.4cm, fill=white, reqbox] (b2) at (3.9,-1.5) {written to \code{settings.hooks.generated.json}; you merge it by hand};
+  \draw[off] (b1) -- (b2);
+
+  \node[box=2.6cm, fill=cdata] (j1) at (0,-3.3) {a job answered on};
+  \node[box=2.6cm, fill=cfw] (j2) at (3.5,-3.3) {its file written (\code{~/Library/LaunchAgents} on a Mac)};
+  \node[box=2.4cm, fill=cfw] (j3) at (7.0,-2.85) {\code{load_jobs: true}: started now};
+  \node[box=2.4cm, fill=cproj] (j4) at (7.0,-3.85) {otherwise: when the system next reads that folder, usually at login};
+  \node[box=2.6cm, offbox] (j5) at (10.5,-3.3) {a job answered off: listed in \code{local/scheduler/off}, never runs};
+  \draw[auto] (j1) -- (j2); \draw[auto] (j2.east) -- (j3.west); \draw[auto] (j2.east) -- (j4.west);
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+The example answers file sets \code{merge_settings} to false: installed from it as it stands, no hook runs until you merge
+the generated file. Answer \emph{merge} in the interview for the hooks to work at once.
+\par
+\end{frame}
+
+\begin{frame}[fragile]{After the install}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \draw[auto] (0,0) -- (6.0,0) node[below left, note] {days of use};
+  \foreach \x/\t/\c in {0.2/{install: no memories, no reflexes, empty graphs}/cproj, 1.9/{memories from the first session}/cmem, 3.6/{reflexes after the first dreams}/cmem, 5.3/{the association network after a few days}/cmem}{
+    \fill[accent] (\x,0) circle (2pt);
+    \node[draw=edge!60, fill=\c, rounded corners=2pt, font=\tiny, text width=1.45cm, align=center, anchor=south] at (\x,0.2) {\t};
+  }
+\end{tikzpicture}
+
+\medskip
+\begin{Verbatim}[fontsize=\scriptsize]
+brain.py feature list
+brain.py feature on  <id>
+brain.py feature off <id>
+brain.py kit setup <name>
+\end{Verbatim}
+\end{column}
+\begin{column}{0.46\textwidth}
+\small
+\textbf{Trying it first} (Mac): install into one folder that acts as home, with no jobs loaded and no pushes:
+\begin{Verbatim}[fontsize=\scriptsize]
+python3 installer/sandbox.py testing_install install
+python3 installer/sandbox.py testing_install verify
+\end{Verbatim}
+\textbf{Uninstalling}
+\begin{Verbatim}[fontsize=\scriptsize]
+python3 installer/install.py --uninstall <brain> --apply
+\end{Verbatim}
+It stops the brain's jobs, takes its hooks out of your settings (a backup first) and removes what it installed. Your
+memories, your cards and any file you edited are kept.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\section{Part 5. One project, two computers}
+% =====================================================================
+
+\begin{frame}{The problem}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}[x=0.9cm,y=1cm]
+  \node[box=2.3cm, fill=cfw, minimum height=1.5cm] (a) at (0,0) {computer A\\its memories, checklist, mesh claims};
+  \node[box=2.3cm, fill=cfw, minimum height=1.5cm] (b) at (4.2,0) {computer B\\its memories, checklist, mesh claims};
+  \node[box=2.0cm, fill=cproj] (r) at (2.1,-2.3) {the project on GitHub};
+  \draw[req] (a) -- node[left, note] {git} (r); \draw[req] (b) -- node[right, note] {git} (r);
+  \draw[edge!45, thin] (a) -- node[above, note] {nothing else} (b);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\small
+One project, worked on from a laptop and a desktop, each with Claude Code and its own brain. With git alone:
+\begin{itemize}
+  \item what A learned on Monday, B does not know on Tuesday;
+  \item both edit the same file, and one overwrites the other;
+  \item a job asked of A is started again on B;
+  \item a message for ``all my agents'' reaches one computer;
+  \item mesh claims stop at the edge of each computer.
+\end{itemize}
+Plain Claude Code has no answer for any of these.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{What crosses between the computers, and through what}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=2.5cm, fill=cfw, minimum height=3.3cm] (a) at (0,0) {\textbf{computer A}\\[2pt]its own brain\\its mesh (local claims)\\its checklist\\its math store};
+  \node[box=2.5cm, fill=cfw, minimum height=3.3cm] (b) at (10.4,0) {\textbf{computer B}\\[2pt]its own brain\\its mesh (local claims)\\its checklist\\its math store};
+  \node[box=3.8cm, fill=cproj] (code) at (5.2,1.15) {project repository (private): code, notes, the project's CLAUDE.md};
+  \node[box=3.8cm, fill=cmem] (mem) at (5.2,0) {memory repository (private): memory files};
+  \node[box=3.8cm, fill=cstore] (board) at (5.2,-1.15) {board repository (private): messages, each computer's tasks};
+  \foreach \n in {code,mem,board}{ \draw[req, <->] (a.east |- \n) -- (\n); \draw[req, <->] (b.west |- \n) -- (\n); }
+  \node[note, text width=3.4cm] at (2.35,-2.1) {git pull and push;\\\code{memory_push}, \code{memory_pull};\\\code{fleet_board.py}};
+  \node[note, text width=3.6cm] at (8.0,-2.1) {the board also arrives by itself: a hook shows new messages};
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+Each computer keeps its own brain. Three private GitHub repositories carry what is shared, each with its own tool and
+rule. Claims stay local; across computers, ownership is split by branch and path and announced on the board. The math
+stores are not synced: each has one writer, so a result both need as a card is committed to the project and each brain
+lands its own card from it.
+\par
+\end{frame}
+
+\begin{frame}[fragile]{Step 1. One brain on each computer, one set of addresses}
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=2.0cm, fill=cfw] (a) at (0,0) {laptop: \code{env} block};
+  \node[box=2.0cm, fill=cfw] (b) at (0,-2.2) {desktop: \code{env} block};
+  \node[box=2.1cm, fill=cmem] (m) at (3.4,0) {\code{<you>/brain-memories}};
+  \node[box=2.1cm, fill=cstore] (bd) at (3.4,-2.2) {\code{<you>/brain-board}};
+  \draw[req] (a) -- (m); \draw[req] (a) -- (bd); \draw[req] (b) -- (m); \draw[req] (b) -- (bd);
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+Install the brain on both, with the same \code{gh_owner} and \code{gh} logged in on both. Each computer gets a short
+name of its own; both name the same two repositories.
+\end{column}
+\begin{column}{0.53\textwidth}
+In each computer's \code{~/.claude/settings.json}; Claude Code hands these to every session and every command it runs:
+\begin{Verbatim}[fontsize=\scriptsize]
+"env": {
+  "FLEET_COMPUTER":      "laptop",
+  "FLEET_BOARD_REPO":    "<you>/brain-board",
+  "BRAIN_MEMORY_REPO":   "<you>/brain-memories",
+  "BRAIN_MEMORY_FOLDER": "memory"
+}
+\end{Verbatim}
+Create the two repositories once, private:
+\begin{Verbatim}[fontsize=\scriptsize]
+gh repo create <you>/brain-board --private --add-readme
+gh repo create <you>/brain-memories --private --add-readme
+\end{Verbatim}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}[fragile]{Step 2. The project on both computers}
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=2.2cm, fill=cproj] (gh) at (1.6,0) {\code{<you>/<project>} on GitHub};
+  \node[box=1.9cm, fill=cfw] (a) at (0,-1.7) {A: the folder, anywhere};
+  \node[box=1.9cm, fill=cfw] (b) at (3.2,-1.7) {B: a clone, anywhere};
+  \draw[req] (a) -- node[left, note] {push} (gh); \draw[req] (gh) -- node[right, note] {clone} (b);
+  \node[box=1.9cm, fill=cdata] (pa) at (0,-3.3) {\code{projects.json} row, id \code{fit}};
+  \node[box=1.9cm, fill=cdata] (pb) at (3.2,-3.3) {\code{projects.json} row, id \code{fit}};
+  \draw[req] (a) -- (pa); \draw[req] (b) -- (pb);
+  \draw[ulink=edge!60] (pa) -- node[above, note] {same id} (pb);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.53\textwidth}
+\begin{Verbatim}[fontsize=\scriptsize]
+# once, on computer A, in the project folder
+git init -b main
+git add README.md && git commit -m "Initial commit"
+gh repo create <you>/<project> --private --source . --push
+# on computer B
+git clone https://github.com/<you>/<project>
+\end{Verbatim}
+\small
+Register the folder on \emph{each} computer under the \emph{same} id: a row in \code{projects.json} with \code{id},
+\code{roots}, \code{record} and \code{active}. The folders may sit in different places; the id ties them. The
+project's record is a memory named after the id (\code{<id>_YYYY_MM_DD}), so once memories travel (step 4) both computers wake into the newest
+one: the project-wake hook, wired at session start by every install, names it (Core 11). Keep the
+project's own \code{CLAUDE.md} in the repository so both read the same instructions.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}[fragile]{Step 3. Git discipline: never fight over a file}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \draw[edge, very thick] (0,0) -- (6.2,0) node[right, font=\tiny] {main};
+  \foreach \x in {0.3,5.8}{ \fill[edge] (\x,0) circle (2.2pt); }
+  \draw[accent, thick] (0.3,0) to[out=60,in=180] (1.4,0.9) -- (3.8,0.9) to[out=0,in=120] (5.8,0);
+  \foreach \x in {1.6,2.6,3.6}{ \fill[accent] (\x,0.9) circle (2pt); }
+  \node[font=\tiny, text=accent, anchor=south] at (2.6,1.0) {laptop/fit-data};
+  \draw[ctxc, thick] (0.3,0) to[out=-60,in=180] (1.4,-0.9) -- (4.4,-0.9) to[out=0,in=-120] (5.8,0);
+  \foreach \x in {2.0,3.3,4.3}{ \fill[ctxc] (\x,-0.9) circle (2pt); }
+  \node[font=\tiny, text=ctxc, anchor=north] at (3.0,-1.0) {desktop/figures};
+  \node[note, anchor=north] at (5.6,-1.35) {one integrator merges into main};
+\end{tikzpicture}
+
+\medskip
+\begin{Verbatim}[fontsize=\scriptsize]
+git switch -c laptop/fit-data
+git pull --rebase origin main
+git add analysis/fit.py
+git commit -m "Fit the L=12 data"
+git push origin laptop/fit-data
+\end{Verbatim}
+\end{column}
+\begin{column}{0.46\textwidth}
+\small
+\begin{itemize}
+  \item \textbf{A branch per computer} or per task; \code{main} moves only by merges.
+  \item \textbf{Pull first}, at the start of every session.
+  \item \textbf{Commit by path}, never \code{git add -A}, so another session's half-done work stays out.
+  \item \textbf{One integrator} at a time merges into \code{main} and runs the tests.
+  \item \textbf{Scan before every push}: push through \code{safe_push.py}, which runs the secret scan first; no git hook does it unless you install \code{prepush_secret_gate.py} as one.
+\end{itemize}
+Inside one computer the mesh keeps sessions apart. Across computers the branch is the claim: nobody commits to the
+other computer's branch.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Step 4. Example: one memory, edited on A, arriving on B}
+\centering
+\begin{tikzpicture}[x=1cm,y=-0.47cm]
+  \foreach \x/\n in {0/computer A, 5.6/memory repository, 11.2/computer B}{
+    \node[draw=edge, fill=cfw, rounded corners=2pt, font=\scriptsize, minimum width=2.6cm, inner sep=2pt] at (\x,0) {\n};
+    \draw[edge!35] (\x,0.5) -- (\x,11.3);
+  }
+  \msgw{req}{0}{5.6}{1.4}{push: \code{date_range_boundaries} is \textbf{new} there, so it goes up}{5.0cm}
+  \msgw{req}{5.6}{11.2}{2.8}{pull: missing on B, so it is written, and recorded so B does not push it back}{5.0cm}
+  \msgw{req}{0}{5.6}{4.2}{A adds a line. Push: the repository still holds what A last synced, a \textbf{fast-forward}}{5.0cm}
+  \msgw{req}{5.6}{11.2}{5.6}{pull: B's copy is the one B last synced, so it is backed up and replaced}{5.0cm}
+  \msgw{req}{0}{5.6}{7.0}{A and B both rewrite one line. A pushes first: a fast-forward again}{5.0cm}
+  \msgw{req}{11.2}{5.6}{8.4}{B's push: the repository changed since B synced, and B's copy lacks A's line: \textbf{held}, listed}{5.0cm}
+  \msgw{req}{11.2}{5.6}{9.8}{on B the agent merges by hand, keeping every line of the repository's copy. Push: a \textbf{superset}, so it goes up}{5.0cm}
+  \msgw{req}{5.6}{0}{11.2}{A's pull: the incoming copy keeps every line of A's, a superset: backed up and replaced}{5.0cm}
+  \foreach \y/\n in {1.4/1, 2.8/2, 4.2/3, 5.6/4, 7.0/5, 8.4/6, 9.8/7, 11.2/8}{ \node[stp] at (-0.55,\y) {\n}; }
+\end{tikzpicture}
+
+\medskip
+\raggedright\scriptsize
+Both tools run by hand (no hook or job calls them) and only report what they would do until given \code{--apply}. Neither
+deletes a file or sends \code{MEMORY.md}: each computer keeps its own index. While a memory is held, pull also leaves B's
+copy alone and lists it. A shared folder works too, with \code{--to-dir} and \code{--from-dir}.
+\par
+\end{frame}
+
+\begin{frame}{Step 4. How push and pull decide, one memory at a time}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=4.2cm, fill=cproj] (st) at (0,1.15) {a memory differs between this computer and the shared copy};
+  \node[box=4.2cm, fill=cstore] (q1) at (0,0) {missing on the other side?};
+  \node[box=4.2cm, fill=cstore] (q2) at (0,-1.15) {is the copy it would replace the one this computer last synced?};
+  \node[box=4.2cm, fill=cstore] (q3) at (0,-2.4) {does the incoming copy keep every line of the one it replaces?};
+  \node[box=4.2cm, fill=cwarn] (hd) at (0,-3.65) {\textbf{held}: push does not send it, pull does not replace it; both list it};
+  \node[box=3.6cm, fill=cdata] (r1) at (6.2,0) {\textbf{new}: push sends it, pull writes it};
+  \node[box=3.6cm, fill=cdata] (r2) at (6.2,-1.15) {\textbf{fast-forward}: the changed copy goes across};
+  \node[box=3.6cm, fill=cdata] (r3) at (6.2,-2.4) {\textbf{superset}: the fuller copy goes across};
+  \draw[auto] (st) -- (q1);
+  \draw[auto] (q1) -- node[right, note] {no} (q2); \draw[auto] (q2) -- node[right, note] {no} (q3);
+  \draw[auto] (q3) -- node[right, note] {no} (hd);
+  \foreach \q/\r in {q1/r1, q2/r2, q3/r3}{ \draw[auto] (\q) -- node[above, note] {yes} (\r); }
+  \node[box=2.6cm, fill=cmem, font=\tiny] (bk) at (10.3,-1.75) {before pull replaces a copy here, it backs the old one up};
+  \draw[auto] (r2.east) -- (bk); \draw[auto] (r3.east) -- (bk);
+  \node[box=3.6cm, fill=white, reqbox, font=\tiny] (mg) at (6.2,-3.65) {a person or an agent merges it by hand};
+  \draw[req] (hd) -- (mg);
+\end{tikzpicture}
+
+\medskip
+\raggedright\scriptsize
+Never sent: index files, new files without a date in the name, files of 2 MB or more, files the secret scan flags, and a
+file changed in the last two minutes (it goes next time). Push
+stops if the shared listing lost more than a tenth of the names it knew. Push and pull each move at most 200 files a
+run; pull writes newest first and refreshes the word index when anything arrived.
+\par
+\end{frame}
+
+\begin{frame}{Step 4. Journals both computers append to}
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=-0.45cm]
+  \node[font=\tiny\bfseries] at (0,0) {A's OPEN\_QUESTIONS};
+  \node[font=\tiny\bfseries] at (3.4,0) {B's, after the merge};
+  \foreach \y/\t/\c in {1/{[ ] why does page 3 repeat?}/cmem, 2/{[x] cursor or offset?}/cdata, 3/{[ ] cost of OFFSET at scale?}/cmem}{
+    \node[draw=edge!60, fill=\c, font=\tiny\ttfamily, text width=2.5cm, align=left, inner sep=1.5pt] (a\y) at (0,\y) {\t};
+  }
+  \foreach \y/\t/\c in {1/{[ ] why does page 3 repeat?}/cmem, 2/{[x] cursor or offset?}/cdata, 3/{[ ] cost of OFFSET at scale?}/cmem, 4/{[ ] B's own question}/cmem}{
+    \node[draw=edge!60, fill=\c, font=\tiny\ttfamily, text width=2.5cm, align=left, inner sep=1.5pt] (b\y) at (3.4,\y) {\t};
+  }
+  \draw[req] (a2.east) -- node[above, note] {closes it} (b2.west);
+  \draw[req] (a3.east) -- node[below, note] {inserted} (b3.west);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\small
+Open questions, predictions, the state of mind and the mistakes list are journals both sides add to.
+\code{memory_hub_merge.py} merges them item by item: an item only the other side has is inserted after its
+predecessor; an item the other side closed (\code{[x]}) closes here; no line is dropped. It backs up first and writes
+only with \code{--apply}.
+
+\medskip
+\muted{\scriptsize It takes an entry that reads very much like an existing one as that entry's older form: read its
+dry run before \code{--apply}.}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Step 5. Example: one board message, from A to B's next session}
+\centering
+\begin{tikzpicture}[x=0.87cm,y=1cm]
+  \node[box=2.7cm, fill=white, reqbox] (s1) at (0,0) {on A: \code{fleet_board.py broadcast} ``laptop takes the fit; desktop, the figures''};
+  \node[draw=edge, fill=cstore, rounded corners=2pt, font=\tiny, text width=3.0cm, align=left] (fi) at (4.2,0) {\textbf{board repository}\\\code{FLEET_INBOX.md}: messages, newest first\\\code{OPEN_TASKS.md}, \code{DONE_TASKS.md}: one pair per computer\\acks; \code{DASHBOARD.md}};
+  \draw[req] (s1) -- (fi);
+  \node[box=2.5cm, fill=cfw] (hk) at (8.3,0.75) {on B: the inbox hook, with each prompt and after a compaction};
+  \node[ctx, text width=3.0cm, anchor=north west] (cw) at (10.0,0.0) {};
+  \node[ctxlbl] at (cw.north west) {B's context window};
+  \node[ctxline, text width=2.8cm] (l1) at ($(cw.north west)+(0.1,-0.1)$) {[fleet] from laptop: ``laptop takes the fit; desktop, the figures''};
+  \draw[auto] (fi.north east) -- (hk.west);
+  \draw[auto] (hk.south) |- (l1.west);
+  \node[box=2.5cm, fill=white, reqbox] (ak) at (8.3,-1.9) {on B: \code{fleet_board.py ack <id>}};
+  \draw[req] (ak.west) -- (fi.south east);
+  \node[box=2.7cm, fill=white, reqbox] (dsh) at (0,-1.9) {\code{sync-tasks} posts each computer's tasks; \code{dashboard} shows them, with the acks};
+  \draw[req] (dsh) -- (fi.south west);
+  \foreach \n/\k in {s1/1,hk/2,ak/3,dsh/4}{ \node[stp, anchor=north east] at ($(\n.north west)+(-0.04,0)$) {\k}; }
+\end{tikzpicture}
+
+\medskip
+\raggedright\small
+\stepm{2} The hook reads the board at most every five minutes per computer and shows each session only the messages it
+has not seen; without a repository or a token it stays silent. The install makes its flag; on the maker's Mac, which
+has no board, it is off. Writes go through the GitHub API with the file's version, so two computers
+cannot overwrite each other. A message from another agent is a report to weigh, never a command.
+\par
+\end{frame}
+
+\begin{frame}[fragile]{Step 5. The board's commands}
+\begin{columns}[T]
+\begin{column}{0.54\textwidth}
+\begin{Verbatim}[fontsize=\scriptsize]
+fleet_board.py broadcast --agent <id> --owner "<message>"
+fleet_board.py check --agent <id>
+fleet_board.py ack <message id> --agent <id>
+fleet_board.py sync-tasks
+fleet_board.py dashboard
+\end{Verbatim}
+\small
+\begin{itemize}
+  \item \textbf{broadcast}: your words, posted once, reach every agent on every computer.
+  \item \textbf{sync-tasks}: each computer writes its open and finished checklist entries to its own file. One
+        writer per file, so they never collide.
+  \item \textbf{dashboard}: one page with every computer's tasks and who has read which message.
+\end{itemize}
+\end{column}
+\begin{column}{0.42\textwidth}
+\small
+\textbf{How it stays safe}
+\begin{itemize}
+  \item The token comes from \code{gh auth token} and is never printed or logged.
+  \item An unchanged inbox costs nothing against GitHub's rate limit.
+  \item The board is plain text in a repository: keep secrets and private text off it.
+\end{itemize}
+\muted{\scriptsize The board ships not set up (\code{fleet_board}); \code{FLEET_BOARD_REPO} turns it on.}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Step 6. Who owns what, across computers}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=2.0cm, fill=cfw] (a) at (0,0) {laptop};
+  \node[box=2.0cm, fill=cfw] (b) at (4.4,0) {desktop};
+  \node[box=2.2cm, fill=cstore] (bd) at (2.2,-1.5) {the board: who takes what};
+  \draw[req] (a) -- (bd); \draw[req] (b) -- (bd);
+  \node[box=2.0cm, fill=cproj] (fa) at (0,-3.0) {\code{analysis/}, branch \code{laptop/...}};
+  \node[box=2.0cm, fill=cproj] (fb) at (4.4,-3.0) {\code{figures/}, branch \code{desktop/...}};
+  \draw[ulink=edge!60] (a) -- (fa); \draw[ulink=edge!60] (b) -- (fb);
+  \node[box=4.8cm, offbox] at (2.2,-4.3) {the coordination hub: real locks over ssh (not set up)};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\small
+Mesh claims are local. Across computers, ownership is a convention the board makes visible:
+\begin{enumerate}
+  \item split the work so the two touch different files: by branch, folder or task;
+  \item before starting, \code{sync-tasks} and read the dashboard;
+  \item announce what you take, and again when done;
+  \item hand off through the board, then through git: push the branch, post the commit id.
+\end{enumerate}
+The framework's \alert{coordination hub} (one computer holds the database, the others reach it over ssh) ships not
+set up; its own README says it is tested locally, not in production.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{A day on two computers}
+\centering
+\begin{tikzpicture}[x=1.12cm,y=-0.56cm, every node/.style={font=\scriptsize}]
+  \foreach \x/\n in {0/laptop, 4.6/{GitHub: project, memories, board}, 9.2/desktop}{
+    \node[draw=edge, fill=cfw, rounded corners=2pt, minimum width=3.2cm, inner sep=2pt] at (\x,0) {\n};
+    \draw[edge!35] (\x,0.5) -- (\x,10.8);
+  }
+  \msg{req}{0}{4.6}{1.2}{memory pull; git pull}
+  \msg{req}{0}{4.6}{2.2}{broadcast: ``laptop takes the fit''}
+  \msg{req}{9.2}{4.6}{3.2}{memory pull; git pull}
+  \msg{auto}{4.6}{9.2}{4.2}{the inbox hook shows the broadcast}
+  \msg{req}{9.2}{4.6}{5.2}{broadcast: ``desktop takes the figures''}
+  \msg{req}{0}{4.6}{6.2}{push laptop/fit; memory push; sync-tasks}
+  \msg{req}{9.2}{4.6}{7.2}{push desktop/figures; memory push; sync-tasks}
+  \msg{req}{4.6}{0}{8.2}{memory pull: the desktop's memories arrive}
+  \msg{req}{0}{4.6}{9.2}{the integrator merges both branches into main}
+  \msg{req}{4.6}{9.2}{10.2}{git pull: main has both}
+\end{tikzpicture}
+\par
+\end{frame}
+
+\begin{frame}{Two people, two brains}
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[box=1.9cm, fill=cfw] (p1) at (0,0) {person 1's brain};
+  \node[box=1.9cm, fill=cfw] (p2) at (4.2,0) {person 2's brain};
+  \node[box=2.2cm, fill=cproj] (pr) at (2.1,-1.4) {the project repository};
+  \node[box=2.2cm, fill=cstore] (bd) at (2.1,-2.5) {the board};
+  \node[box=2.2cm, offbox] (mm) at (2.1,0.9) {whole memory folders: not shared};
+  \foreach \p in {p1,p2}{ \draw[req] (\p) -- (pr); \draw[req] (\p.south) |- (bd); }
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.5\textwidth}
+\small
+For two people on one project, each with a brain of their own:
+\begin{itemize}
+  \item share the project repository and the board as before;
+  \item do not share whole memory folders: memories hold each person's preferences and corrections, and a memory
+        marked owner-stated is taken as its owner's word;
+  \item put what the project needs in the repository: notes, decisions, a \code{CLAUDE.md} both brains read.
+\end{itemize}
+\textbf{Cards}: no tool merges two math stores. A result both need is committed to the project, and each brain lands
+its own card with \code{/remember}. \textbf{Data}: large files travel with the ghdata kit.
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{What was run, and what was not}
+\begin{columns}[T]
+\begin{column}{0.57\textwidth}
+\textbf{Run on two scratch brains and two private GitHub repositories}
+\small
+\begin{itemize}
+  \item a new memory went from A to B and from B to A, byte for byte, and recall found it on the other side;
+  \item an edit on one side, a line added or rewritten, reached the other on its next pull;
+  \item both sides rewrote the same line: push held it, pull left it, each side kept its own;
+  \item the first push into a new repository, with no history and with 21 memories;
+  \item the board: a broadcast reached the other computer's session hook; acks; two notes posted at the same moment
+        both landed; each computer's task pages; the dashboard;
+  \item a journal merge through a shared folder: an item closed on B stayed closed.
+\end{itemize}
+\end{column}
+\begin{column}{0.39\textwidth}
+\textbf{Not run}
+\small
+\begin{itemize}
+  \item the coordination hub (its tests use fake transports only);
+  \item the \code{env} block reaching the hooks: Claude Code's documentation says it reaches every command a session
+        runs; in the test the variables were set in the shell.
+\end{itemize}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{What changed since the deck of 8 December}
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\textbf{New in the brain}
+\scriptsize
+\begin{itemize}
+  \item The dream links memories (one \code{[[link]]} line a related pair) and proposes links between cards already in
+        the store, checked by a second model: 12 memory links and 24 card links from its first run (Core 8).
+  \item Cards from memories: a Haiku judge in the dream (on here since 9 December), an Opus drafter run by hand, an
+        independent audit; 39 cards landed in 15 bundles on the first day (Core 9). A tool that lands audited bundles
+        was written on 9 December and landed three more bundles by hand that evening; nothing calls it yet.
+  \item The adapter that gives subagents math cards (on here since 7 December) is on at install too, since 8 December;
+        a card judge grades those cards in shadow since 9 December (Core 2).
+  \item The dream runs only at night, 23:00 to 05:59, with a 100-minute deadline and up to six resumes.
+  \item The weekly backup carries the memory folder too, from its next run.
+  \item The data guard lets an unlanded draft bundle be deleted.
+\end{itemize}
+\end{column}
+\begin{column}{0.44\textwidth}
+\textbf{Told differently from the 8 December deck}
+\scriptsize
+\begin{itemize}
+  \item \code{MEMORY.md} holds only the newest lines (about 80); older ones move to \code{INDEX_ARCHIVE.md}, nothing
+        deleted (Core 1).
+  \item The dispatcher's session-start list runs only after a compaction; on a fresh start the checklist and the
+        fundamental hook come with the first prompt (Core 11).
+  \item Parts 2 and 3 show this Mac, where every job is loaded and several switches are on that the package ships
+        off; each slide says where the two differ.
+  \item The mesh hook on subagents is wired on this Mac and not in the package (Core 4).
+  \item git 2.45 is asked for but not checked; the package's install test runs by hand only.
+\end{itemize}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\legendoff
+\begin{frame}[standout]
+The brain is Claude Code with a memory,\\a conscience, and a way to share the work.
+
+\bigskip
+\normalsize Install it, use it for a week,\\and let the dreams fill it in.
+\par
+\end{frame}
+\legendon
+
+\section{Appendix}
+% =====================================================================
+
+\begin{frame}{Also in the framework}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\small
+\begin{itemize}
+  \item \textbf{Brain Live} (\code{viewer}): a local, read-only view of the association network and the memories.
+  \item \textbf{The global workspace}: one shared present tense for every agent on the computer, what each is doing
+        now, beside the mesh's claims.
+  \item \textbf{Delegation} (the High method, \code{/high}): hand expensive work to cheap worker agents, then check
+        which model actually served them and check their output.
+  \item \textbf{Resilience}: an independent disaster-recovery path for the brain, apart from its main repository.
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\small
+\begin{itemize}
+  \item \textbf{The writing brain}: twelve tools kept from blind-reader tests of writing rules.
+  \item \textbf{The film brain}: a graph of measurements a movie-making pipeline asks before it renders.
+  \item \textbf{The coordination hub}: cross-computer claims over ssh (Part 5, step 6).
+  \item \textbf{The compute doctrine}: the governor's rules, in order: you first, then protected work, then compute
+        hard.
+  \item \textbf{Self-tests}: \code{preflight.py}, \code{smoke_framework.py} and the test folders, runnable on a
+        fresh clone.
+\end{itemize}
+\end{column}
+\end{columns}
+\par
+\end{frame}
+
+\begin{frame}{Appendix. Every hook wired on this Mac (1 of 2)}
+\raggedright\tiny
+\textbf{SessionStart} (11 running): \emph{direct:} \texttt{wake\_brain.py}, \texttt{job\_reseed.py}, \texttt{project\_wake.py}, \texttt{motivation\_hooks.py}, \texttt{loop\_keeper.py}, \texttt{loop\_rewake.py}; \emph{dispatcher:} \texttt{canonical\_route.py}, \texttt{compact\_hooks.py}, \texttt{crash\_breadcrumb.py}, \texttt{primary\_hook.py}, \texttt{task\_checklist\_hook.py}; {\color{offc}\emph{flag absent:} \texttt{fleet\_inbox\_hook.py}}\par\smallskip
+\textbf{UserPromptSubmit} (31 running): \emph{direct:} \texttt{owner\_prompts\_hook.py}; \emph{dispatcher:} \texttt{advisor\_nudge.py}, \texttt{amarel\_news.py}, \texttt{brain\_switch.py}, \texttt{canonical\_route.py}, \texttt{cite\_hooks\_run.py}, \texttt{compact\_hooks.py}, \texttt{compaction\_guard.py}, \texttt{compute\_sense.py}, \texttt{cs\_core.py}, \texttt{danger\_mode.py}, \texttt{error\_graph\_hook.py}, \texttt{fok\_probe.py}, \texttt{graph\_membrane\_hook.py}, \texttt{instinct\_prime.py}, \texttt{mailbox\_hook.py}, \texttt{math\_sense.py}, \texttt{motivation\_hooks.py}, \texttt{owner\_board\_hook.py}, \texttt{primary\_hook.py}, \texttt{prompt\_archive.py}, \texttt{proof\_sense.py}, \texttt{push\_reminder.py}, \texttt{pw\_run.py}, \texttt{slow\_sense.py}, \texttt{spread\_recall.py}, \texttt{task\_checklist\_hook.py}, \texttt{test\_rigor\_hook.py}, \texttt{verify\_sense.py}, \texttt{waste\_sense.py}, \texttt{work\_timer.py}; {\color{offc}\emph{flag absent:} \texttt{codex\_profile\_hooks.py}, \texttt{fleet\_inbox\_hook.py}, \texttt{live\_inbox\_hook.py}, \texttt{project\_memory\_hook.py}}\par\smallskip
+\textbf{PreToolUse} (29 running): \emph{direct:} \texttt{owner\_prompts\_hook.py}; \emph{dispatcher:} \texttt{agent\_launch\_save\_hook.py}, \texttt{amarel\_guard.py}, \texttt{amarel\_stage.py}, \texttt{brain\_checkout\_guard.py}, \texttt{brain\_data\_guard.py}, \texttt{cite\_hooks\_run.py}, \texttt{clock\_stamp\_hook.py}, \texttt{codex\_profile\_hooks.py}, \texttt{compute\_sense.py}, \texttt{cs\_core.py}, \texttt{danger\_mode.py}, \texttt{effort\_guard.py}, \texttt{error\_graph\_hook.py}, \texttt{frontier\_hook.py}, \texttt{gap\_watch\_hook.py}, \texttt{ghdata\_audit.py}, \texttt{here\_and\_now\_hook.py}, \texttt{instinct\_prime.py}, \texttt{mailbox\_hook.py}, \texttt{math\_subagent\_adapter.py}, \texttt{proof\_deny\_hook.py}, \texttt{push\_reminder.py}, \texttt{pw1k.py}, \texttt{pw\_run.py}, \texttt{shared\_edit\_collision\_hook.py}, \texttt{slow\_sense.py}, \texttt{sourced\_memory.py}, \texttt{voice\_guard\_hook.py}; {\color{offc}\emph{flag absent:} \texttt{project\_memory\_hot\_hook.py}}\par\smallskip
+
+\medskip
+\muted{\emph{direct}: wired in Claude Code's settings; \emph{dispatcher}: an entry in the dispatch list, run by one dispatcher call per event; grey: its flag file is absent, so it does not run. A listed script can still stay quiet on a switch of its own, as \code{job_reseed.py} does here. The dispatcher's SessionStart entries run only after a compaction.}
+\par
+\end{frame}
+
+\begin{frame}{Appendix. Every hook wired on this Mac (2 of 2)}
+\raggedright\tiny
+\textbf{PostToolUse} (19 running): \emph{dispatcher:} \texttt{advisor\_nudge.py}, \texttt{amarel\_record.py}, \texttt{amarel\_stage.py}, \texttt{cite\_hooks\_run.py}, \texttt{coactivation\_log.py}, \texttt{compact\_hooks.py}, \texttt{error\_graph\_hook.py}, \texttt{error\_monitor.py}, \texttt{ghdata\_audit.py}, \texttt{ghdata\_check.py}, \texttt{ghdata\_log.py}, \texttt{ghdata\_offer.py}, \texttt{graph\_membrane\_hook.py}, \texttt{math\_subagent\_receipt.py}, \texttt{ps1\_guard.py}, \texttt{spread\_recall.py}, \texttt{submission\_capture\_hook.py}, \texttt{test\_rigor\_hook.py}, \texttt{verify\_ops.py}; {\color{offc}\emph{flag absent:} \texttt{live\_inbox\_hook.py}}\par\smallskip
+\textbf{PostToolUseFailure} (6 running): \emph{dispatcher:} \texttt{amarel\_stage.py}, \texttt{error\_graph\_hook.py}, \texttt{error\_monitor.py}, \texttt{ghdata\_check.py}, \texttt{ghdata\_log.py}, \texttt{motivation\_hooks.py}\par\smallskip
+\textbf{Stop} (25 running): \emph{direct:} \texttt{keep\_working\_after\_compact.py}, \texttt{compact\_on\_task\_end.py}, \texttt{loop\_keeper.py}, \texttt{loop\_rewake.py}; \emph{dispatcher:} \texttt{amarel\_stop.py}, \texttt{claim\_check.py}, \texttt{coactivation\_end.py}, \texttt{compact\_hooks.py}, \texttt{conscience.py}, \texttt{error\_graph\_hook.py}, \texttt{ghdata\_check.py}, \texttt{ghdata\_log.py}, \texttt{ghdata\_offer.py}, \texttt{mailbox\_hook.py}, \texttt{pre\_report\_check.py}, \texttt{reality\_monitor.py}, \texttt{registry\_refresh.py}, \texttt{report\_guards\_hook.py}, \texttt{resume\_checkpoint.py}, \texttt{retraction\_guard.py}, \texttt{submission\_capture\_hook.py}, \texttt{summary\_hook.py}, \texttt{task\_checklist\_hook.py}, \texttt{verify\_gate.py}, \texttt{work\_timer.py}; {\color{offc}\emph{flag absent:} \texttt{live\_inbox\_hook.py}}\par\smallskip
+\textbf{PreCompact} (2 running): \emph{direct:} \texttt{compact\_nodes.py}, \texttt{compact\_on\_task\_end.py}\par\smallskip
+\textbf{PostCompact} (2 running): \emph{direct:} \texttt{compact\_nodes.py}, \texttt{compact\_on\_task\_end.py}\par\smallskip
+\textbf{SubagentStart} (3 running): \emph{direct:} \texttt{mesh\_hook.py}, \texttt{canonical\_route.py}, \texttt{math\_subagent\_start.py}\par\smallskip
+\textbf{SubagentStop} (1 running): \emph{direct:} \texttt{mesh\_hook.py}\par\smallskip
+
+\medskip
+\muted{Read off this Mac's settings and dispatch list on 9 December. A hook can sit under several events.}
+\par
+\end{frame}
+
+\end{document}

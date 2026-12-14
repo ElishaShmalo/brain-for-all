@@ -31,7 +31,7 @@ Writes go through the GitHub contents API with the file's sha (a lost race re-re
 and no two machines can overwrite each other. The token comes from `gh auth token` and is never printed or logged.
 
 The hook's inbox read is a conditional GET with the last ETag: an unchanged inbox answers 304, which GitHub does not
-count against the REST budget the computers share, so polling once a minute everywhere costs nothing.
+count against the REST budget the computers share, so polling from every computer costs nothing.
 """
 import sys as _sys
 if __name__ == "__main__" and any(_a in ("-h", "--help") for _a in _sys.argv[1:]):

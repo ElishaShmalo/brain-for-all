@@ -1,4 +1,5 @@
-# Dream steps switched off or made report-only on this Mac (read by run_dream.py). One line each:
+# Dream steps switched off or made report-only on this Mac (read by run_dream.py; run_dream.ps1 reads it only for the
+# nine steps ported to Windows on 9 Dec 2026). One line each:
 #   <step name> | off|report | <why>
 # Delete a line to switch the step back on. Set on the maker's "skip what isn't vital".
 strong-node observe watch | off | observe-only watch; its brain runtime path/generation pin is a Windows install artifact, invalid here

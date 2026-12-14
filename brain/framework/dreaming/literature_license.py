@@ -9,7 +9,9 @@ recorded too, so the draft builder can exclude them and say how many it excluded
 (2026-09-02, 157 papers): 64 percent arXiv non-exclusive, 26 percent CC-BY / CC-BY-SA, 10 percent NC or ND.
 
 Usage: python literature_license.py [--ids-from bundles|manifest] [--domains a,b] [--limit N]
-Env:   BRAIN_LITERATURE_DIR (default ~/.brain/literature), MATHBRAIN_INBOX (bundle dir for --ids-from bundles)
+Env:   BRAIN_LITERATURE_DIR defaults to ~/.brain/literature.
+       MATH_BRAIN_INBOX is the integrator's root. Use its literature-lane subdirectory.
+       MATHBRAIN_INBOX overrides the exact directory for legacy installations.
 """
 import argparse
 import glob
@@ -23,7 +25,16 @@ import urllib.request
 
 HOME = os.path.expanduser("~")
 LIT = os.environ.get("BRAIN_LITERATURE_DIR") or os.path.join(HOME, ".brain", "literature")
-INBOX = os.environ.get("MATHBRAIN_INBOX") or os.path.join(HOME, "math-brain-inbox", "literature-lane")
+# The integrator scans one author directory below MATH_BRAIN_INBOX.
+# Preserve the older exact-directory override used in standalone installations.
+BUILD = os.environ.get("MATH_BRAIN_BUILD")
+# A brain-for-all brain keeps its inbox in brain-data/inbox, the folder the integrator looks in first
+# (tools/integrate_drafts.py), so a draft written here with no setting is one the integrator finds.
+_BRAIN_INBOX = os.path.join(os.path.normpath(BUILD) if BUILD else os.path.join(
+    HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}"), "brain-data", "inbox")
+INBOX_ROOT = os.environ.get("MATH_BRAIN_INBOX") or (_BRAIN_INBOX if os.path.isdir(_BRAIN_INBOX) else os.path.join(
+    os.path.dirname(os.path.normpath(BUILD)) if BUILD else HOME, "math-brain-inbox"))
+INBOX = os.environ.get("MATHBRAIN_INBOX") or os.path.join(INBOX_ROOT, "literature-lane")
 OUT = os.path.join(LIT, "licenses.jsonl")
 UA = "brain-literature-license-check/1.0 (research use)"
 PACE_S = 3.0
@@ -52,7 +63,9 @@ def parse_license(html):
 def ids_from_bundles():
     ids = set()
     for p in glob.glob(os.path.join(INBOX, "bundle_*.json")):
-        for e in json.load(io.open(p, encoding="utf-8"))["entries"]:
+        with io.open(p, encoding="utf-8") as f:
+            entries = json.load(f)["entries"]
+        for e in entries:
             sid = e.get("source", {}).get("source_id", "")
             if sid.startswith("arxiv:"):
                 ids.add(sid.split(":", 1)[1])

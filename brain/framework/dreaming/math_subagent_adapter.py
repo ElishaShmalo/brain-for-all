@@ -30,6 +30,10 @@ answer gets its task untouched, and so does every child when anything here fails
             fault's category, never text, goes to ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/logs/math_subagent_faults.jsonl, or to stderr
             when that fails too
 
+    route   start (default since 9 Dec 2026) | rewrite (MATHBRAIN_SUBAGENT_ROUTE). Under start the block is not appended
+            here: the call's entry waits in the stash (MATHBRAIN_SUBAGENT_STASH, beside the ledger) and
+            math_subagent_start.py hands it to the child as SubagentStart context; see THE START ROUTE below
+
 The child's session id is uuid-shaped and derived from the parent's id and the task, so the hook's logs count the
 child as its own session and never as the parent. When the harness gives the tool call's id (tool_use_id, the same id
 its PostToolUse event carries), the child's session id takes it too and the ledger row records it: two calls of one task
@@ -80,8 +84,26 @@ STAGES = ("harness_applied", "frame_seen", "child_received", "block_complete", "
 
 
 # kept with the stages when receipts are merged, not a stage itself: how block_exact was decided (receipt contract 2,
-# 30 Sep) - full, prefix, ambiguous_frame or malformed_expectation
-RECEIPT_NOTES = ("exact_basis",)
+# 30 Sep) - full, prefix, ambiguous_frame or malformed_expectation; and for the start route, which child took the
+# call's entry, how it was matched to the call, whether it carried a block, and whether that child was the call's own
+RECEIPT_NOTES = ("exact_basis", "start_agent", "start_pairing", "start_served", "start_agent_ok")
+
+# THE START ROUTE (9 Dec 2026, the owner's ruling on crawl line 1). In auto mode Claude Code refuses an Agent call whose
+# input a PreToolUse hook changed without a permission decision ("a hook changed this call's input after auto mode
+# reviewed it"); on 8 Dec that refused 4 of 8 crawl launches, and 13 of 15 such launches since 7 Dec never ran. A
+# SubagentStart hook's additionalContext reaches the child before its first prompt and changes no call, but that event
+# carries neither the task nor the call's id (probed 9 Dec, Claude Code 2.1.340: agent_id, agent_type, session_id,
+# prompt_id, cwd, transcript_path). So the decision stays here and prints nothing: every Agent call leaves one stash
+# entry (the frame and block when served, else nothing to add), and math_subagent_start.py hands the entry to the
+# child that starts. The call's PostToolUse names the child's agent id (math_subagent_receipt.py writes that map; a
+# background child's arrives as it starts); with one entry waiting the child takes it, with several it waits up to
+# START_WAIT_S for its map and then takes the oldest, a guess its receipt row names. MATHBRAIN_SUBAGENT_ROUTE=rewrite
+# goes back to the creator's route: the block appended to the task through updatedInput.
+ROUTE = os.environ.get("MATHBRAIN_SUBAGENT_ROUTE", "start").strip().lower()
+STASH = os.environ.get("MATHBRAIN_SUBAGENT_STASH") or os.path.join(os.path.dirname(LEDGER), "math_subagent_stash")
+STASH_TTL_S = 600.0       # an entry no child took in ten minutes is stale (its call was refused or never ran)
+MAP_TTL_S = 86400.0
+START_WAIT_S = 2.0
 
 
 def mark(delivery):
@@ -90,6 +112,141 @@ def mark(delivery):
 
 def frame(delivery):
     return "\n\n---\n%s %s:\n" % (FRAME_TEXT, mark(delivery))
+
+
+def start_frame(delivery):
+    """The start route's frame: it opens the child's context instead of following a task, so no leading rule."""
+    return "%s %s:\n" % (FRAME_TEXT, mark(delivery))
+
+
+def _safe(s):
+    return re.sub(r"[^A-Za-z0-9_-]", "_", str(s))[:80]
+
+
+def _write_json(path, obj):
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(obj, fh)
+    os.replace(tmp, path)
+
+
+def _read_json(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            obj = json.load(fh)
+        return obj if isinstance(obj, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _prune(d, now):
+    try:
+        names = os.listdir(d)
+    except OSError:
+        return
+    for f in names:
+        p = os.path.join(d, f)
+        try:
+            age = now - os.path.getmtime(p)
+        except OSError:
+            continue
+        if age > (STASH_TTL_S if f.startswith("e__") and f.endswith(".json") else MAP_TTL_S):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+
+
+def stash_put(session, tool_use_id, agent_type, delivery, context, stash=None, now=None):
+    """Leave a call's entry for the child that starts from it: the context to hand over ('' = nothing)."""
+    d = stash or STASH
+    now = now or time.time()
+    os.makedirs(d, exist_ok=True)
+    key = tool_use_id or delivery or uuid.uuid4().hex[:16]
+    _write_json(os.path.join(d, "e__%s__%s.json" % (_safe(session), _safe(key))),
+                {"t": now, "session": session, "tool_use_id": tool_use_id, "type": agent_type,
+                 "delivery": delivery, "context": context})
+    _prune(d, time.time())          # file ages against the clock, never against the entry's own time
+
+
+def map_put(agent_id, tool_use_id, stash=None):
+    """The call that launched a child, as its PostToolUse names it."""
+    if not agent_id or not tool_use_id:
+        return
+    d = stash or STASH
+    os.makedirs(d, exist_ok=True)
+    _write_json(os.path.join(d, "m__%s.json" % _safe(agent_id)), {"t": time.time(), "tool_use_id": tool_use_id})
+
+
+def _maps(d):
+    out = {}
+    try:
+        names = os.listdir(d)
+    except OSError:
+        return out
+    for f in names:
+        if f.startswith("m__") and f.endswith(".json"):
+            m = _read_json(os.path.join(d, f))
+            if m and m.get("tool_use_id"):
+                out[f[3:-5]] = m["tool_use_id"]
+    return out
+
+
+def stash_take(session, agent_id, agent_type, stash=None, wait_s=START_WAIT_S, sleep=time.sleep, clock=time.time):
+    """(entry, pairing) for a starting child, or (None, ''). pairing: 'mapped' (its call named by the PostToolUse
+    map), 'sole' (the one entry left for this session and type) or 'oldest' (several waited and no map came in
+    wait_s: the oldest taken, a guess). An entry is taken by renaming it, so two children never take the same one."""
+    d = stash or STASH
+    if not session or not os.path.isdir(d):
+        return None, ""
+    prefix = "e__%s__" % _safe(session)
+    end = clock() + wait_s
+    while True:
+        now = clock()
+        ents = []
+        for f in sorted(os.listdir(d)):
+            if not (f.startswith(prefix) and f.endswith(".json")):
+                continue
+            e = _read_json(os.path.join(d, f))
+            if not e or now - float(e.get("t") or 0) > STASH_TTL_S:
+                continue
+            if e.get("type") and agent_type and e["type"] != agent_type:
+                continue
+            e["_path"] = os.path.join(d, f)
+            ents.append(e)
+        if not ents:
+            return None, ""
+        maps = _maps(d)
+        mine = maps.get(_safe(agent_id))
+        if mine:
+            pick, how = next((e for e in ents if e.get("tool_use_id") == mine), None), "mapped"
+            if pick is None:
+                return None, ""
+        else:
+            others = set(v for k, v in maps.items() if k != _safe(agent_id))
+            free = [e for e in ents if e.get("tool_use_id") not in others]
+            if not free:
+                return None, ""
+            if len(free) == 1:
+                pick, how = free[0], "sole"
+            elif now < end:
+                sleep(0.1)
+                continue
+            else:
+                pick, how = min(free, key=lambda e: float(e.get("t") or 0)), "oldest"
+        taken = pick["_path"] + ".taken.%d" % os.getpid()
+        try:
+            os.rename(pick["_path"], taken)
+        except OSError:
+            if clock() < end + 1.0:
+                continue                # another child took it first: look again
+            return None, ""
+        try:
+            os.remove(taken)
+        except OSError:
+            pass
+        pick.pop("_path", None)
+        return pick, how
 
 
 def child_identity(parent, description, task, invocation=""):
@@ -138,6 +295,20 @@ def run_math_hook(task, child, shadow, timeout=KILL_S, script=MATH_SENSE):
 
 FAULT_NAMES = {errno.ENOSPC: "no_space", errno.EISDIR: "not_a_file", errno.EACCES: "permission",
                errno.EPERM: "permission", errno.ENOENT: "missing", errno.EROFS: "read_only"}
+
+
+def judge_spawn(parent, task, block, delivery):
+    """The card judge in shadow (math_card_judge.py beside this file): a detached process records whether a cheap model
+    would keep each card of this block for this task; what the child gets does not change. Nothing when its switch is
+    off; never raises (crawl line 20, the owner's ruling of 9 Dec 2026)."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("msa_card_judge", os.path.join(HERE, "math_card_judge.py"))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return m.spawn("subagent", parent, task, block, delivery)
+    except Exception:
+        return False
 
 
 def _fault(stage, exc, path=None):
@@ -202,22 +373,39 @@ def record_fault(row, path=None):
     return ok
 
 
-def decide(data, mode=MODE, runner=run_math_hook, ledger=ledger_row, faults=record_fault):
-    """The hook's JSON answer (a dict) or None. Never raises. `ledger` returns (ok, fault); anything else is a fault."""
+def decide(data, mode=MODE, runner=run_math_hook, ledger=ledger_row, faults=record_fault, route=None, stash=None):
+    """The hook's JSON answer (a dict) or None. Never raises. `ledger` returns (ok, fault); anything else is a fault.
+    Under the start route it answers nothing and leaves the call's stash entry instead, for every Agent call it sees
+    (an empty one when nothing is served), so a starting child never takes a sibling's cards for want of its own."""
     try:
         if mode not in ("shadow", "serve") or data.get("tool_name") not in ("Agent", "Task"):
             return None
+        start = (route or ROUTE) == "start"
+        parent = str(data.get("session_id") or "")
+        invocation = str(data.get("tool_use_id") or "")[:128]
         inp = data.get("tool_input")
+        atype = str(inp.get("subagent_type") or "") if isinstance(inp, dict) else ""
+
+        def leave(delivery="", context=""):
+            if start:
+                try:
+                    stash_put(parent, invocation, atype, delivery, context, stash)
+                except Exception:
+                    return False
+            return True
+
         if not isinstance(inp, dict) or not isinstance(inp.get("prompt"), str):
+            leave()
             return None
         task = inp["prompt"]
         if len(task.strip()) < MIN_TASK_CHARS:
+            leave()
             return None
-        parent = str(data.get("session_id") or "")
-        invocation = str(data.get("tool_use_id") or "")[:128]
         key, child, draw = child_identity(parent, str(inp.get("description") or ""), task, invocation)
         arm = arm_for(mode, draw)
         block, seconds, error = runner(task, child, shadow=(arm != "served"))
+        if start:
+            block = block.rstrip()      # the harness may trim the context's end; the digest is of what can arrive
         delivery = uuid.uuid4().hex[:16]
         row = {"t": round(time.time(), 1), "delivery": delivery, "parent": parent[:64], "child": child,
                "tool_use_id": invocation[:64],
@@ -229,15 +417,26 @@ def decide(data, mode=MODE, runner=run_math_hook, ledger=ledger_row, faults=reco
                "block_sha256": hashlib.sha256(block.encode("utf-8")).hexdigest() if block else "",
                "block_bytes": len(block.encode("utf-8")) if block else 0, "receipt_contract": 2,
                "ids": sorted(set(CLAIM_ID.findall(block)))[:12], "seconds": round(seconds, 2), "error": error}
+        if block:
+            judge_spawn(parent, task, block, delivery)
         requested = bool(block) and arm == "served"
         row["injection_requested"] = requested
         row["delivered"] = requested      # the same decision under its name until 29 Sep; never a receipt (MB-I01)
+        if start:
+            row["route"] = "start"
         status = ledger(row)
         ok, fault = status if isinstance(status, tuple) and len(status) == 2 else (False, "ledger:no_status")
         if not ok:
+            leave()
             faults({"t": row["t"], "delivery": delivery, "tool_use_id": row["tool_use_id"], "key": key, "mode": mode,
                     "arm": arm, "stage": "ledger", "fault": str(fault)[:64], "injection_requested": requested,
                     "withheld": requested})
+            return None
+        if start:
+            if not leave(delivery, start_frame(delivery) + block if requested else ""):
+                faults({"t": row["t"], "delivery": delivery, "tool_use_id": row["tool_use_id"], "key": key,
+                        "mode": mode, "arm": arm, "stage": "stash", "fault": "stash:write",
+                        "injection_requested": requested, "withheld": requested})
             return None
         if not requested:
             return None
@@ -322,8 +521,17 @@ def print_summary(since_hours=None):
 
 
 def main():
+    # a session switched off with /dont gets no cards and leaves no row, as the start hook already did (9 Dec 2026)
     try:
-        raw = sys.stdin.buffer.read().decode("utf-8", "replace")
+        import brain_switch
+        brain_switch.gate()             # reads stdin and puts it back; exits here when this session is offline (/dont)
+    except SystemExit:
+        raise
+    except Exception:
+        pass
+    try:
+        buf = getattr(sys.stdin, "buffer", None)
+        raw = buf.read().decode("utf-8", "replace") if buf is not None else sys.stdin.read()
         data = json.loads(raw[raw.find("{"):]) if "{" in raw else {}
     except Exception:
         return 0

@@ -97,7 +97,9 @@ def schema_ddl() -> list[str]:
 
     Reading the live store alone meant a restore failed anywhere the store did not
     already exist, which is the case a restore is for (2026-10-13). The code's schema
-    is SCHEMA_SQL plus the two tables other modules create on first use.
+    is SCHEMA_SQL plus the two tables other modules create on first use. The artifact
+    inventory tables and their triggers are left out: write_inventory creates them, and in
+    this order the triggers would come before their tables.
     """
     if STORE.exists():
         src = sqlite3.connect(f"file:{STORE}?mode=ro", uri=True)
@@ -116,7 +118,8 @@ def schema_ddl() -> list[str]:
         return [
             r[0]
             for r in src.execute(
-                "SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type DESC"
+                "SELECT sql FROM sqlite_master WHERE sql IS NOT NULL"
+                " AND tbl_name NOT LIKE 'artifact_inventory%' ORDER BY type DESC"
             )
         ]
     finally:
@@ -189,6 +192,90 @@ def digest_failures(path: Path) -> tuple[set[str], set[str]]:
     return nodes, manifests
 
 
+def write_inventory(path: Path, out: Path = OUT) -> tuple[str, int, dict[str, int]]:
+    """Write the artifact inventory of a restored store into the store itself and return its digest.
+
+    Run only on a public import with zero node and bundle digest failures. Every table file
+    is checked against MANIFEST.json first. The inventory lists each node that declares an
+    artifact and is in the export's node files with the digest stored for it, as node id, full
+    node digest (GraphNode.digest(), which covers the metadata holding the declaration) and the
+    declared path and digest. A reader serves such a card as "not exported" only on an exact
+    match of all four, so the inventory can never stand for a local card. One generation is
+    named by the digest of its rows (artifact_policy.inventory_table_digest); writing the same
+    generation twice adds nothing. Activation requires the digest this prints, and the reader
+    looks rows up in the table instead of parsing a file. The two tables are not export tables
+    and are not in the store's state digest.
+    """
+    if str(BUILD / "src") not in sys.path:
+        sys.path.insert(0, str(BUILD / "src"))
+    import hashlib
+
+    from math_brain.artifact_policy import (
+        INVENTORY_TABLE_DDL,
+        INVENTORY_TABLE_SCHEMA,
+        inventory_table_digest,
+    )
+    from math_brain.models import GraphNode, NodeKind
+
+    manifest_raw = (out / "MANIFEST.json").read_bytes()
+    manifest_sha = hashlib.sha256(manifest_raw).hexdigest()
+    digests = json.loads(manifest_raw)["digests"]
+    bad = [t for t, d in sorted(digests.items())
+           if hashlib.sha256(read_table(t, out).encode("utf8")).hexdigest() != d]
+    if bad:
+        raise SystemExit(f"export tables differ from MANIFEST.json: {bad}")
+    exported = {}
+    for line in read_table("nodes", out).splitlines():
+        if line.strip():
+            row = json.loads(line)
+            exported[row["id"]] = row["digest"]
+    counts = {"declaring": 0, "listed": 0, "not_in_export": 0, "stored_digest_differs_from_export": 0,
+              "malformed_declaration": 0}
+    rows = []
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    try:
+        for r in conn.execute("SELECT * FROM nodes ORDER BY id"):
+            try:
+                meta = json.loads(r["metadata_json"] or "{}")
+            except ValueError:
+                meta = None
+            if not isinstance(meta, dict):
+                continue
+            if "artifact_path" not in meta and "artifact_digest" not in meta:
+                continue
+            counts["declaring"] += 1
+            if r["id"] not in exported:
+                counts["not_in_export"] += 1
+                continue
+            if exported[r["id"]] != r["digest"]:
+                counts["stored_digest_differs_from_export"] += 1
+                continue
+            rel, dig = meta.get("artifact_path"), meta.get("artifact_digest")
+            if not isinstance(rel, str) or not isinstance(dig, str):
+                counts["malformed_declaration"] += 1
+                continue
+            full = GraphNode(id=r["id"], kind=NodeKind(r["kind"]), title=r["title"], body=r["body"],
+                             metadata=meta, created_at=r["created_at"]).digest()
+            rows.append((r["id"], full, rel, dig))
+        counts["listed"] = len(rows)
+        sha = inventory_table_digest(manifest_sha, rows)
+        conn.executescript(INVENTORY_TABLE_DDL)
+        have = conn.execute(
+            "SELECT entries FROM artifact_inventory_generations WHERE sha256 = ?", (sha,)).fetchone()
+        if have is None:
+            with conn:      # the rows first, then the generations row that seals them
+                conn.executemany(
+                    "INSERT INTO artifact_inventory (generation, node_id, node_digest, artifact_path,"
+                    " artifact_digest) VALUES (?, ?, ?, ?, ?)", [(sha,) + r for r in rows])
+                conn.execute(
+                    "INSERT INTO artifact_inventory_generations (sha256, schema, manifest_sha256, entries)"
+                    " VALUES (?, ?, ?, ?)", (sha, INVENTORY_TABLE_SCHEMA, manifest_sha, len(rows)))
+    finally:
+        conn.close()
+    return sha, len(rows), counts
+
+
 def roundtrip() -> int:
     """Export -> import -> re-export. Byte equality is the pass condition.
 
@@ -249,6 +336,48 @@ def roundtrip() -> int:
     return 0
 
 
+def activate_public_store(path: Path, export: Path = OUT) -> int:
+    """Pin the verified import generation without replacing a store's existing policy."""
+    if str(BUILD / "src") not in sys.path:
+        sys.path.insert(0, str(BUILD / "src"))
+    from math_brain.artifact_policy import ArtifactPolicyError, load_policy
+
+    from activate_artifact_generation import main as activate
+
+    policy = path.parent / "artifact_policy.json"
+    pending = policy.with_name(policy.name + ".next")
+    if policy.is_symlink() or pending.exists() or pending.is_symlink():
+        raise SystemExit("refusing a linked policy or an unfinished activation")
+    manifest = export / "MANIFEST.json"
+    if set(json.loads(manifest.read_bytes())["digests"]) != set(TABLES):
+        raise SystemExit("export manifest must cover every store table")
+    if any(not (export / f"{table}.jsonl").is_file() for table in TABLES):
+        raise SystemExit("export is missing a table file")
+    try:
+        current = load_policy(path)
+    except ArtifactPolicyError as exc:
+        raise SystemExit(f"cannot use the existing artifact policy: {exc}") from exc
+    if current is not None and (not policy.exists() or not current.rootless):
+        raise SystemExit("existing artifact policy is not a public import policy for this directory")
+    sha, listed, counts = write_inventory(path, export)
+    print(f"  public artifact inventory: {listed} revisions, sha256 {sha}")
+    if counts["declaring"] != listed:
+        raise SystemExit("unmatched artifact declarations; install the export in a fresh directory")
+    if current is not None:
+        if current.inventory_sha256 != sha:
+            raise SystemExit("existing inventory differs; install the export in a fresh directory")
+        print("  public artifact policy already active")
+        return 0
+    if not listed:
+        print("  no artifact declarations require activation")
+        return 0
+    return activate([
+        "--policy", str(policy), "--store", str(path),
+        "--profile", "rootless_public_export", "--inventory-table",
+        "--expected-sha256", sha, "--manifest", str(manifest),
+    ])
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", type=Path, help="path for the rebuilt store")
@@ -258,7 +387,16 @@ def main() -> int:
                     "(default: this machine's; name the exporting machine's to reproduce its digests)")
     ap.add_argument("--private-names", type=Path, help="a copy of local/export_private_names.json "
                     "(default: this checkout's)")
+    ap.add_argument("--activate-existing", type=Path, metavar="DB",
+                    help="activate the matching export on an existing clean public import")
     args = ap.parse_args()
+    if args.activate_existing:
+        if args.out or args.roundtrip or args.force or args.private_names or args.home:
+            ap.error("--activate-existing takes only the path to a clean public store")
+        store = args.activate_existing.resolve(strict=True)
+        if not store.is_file() or any(digest_failures(store)):
+            raise SystemExit("existing public store has invalid digests")
+        return activate_public_store(store)
 
     if args.roundtrip:
         return roundtrip()
@@ -270,6 +408,10 @@ def main() -> int:
         raise SystemExit("refusing to overwrite the live store")
     if out.exists() and not args.force:
         raise SystemExit(f"{out} exists; pass --force to overwrite")
+    policy = out.parent / "artifact_policy.json"
+    pending = policy.with_name(policy.name + ".next")
+    if policy.exists() or policy.is_symlink() or pending.exists() or pending.is_symlink():
+        raise SystemExit("keep the existing policy and store together; import into a fresh directory")
     if out.exists():
         out.unlink()
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -282,7 +424,10 @@ def main() -> int:
         " (a clean checkout of this repository gives 0 and 0; a nonzero count means a file under"
         " export/population/ differs from the release, and the reader will refuse those rows)"
     )
-    return 0
+    if nodes_bad or manifests_bad:
+        print("  no artifact inventory written: it pins only a clean import")
+        return 1
+    return activate_public_store(out)
 
 
 if __name__ == "__main__":

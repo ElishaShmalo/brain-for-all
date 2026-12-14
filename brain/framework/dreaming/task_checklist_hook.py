@@ -1212,7 +1212,7 @@ def clean_prompt(prompt):
     if not prompt:
         return ""
     p = prompt
-    if "mechanical header, injected by run_dream" in p:
+    if "(mechanical header, injected by" in p:  # run_dream.py and the resume header ("by the runner")
         return ""
     # a relayed agent message, a Codex hook's own prompt or a peer's turn text arrives as a user turn and is not the owner's
     # (T-20260919-011 and -116 were registered from such text; found in the hourly block 2026-09-20)

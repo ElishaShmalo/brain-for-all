@@ -480,3 +480,21 @@ Windows, the rule the math pointer already follows. The math pointer's selftest 
 characters, path included, so a long interpreter path failed it; the interpreter now counts as `python`. Tested: each
 on a case the old code gets wrong (a `python3.13t` command, a store with nodes and no provenance table, the selftest
 run through a long interpreter path), the old files failing each.
+
+## 14 December 2026
+
+The creator's framework moved on after our fixes reached it, and five of his changes are taken here before the source
+brain has them (installer/sync_from_source.py lists each, so a sync does not undo them). The framework installer keys a
+wired hook by its matcher and its command, so the same script under two matchers is two hooks, and a re-install
+refreshes the Windows command line as well as the command; a new group wires each command once. The literature tools
+write under the integrator's inbox (`MATH_BRAIN_INBOX`, with `MATHBRAIN_INBOX` kept as the exact older override), and
+with no setting they use the package's `brain-data/inbox`, the folder the integrator reads first; before, a draft
+written with no setting went to `~/math-brain-inbox`, where the integrator here never looks. The prompt-shard refresh
+fails closed when its fetch fails and replaces a shard only when nothing changed it locally, and the union step checks
+the merged archive before and after writing; the package keeps its own paths and its test that the folder is a git
+checkout. The math store importer is the creator's copy, which activates a clean public import's artifact inventory
+itself (`--activate-existing` for an older one); `brain.py cards` keeps its own activation, the local_store profile with
+local/artifacts, because a brain that lands its own cards needs that root. The seeded mistakes ledger now asks each
+entry to end with `reflex: <id>` or `reflex: none`, as the source brain's ledger does, since foresight reads only
+tagged entries. Tested on the Mac: the creator's tests for each change (the fetch test given a checkout), a test that
+the package's inbox is found, the library tests (805 passed, 2 skipped), and the install test. Windows was not run.

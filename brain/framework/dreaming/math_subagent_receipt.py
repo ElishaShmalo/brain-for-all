@@ -21,6 +21,13 @@ tool call's id, in ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/l
                      here means "not cited", never "not used"; decided only once the child has finished
     outcome_graded   never set here: only a graded test can say whether the answer was better
 
+A row of the start route (route "start", 9 Dec 2026) was never appended to the task: the child got it as SubagentStart
+context, which its transcript records as a hook_additional_context attachment. For such a row harness_applied stays
+null, the child-side stages read that context instead of the first message (and wait until the child has answered
+once, so every start attachment is written), and start_agent_ok says whether the child that took the call's entry
+(math_subagent_start.py's receipt row) is the child the call launched. This hook's PostToolUse also writes the map
+from the call to the child's agent id that math_subagent_start.py matches by.
+
 A stage without evidence stays null - unknown, neither a failure nor a success - and none of these is ever a benefit.
 The child's transcript is found through its meta file, <parent transcript folder>/subagents/agent-<id>.meta.json, which
 names the tool call's id, so the join does not depend on what the PostToolUse event carries.
@@ -59,6 +66,7 @@ def read_child(path):
     """{first, tools, last, finished}: the child's first message, its tool calls' inputs, its last words, and whether it
     has ended its turn and the transcript has settled."""
     first, tools, last, ended = None, [], "", False
+    hook_ctx, began = [], False         # SubagentStart context items (the start route), and whether it answered once
     # a line that cannot be read before the first user message leaves the first message unknown: the next readable
     # user line may be a tool's answer, and reading it as the first would call a delivered block missing (30 Sep)
     first_uncertain = False
@@ -76,6 +84,12 @@ def read_child(path):
                 continue
             msg = o.get("message") if isinstance(o.get("message"), dict) else {}
             content = msg.get("content")
+            att = o.get("attachment") if isinstance(o.get("attachment"), dict) else None
+            if o.get("type") == "attachment" and att and att.get("type") == "hook_additional_context" \
+                    and str(att.get("hookName") or "").startswith("SubagentStart"):
+                c = att.get("content")
+                hook_ctx.extend(str(x) for x in (c if isinstance(c, list) else [c]) if x)
+                continue
             if o.get("type") == "user":
                 if first is None:
                     first = _text(content)
@@ -84,6 +98,7 @@ def read_child(path):
                                   and x.get("tool_use_id") == handback for x in content)):
                     ended = False           # a tool's answer or a continued task came after its last turn: still going
             elif o.get("type") == "assistant":
+                began = True
                 handback, answer = None, None
                 if isinstance(content, list):
                     for x in content:
@@ -102,7 +117,7 @@ def read_child(path):
                 ended = msg.get("stop_reason") in ("end_turn", "stop_sequence") or handback is not None
     settled = (time.time() - os.path.getmtime(path)) >= SETTLE_S
     return {"first": None if first_uncertain else first, "tools": "\n".join(tools), "last": last,
-            "finished": ended and settled, "first_uncertain": first_uncertain}
+            "finished": ended and settled, "first_uncertain": first_uncertain, "hook_ctx": hook_ctx, "began": began}
 
 
 def child_evidence(row, child):
@@ -112,6 +127,8 @@ def child_evidence(row, child):
     first = child.get("first")
     ev = {k: None for k in ("frame_seen", "child_received", "block_complete", "block_exact", "source_opened",
                             "cited_in_answer", "exact_basis")}
+    if row.get("route") == "start":
+        return _start_evidence(row, child, ev, ids, sent)
     if first is None:
         return ev
     ev["frame_seen"] = msa.FRAME_TEXT in first
@@ -151,6 +168,42 @@ def child_evidence(row, child):
     return ev
 
 
+def _used(ev, ids, child):
+    if ids:
+        opened = any(i in child["tools"] for i in ids)
+        ev["source_opened"] = True if opened else (False if child["finished"] else None)
+        ev["cited_in_answer"] = any(i in child["last"] for i in ids) if child["finished"] else None
+    return ev
+
+
+def _start_evidence(row, child, ev, ids, sent):
+    """The child-side stages of a start-route row: the block came as SubagentStart context, not in the first message.
+    Undecided until the child has answered once, when every start attachment is in its transcript."""
+    if not child.get("began"):
+        return ev
+    items = [str(x) for x in (child.get("hook_ctx") or [])]
+    joined = "\n".join(items)
+    d = row.get("delivery", "")
+    ev["frame_seen"] = msa.FRAME_TEXT in joined
+    ev["child_received"] = msa.mark(d) in joined
+    if sent and ids:
+        ev["block_complete"] = all(i in joined for i in ids)
+    full = str(row.get("block_sha256") or "")
+    size = row.get("block_bytes")
+    marker = msa.start_frame(d)
+    hits = [x for x in items if marker in x]
+    if sent and full and hits:
+        if len(hits) != 1 or hits[0].count(marker) != 1:
+            ev["exact_basis"] = "ambiguous_frame"
+        elif re.fullmatch(r"[0-9a-f]{64}", full) and isinstance(size, int) and not isinstance(size, bool):
+            got = hits[0].split(marker, 1)[1].encode("utf-8")
+            ev["block_exact"] = hashlib.sha256(got).hexdigest() == full and len(got) == size
+            ev["exact_basis"] = "full"
+        else:
+            ev["exact_basis"] = "malformed_expectation"
+    return _used(ev, ids, child)
+
+
 class Children:
     """tool call id -> the child's transcript, through the meta files under each parent's subagents folder."""
 
@@ -179,7 +232,7 @@ class Children:
 
 def settled(row, state):
     """Nothing more to learn for this row: every stage its evidence can decide is decided."""
-    need = ["frame_seen", "child_received"]
+    need = ["frame_seen", "child_received"] + (["start_agent_ok"] if row.get("route") == "start" else [])
     if row.get("ids"):
         need += ["source_opened", "cited_in_answer"]
         if row.get("injection_requested", row.get("delivered")):
@@ -213,9 +266,14 @@ def sweep(ledger=None, receipts=None, projects=PROJECTS, days=None, limit=None, 
         if not path:
             continue
         try:
-            ev = child_evidence(row, read_child(path))
+            child = read_child(path)
+            ev = child_evidence(row, child)
         except OSError:
             continue
+        if row.get("route") == "start" and child.get("began"):
+            # the child that took this call's entry, against the child the call launched (its meta file's toolUseId)
+            took = have.get("start_agent")
+            ev["start_agent_ok"] = (took == os.path.basename(path)[len("agent-"):-len(".jsonl")][:40]) if took else False
         new = {k: v for k, v in ev.items() if v is not None and have.get(k) != v}
         if not new:
             continue
@@ -244,12 +302,18 @@ def post(data, ledger=None, receipts=None, projects=PROJECTS):
     if data.get("tool_name") not in ("Agent", "Task"):
         return None
     tid = str(data.get("tool_use_id") or "")
+    resp = data.get("tool_response")
+    resp = resp if isinstance(resp, dict) else {}
+    if msa.ROUTE == "start" and tid and resp.get("agentId"):
+        try:
+            msa.map_put(str(resp.get("agentId")), tid)      # first: a starting child may be waiting for it
+        except Exception:
+            pass
     row = find_row(tid, ledger) if tid else None
     if row is None:
         return None
-    resp = data.get("tool_response")
-    resp = resp if isinstance(resp, dict) else {}
-    prompt = resp.get("prompt")
+    # a start-route row was never in the launch prompt, so the prompt can say nothing about it
+    prompt = resp.get("prompt") if row.get("route") != "start" else None
     rec = {"t": round(time.time(), 1), "source": "post", "delivery": row.get("delivery", ""), "tool_use_id": tid,
            "arm": row.get("arm", ""), "agent_id": str(resp.get("agentId") or "")[:40],
            "status": str(resp.get("status") or "")[:24],
@@ -260,8 +324,17 @@ def post(data, ledger=None, receipts=None, projects=PROJECTS):
 
 
 def main():
+    # a session switched off with /dont gets no cards and leaves no row, as the start hook already did (9 Dec 2026)
     try:
-        raw = sys.stdin.buffer.read().decode("utf-8", "replace")
+        import brain_switch
+        brain_switch.gate()             # reads stdin and puts it back; exits here when this session is offline (/dont)
+    except SystemExit:
+        raise
+    except Exception:
+        pass
+    try:
+        buf = getattr(sys.stdin, "buffer", None)
+        raw = buf.read().decode("utf-8", "replace") if buf is not None else sys.stdin.read()
         data = json.loads(raw[raw.find("{"):]) if "{" in raw else {}
     except Exception:
         return 0

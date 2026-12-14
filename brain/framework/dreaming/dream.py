@@ -245,6 +245,16 @@ for fn, m in mems.items():
         for j in range(i + 1, len(tg)):
             cocited.add((tg[i], tg[j]))
 
+def _series_key(name):
+    """Which series a memory belongs to, for the pair filters below. The first 12 characters, as before, except that
+    every compaction note is one series: compaction_<session>_... differ at the 12th character, so the 12-character
+    rule let compaction-against-compaction pairs fill section B (8 Dec 2026: 12 of 13 candidates)."""
+    name = name[:-3] if name.endswith(".md") else name
+    if name.startswith("compaction_"):
+        return "compaction_"
+    return name[:12] if len(name) >= 12 else "\x00" + name
+
+
 # ---- 2. similar-but-unlinked pairs (association candidates) ----
 inv = defaultdict(set)
 for fn, m in mems.items():
@@ -259,7 +269,7 @@ for t, fs in inv.items():
             for j in range(i+1, len(fs)):
                 # 31 Oct: same-series pairs (a session's compaction chain, a catalogue's cards) took 395 of the
                 # best 600 and all 175 candidates; skip them before the cut (first 12 characters agree, as in 2b)
-                if len(fs[i]) >= 15 and len(fs[j]) >= 15 and fs[i][:12] == fs[j][:12]:
+                if _series_key(fs[i]) == _series_key(fs[j]):
                     continue
                 pairs[(fs[i], fs[j])] += 1
 assoc = []
@@ -369,6 +379,8 @@ try:
             pass
 
         def _same_series(x, y):
+            if _series_key(x) == "compaction_" == _series_key(y):
+                return True
             n = 0
             for cx, cy in zip(x, y):
                 if cx != cy:
@@ -390,7 +402,7 @@ try:
             _names = [_slugs[k][:-3] for k in _keep]
             _pos = {nm: q for q, nm in enumerate(_names)}
             _pfx = {}
-            _pid = _np.array([_pfx.setdefault(nm[:12], len(_pfx)) if len(nm) >= 12 else -1 - q
+            _pid = _np.array([_pfx.setdefault(_series_key(nm), len(_pfx)) if len(nm) >= 12 else -1 - q
                               for q, nm in enumerate(_names)], dtype=_np.int64)
             _codes = []
 
@@ -413,7 +425,7 @@ try:
             for _k in _np.lexsort((_J, _I, -_C))[:4000]:
                 _i, _j = int(_I[_k]), int(_J[_k])
                 _c = float(_C[_k])
-                if _c < 0.72 or len(sem_assoc) >= 10:
+                if _c < 0.72 or len(sem_assoc) >= 15:
                     break
                 _a, _b = _slugs[_keep[_i]], _slugs[_keep[_j]]
                 _an, _bn = _a[:-3], _b[:-3]
@@ -429,6 +441,56 @@ try:
 except Exception as _e:
     sem_assoc = []
     sys.stderr.write("dream: semantic associations skipped: %s: %s\n" % (type(_e).__name__, _e))
+
+# ---- 2c. the link step's own lists (the owner, 8 Dec 2026) ----
+# False echoes: pairs a dream opened and judged unrelated, one line each in memory/dreams/false_echoes.tsv
+# (a.md <TAB> b.md <TAB> date <TAB> why); they are never offered again. Graph suggestions: the tail's
+# suggest_links.py report (Adamic-Adar over the association graph), written every night and read by nothing until now.
+FALSE_ECHOES = os.path.join(MEM, "dreams", "false_echoes.tsv")
+LINK_QUOTA = int(os.environ.get("DREAM_LINK_QUOTA", "15"))
+
+
+def _md(x):
+    x = x.strip().strip("`").strip()
+    return x if x.endswith(".md") else x + ".md"
+
+
+_echo = set()
+try:
+    with io.open(FALSE_ECHOES, encoding="utf-8", errors="replace") as _f:
+        for _ln in _f:
+            _p = _ln.rstrip("\n").split("\t")
+            if len(_p) >= 2 and not _ln.startswith("#"):
+                _echo.add(tuple(sorted((_md(_p[0]), _md(_p[1])))))
+except OSError:
+    pass
+assoc = [t for t in assoc if tuple(sorted((t[1], t[2]))) not in _echo]
+sem_assoc = [t for t in sem_assoc if tuple(sorted((t[1], t[2]))) not in _echo]
+graph_assoc = []
+try:
+    _LS = re.compile(r"^- \*\*AA ([0-9.]+)\*\*.*?`([^`]+)` \[deg (\d+)\] <> `([^`]+)` \[deg (\d+)\]")
+    _shown = {tuple(sorted((t[1], t[2]))) for t in assoc[:15] + sem_assoc}
+    with io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "link_suggestions.md"),
+                 encoding="utf-8", errors="replace") as _f:
+        for _ln in _f:
+            _m = _LS.match(_ln)
+            if not _m:
+                continue
+            _a, _b = _md(_m.group(2)), _md(_m.group(4))
+            _k = tuple(sorted((_a, _b)))
+            if _a not in mems or _b not in mems or _k in _echo or _k in _shown:
+                continue
+            if mems[_a]["transient"] or mems[_b]["transient"] or _series_key(_a) == _series_key(_b):
+                continue
+            _at = {resolve(l) for l in mems[_a]["links"]}
+            _bt = {resolve(l) for l in mems[_b]["links"]}
+            if _b in _at or _b[:-3] in _at or _a in _bt or _a[:-3] in _bt:
+                continue      # linked since the report was written
+            graph_assoc.append((float(_m.group(1)), _a, _b, int(_m.group(3)), int(_m.group(5))))
+            if len(graph_assoc) >= 25:
+                break
+except (OSError, ValueError):
+    pass
 
 # ---- 3. staleness candidates ----
 stale = []
@@ -847,8 +909,14 @@ with io.open(OUT, "w", encoding="utf-8") as f:
     for fn in recent[:30]:
         f.write(f"- `{fn}` - {mems[fn]['desc'][:120]}\n")
 
-    f.write(f"\n## B. Associations sensed but never made ({len(assoc) + len(sem_assoc)} candidates)\n")
-    f.write("Similar content, no [[link]] between them. Connect, merge, or dismiss.\n\n")
+    f.write(f"\n## B. Associations sensed but never made "
+            f"({len(assoc[:15]) + len(sem_assoc) + len(graph_assoc)} candidates)\n")
+    f.write("Similar content, no [[link]] between them. Connect, merge, or dismiss.\n")
+    f.write(f"REQUIRED, right after H (the owner, 8 Dec 2026): judge at least {LINK_QUOTA} pairs below (all of them if "
+            f"fewer). Open both memories. Related: ONE [[link]] line in one of them with a clause saying why (links have "
+            f"no direction; the graph joins both ends). Not related: one line at the end of {FALSE_ECHOES} "
+            f"(a.md, b.md, date, why, tab-separated), so the pair is not offered again. "
+            f"{len(_echo)} pair(s) are recorded there now.\n\n")
     for jac, a, b in assoc[:15]:
         f.write(f"- ({jac:.2f}) `{a}`  <->  `{b}`\n")
     if sem_assoc:
@@ -856,6 +924,39 @@ with io.open(OUT, "w", encoding="utf-8") as f:
                 f"many are duplicate rules / same-arc records that predate the linking discipline):\n")
         for c, a, b in sem_assoc:
             f.write(f"- (cos {c:.2f}) `{a}`  <->  `{b}`\n")
+    if graph_assoc:
+        f.write("\nGraph suggestions (suggest_links.py: many shared neighbours, no direct link; prefer pairs where "
+                "both deg are low, a link to a hub adds little):\n")
+        for sc, a, b, da, db in graph_assoc:
+            f.write(f"- (AA {sc:.2f}) `{a}` [deg {da}]  <->  `{b}` [deg {db}]\n")
+
+    # B2. card pairs: card_links.py propose ran just before this agenda (the owner, 8 Dec 2026)
+    _cp, _cnight = [], ""
+    try:
+        import json as _json
+        _clp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "card_links", "tonight.json")
+        if time.time() - os.path.getmtime(_clp) < 6 * 3600:
+            _cl = _json.load(io.open(_clp, encoding="utf-8"))
+            _cp, _cnight = _cl.get("pairs") or [], str(_cl.get("night", ""))
+    except Exception:
+        pass
+    f.write(f"\n## B2. Card pairs from the math store ({len(_cp)} pairs)\n")
+    if _cp:
+        _cmd = os.path.join(os.path.dirname(os.path.abspath(__file__)), "card_links", "TONIGHT.md")
+        _cvf = os.path.join(MEM, "dreams", "card_links_%s.jsonl" % _cnight)
+        f.write(f"REQUIRED, right after B (the owner, 8 Dec 2026). the creator's connection finder proposed these pairs of "
+                f"unlinked cards from shared formula structure only. Read both cards whole in {_cmd} and judge every "
+                f"pair. Write ONE new file {_cvf}, one JSON object per line: "
+                '{"pair": "P01", "verdict": "link" or "false_echo", "relation": "semantic_association" or '
+                '"a_depends_on_b" or "b_depends_on_a", "why": "one sentence"}'
+                f" (write it again with every line so far after each 5 pairs). link only when a reader of one card "
+                f"should be pointed to the other: the same object, result or method, not shared notation. "
+                f"a_depends_on_b: card A uses card B's object or result. After you exit, a second model checks every "
+                f"link; only pairs it also accepts land in the store, each edge id kept so the night can be undone.\n\n")
+        for _q in _cp:
+            f.write(f"- {_q.get('pair')}: `{_q.get('a', '')[:24]}`  <->  `{_q.get('b', '')[:24]}`\n")
+    else:
+        f.write("- (no card pairs tonight - skip)\n")
 
     f.write(f"\n## C. Possibly stale beliefs ({len(stale)})\n")
     f.write("These assert something superseded. Verify and annotate (do not delete).\n\n")
@@ -897,6 +998,11 @@ with io.open(OUT, "w", encoding="utf-8") as f:
     else:
         f.write("- (no seeds tonight - skip)\n")
 
+    try:
+        from supersede_inbox_merge import INBOX as _K_INBOX
+    except Exception:
+        _K_INBOX = os.environ.get("SUPERSEDE_INBOX") or os.path.join(
+            os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "inboxes", "dream-supersede-inbox")
     # J. stale-fact backfill (Supersede/MemConflict, 2026-07-09): schema_supersede lists memories whose
     # PROSE says a fact was corrected but names no target slug - a regex can't pick the right earlier
     # memory, so the dream (a model) does. Naming the pair stamps superseded_by, feeding the demotion.
@@ -911,6 +1017,16 @@ with io.open(OUT, "w", encoding="utf-8") as f:
                     "`superseded_by: <correction-slug>` (spread_recall then never serves the stale fact "
                     "beside its correction - eval_stale_fact showed relevance is stale-blind 4/4). Only "
                     "stamp when the pair is unambiguous; skip a vague one rather than guess.\n")
+            # the verdicts, stamped or not, go to an inbox the tail merges into supersede_judged.tsv, so a judged
+            # memory is not listed again (crawl 8 Dec, LIST line 4: the REM could not write that file)
+            f.write("Record a verdict for every memory you judge: Write ONE new file %s/k_%s.jsonl, one JSON "
+                    "object per line, {\"slug\": \"<listed slug>\", \"verdict\": \"stamped\" | \"not_stale\" | "
+                    "\"vague\", \"older\": \"<the memory you stamped, for stamped>\", \"why\": \"<one line>\"}. "
+                    "not_stale: the correction is inline, or this memory is itself the correction record, with nothing "
+                    "earlier to stamp; vague: you could not place the pair. The runner merges the file after you exit "
+                    "and checks each stamp; if the file is already there (an earlier session of this dream), keep "
+                    "its lines and add yours. More candidates than the eight below are in %s.\n"
+                    % (_K_INBOX, time.strftime("%Y%m%d_%H%M%S"), _sc))
             for _row in _cands[:8]:
                 if len(_row) >= 2:
                     f.write(f"- `{_row[0]}` - {_row[1][:80]}\n")

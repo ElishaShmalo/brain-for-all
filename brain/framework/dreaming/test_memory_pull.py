@@ -231,6 +231,77 @@ srv.shutdown()
 run("14 get_gz asks for gzip and decodes it (%d bytes on the wire for %d of JSON)"
     % (len(body), len(json.dumps(payload))),
     st == 200 and r == payload and seen.get("enc") == "gzip")
+# 15-20. edits made elsewhere: replaced here only when nothing made here is lost
+upd_src, upd_here, bk = fresh(root, "upd_src"), fresh(root, "upd_here"), os.path.join(root, "backups")
+v1, v2 = note("first"), note("first") + b"added elsewhere\n"
+for n in ("ff_fact_2026_05_01.md", "sup_fact_2026_05_02.md", "both_fact_2026_05_03.md", "mine_fact_2026_05_04.md"):
+    write(upd_src, n, v2)
+write(upd_here, "ff_fact_2026_05_01.md", note("rewritten elsewhere, this copy as last synced"))
+write(upd_src, "ff_fact_2026_05_01.md", note("rewritten on the other computer"))
+write(upd_here, "sup_fact_2026_05_02.md", v1)
+write(upd_here, "both_fact_2026_05_03.md", v1 + b"added here\n")
+write(upd_here, "mine_fact_2026_05_04.md", v1 + b"added here\n")
+write(upd_src, "mine_fact_2026_05_04.md", v1)
+synced = {"ff_fact_2026_05_01.md": M.blob_id(read(upd_here, "ff_fact_2026_05_01.md")),
+          "mine_fact_2026_05_04.md": M.blob_id(v1)}
+lines = []
+got = M.pull(M.DirSource(upd_src), upd_here, apply=False, refresh=False, out=lines.append, synced=dict(synced))
+run("15 a dry run lists the updates and writes nothing: %s" % [l for l in lines if "update" in l or "LEFT" in l],
+    got == [] and read(upd_here, "sup_fact_2026_05_02.md") == v1
+    and any("would update fast-forward" in l for l in lines) and any("would update superset" in l for l in lines))
+lines = []
+got = M.pull(M.DirSource(upd_src), upd_here, apply=True, refresh=False, out=lines.append, synced=synced, backup_dir=bk)
+run("16 a copy as this computer last synced it is fast-forwarded, its old text backed up",
+    read(upd_here, "ff_fact_2026_05_01.md") == read(upd_src, "ff_fact_2026_05_01.md")
+    and read(bk, "ff_fact_2026_05_01.md") == note("rewritten elsewhere, this copy as last synced"))
+run("17 a copy the source extends is updated (every line here kept)", read(upd_here, "sup_fact_2026_05_02.md") == v2)
+run("18 changed on both sides: LEFT, listed and untouched",
+    read(upd_here, "both_fact_2026_05_03.md") == v1 + b"added here\n"
+    and any("LEFT" in l and "both_fact" in l for l in lines))
+run("19 changed here since the last sync, source unchanged: untouched and not listed (push sends it)",
+    read(upd_here, "mine_fact_2026_05_04.md") == v1 + b"added here\n" and not any("mine_fact" in l for l in lines))
+run("20 every file written is recorded as synced",
+    synced.get("sup_fact_2026_05_02.md") == M.blob_id(v2)
+    and synced.get("ff_fact_2026_05_01.md") == M.blob_id(read(upd_src, "ff_fact_2026_05_01.md")))
+write(upd_here, "sup_fact_2026_05_02.md", v1)
+got = M.pull(M.DirSource(upd_src), upd_here, apply=True, refresh=False, out=quiet, synced={}, update=False, backup_dir=bk)
+run("21 --insert-only replaces nothing", got == [] and read(upd_here, "sup_fact_2026_05_02.md") == v1)
+
+
+rs_here = fresh(root, "rs_here")
+write(rs_here, "sup_fact_2026_05_02.md", v1)
+rs_fake = FakeRepo({"sup_fact_2026_05_02.md": v2, "new_fact_2026_05_05.md": note("new")}, os.path.join(root, "t_rs.json"))
+rs_synced = {}
+got = M.pull(rs_fake, rs_here, apply=True, refresh=False, out=quiet, synced=rs_synced, backup_dir=bk)
+run("23 through the repository source, with no sync record: the extended copy updated, the new one written, "
+    "no REST read: %s" % rs_fake.calls,
+    read(rs_here, "sup_fact_2026_05_02.md") == v2 and read(rs_here, "new_fact_2026_05_05.md") == note("new")
+    and "rest-blob" not in rs_fake.calls and rs_synced.get("sup_fact_2026_05_02.md") == M.blob_id(v2))
+
+
+old_state = os.path.join(root, "t_old.json")
+with open(old_state, "w", encoding="utf-8") as fh:
+    json.dump({"o/r@main:notes/memory>" + rs_here: {"tree": "T1", "complete": True}}, fh)
+old = FakeRepo({"sup_fact_2026_05_02.md": v2}, old_state)
+old.key = M.RepoSource("o/r", "notes/memory", "main", state=old_state, mem=rs_here).key
+run("24 a tree record written by the insert-only pull does not skip the listing: %s" % old.key,
+    old.key.startswith("v2|") and old.names() != {} and not old.unchanged)
+
+
+class NoFolder(FakeRepo):
+    def api(self, method, url, body=None, timeout=30):
+        if url == "/graphql" and "expression:" in body["query"]:
+            return 200, {"data": {"repository": {"object": None}}}
+        return FakeRepo.api(self, method, url, body, timeout)
+
+
+try:
+    NoFolder({}, os.path.join(root, "t_nf.json")).names()
+    raised = None
+except Exception as e:
+    raised = e
+run("22 a repository without the folder raises FolderMissing (main says nothing to pull yet): %r" % (raised,),
+    isinstance(raised, M.FolderMissing))
 shutil.rmtree(root, ignore_errors=True)
 print("%d of %d controls pass (%s)" % (TOTAL[0] - len(FAILS), TOTAL[0], PATH))
 sys.exit(1 if FAILS else 0)

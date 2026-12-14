@@ -66,6 +66,25 @@ TAIL = [
     # ts and session and applied with apply_prompt_classes.py (2026-11-27): the REM cannot run that script, so no row got
     # a class_model from 24 Nov and corrections the keyword list missed never reached the mistake section.
     ("prompt class inbox merge", ["prompt_class_inbox_merge.py", "--settle", "0"]),
+    # the REM's section K verdicts into supersede_judged.tsv (crawl 8 Dec 2026, LIST line 4), before the supersession
+    # ledger step rewrites the candidate list, so a judged memory leaves it tonight
+    ("supersede inbox merge", ["supersede_inbox_merge.py", "--settle", "0"]),
+    # the dream's verdicts on the card pairs of agenda section B2: a second model checks each link, and the pairs both
+    # accept land in the math store with their edge ids kept (card_links.py; the owner, 8 Dec 2026). Early, so a spent
+    # budget cannot skip it. Off: touch CARD_LINKS_OFF.
+    ("card links: check and land", ["card_links.py", "land"], 1500),
+    # a cheap model (Haiku) judges the memories new or changed since the last dream: does each record a finished
+    # mathematical result for the store? Verdicts only (math_transport_judge.py; crawl 8 Dec, LIST line 2). Does
+    # nothing unless MATH_TRANSPORT_JUDGE_ON is beside it.
+    ("math transport judge", ["math_transport_judge.py", "run"], 1200),
+    # each memory the judge said yes to becomes a draft bundle, its cards marked unaudited like any card Claude writes
+    # (math_transport_draft.py; option B, the owner 9 Dec 2026; no audit wait since 10 Dec): Opus at high effort with a
+    # Fable advisor, at most 3 memories a night. It never audits, lands or commits. Does nothing unless MATH_TRANSPORT_DRAFT_ON is
+    # beside it.
+    ("math transport draft", ["math_transport_draft.py", "run", "--max", "3"], 1800),
+    # the drafter's health line, every night whatever the switch (12 Dec 2026): switch, last run and cost, bundles
+    # written as .json, how many wait in the inbox and the oldest's age (a warning past 3 days), and guard 1's drops
+    ("math transport draft health", ["math_transport_draft.py", "status"], 300),
     ("compact_index apply", ["compact_index.py", "apply"]),
     # Never-built items wired 6 Dec 2026 (the owner: as much of the functionality working as possible). The associative
     # pusher prunes .spread_fired.json to 24 h, so its history is kept here, early, where a spent budget cannot skip it
@@ -450,6 +469,9 @@ def main():
         # and prompt classes a past run left (a failed apply, a REM run by hand), so tonight's agenda already reads them
         if _steps_off().get("prompt class inbox merge", ("",))[0] != "off":
             run_step("prompt class inbox merge (before the agenda)", ["prompt_class_inbox_merge.py", "--settle", "0"], cap=600)
+        # tonight's card pairs for agenda section B2 (the creator's connection finder over a read-only store; card_links.py)
+        if _steps_off().get("card links: check and land", ("",))[0] != "off":
+            run_step("card pairs (before the agenda)", ["card_links.py", "propose"], cap=600)
         agenda = os.path.join(BASE, "DREAM_AGENDA.md")
         before = os.path.getmtime(agenda) if os.path.exists(agenda) else None
         agenda_rc = run_step("dream agenda", ["dream.py"], cap=1800)
@@ -482,6 +504,11 @@ def main():
                 os.makedirs(rem_dream.CLASS_INBOX, exist_ok=True)
             except OSError as e:
                 log("class inbox not created: %r" % (e,))
+            # and the one it writes section K verdicts into (supersede_inbox_merge.INBOX)
+            try:
+                os.makedirs(rem_dream.SUPERSEDE_INBOX, exist_ok=True)
+            except OSError as e:
+                log("supersede inbox not created: %r" % (e,))
             try:
                 if rem_dream.run(log, dtype, STAMP):
                     log("REM phase did not complete (see the REM lines above) - mechanical tail still runs")

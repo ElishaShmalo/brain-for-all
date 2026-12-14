@@ -2,7 +2,9 @@
 import re
 import os
 
-_TAGS = re.compile(r"^(?:\s*\[[A-Z][A-Z -]*\]\s*)+")
+# a status tag opens with an all-capital word and may go on in lower case ("[PROVISIONAL, a dream's synthesis]",
+# "[VERIFIED top items]"); only all-capital tags were stripped, so compact_index printed the rest twice (crawl 8 Dec)
+_TAGS = re.compile(r"^(?:\s*\[[A-Z][A-Z-]+(?:[ ,][^\]\[]*)?\]\s*)+")
 _QUESTION = re.compile(r"(?i)^(?:why|how|what|which|who|whom|whose|where|when|is|are|was|were|do|does|did|can|"
                        r"could|should|would|will|has|have|had|may|might|must)\b")
 

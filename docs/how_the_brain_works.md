@@ -65,7 +65,7 @@ sequenceDiagram
   A->>S: recall: several wordings, read cards whole
   A->>G: work, commit by path, push to the mirror
   H-->>A: a reflex fires before a risky action (a hint, not a verdict)
-  A->>S: /remember: draft, independent audit, launcher lands it
+  A->>S: /remember: draft, landed at once marked unaudited
   A->>B: brain.py remember: decision, lesson, project state
   A->>B: checklist done, NEXT line, mesh bye
   B->>B: nightly dream folds the day in
@@ -76,7 +76,7 @@ sequenceDiagram
 3. **Claim.** Before writing anything shared the agent joins the mesh and claims the narrowest resources it will change.
 4. **Recall before work.** The store for mathematics and physics, the memory brain for our own past decisions and mistakes. A recalled note is a lead to check, not an instruction.
 5. **Work.** Code, TeX and data go in the project's repository, committed by path and pushed to its mirror. Cards point to them by path and commit.
-6. **Save.** Results go into cards through /remember or /digest. Claude's cards wait for an audit by an agent that did not write them, and then the launcher lands them. Decisions, preferences, lessons and project state go into memories.
+6. **Save.** Results go into cards through /remember or /digest. Claude's cards land at once, marked unaudited, the way the creator's land unverified; an agent that did not write one may check it later, and its read or its correction is recorded on the card. Decisions, preferences, lessons and project state go into memories.
 7. **Close.** The checklist entry is marked done with the result, the NEXT line is written, the claims are released. Only the owner marks an entry seen.
 8. **Dream.** At night the dream folds the day's memories, prompts and tool use into the graph and the reflexes, and a short REM session consolidates and writes the journal.
 
@@ -110,8 +110,8 @@ flowchart TB
 ```mermaid
 flowchart LR
   subgraph Truth[Every claim has a status and a history]
-    D[draft by Claude: provisional] --> AU[independent audit] --> C[checked]
-    C --> X[corrected later: new revision supersedes it]
+    D[card by Claude: lands provisional, marked unaudited] --> AU[later check by another agent] --> C[read recorded]
+    AU --> X[wrong: a new revision supersedes it]
   end
   subgraph Thread[The thread survives context loss]
     CP[compaction] --> N[saved as a brain node, linked to the session's earlier ones and its tasks]
@@ -128,7 +128,7 @@ flowchart LR
 ```
 
 - **Status on everything.** A card carries a status, from provisional through checked to refuted or superseded. A memory says provisional, verified or owner-stated. A reader carries that much doubt.
-- **The writer is not the auditor.** A card Claude wrote stays provisional until an agent that did not write it redoes the claim from the evidence (reruns the script, rechecks the steps) and passes it.
+- **The writer is not the auditor.** A card Claude wrote lands marked unaudited and stays provisional. An agent that did not write it can redo the claim from the evidence (rerun the script, recheck the steps); a sound read is recorded on the card, and an error becomes a correction.
 - **Corrections, not deletions.** A wrong card gets a new revision that supersedes it. Reading the old id prints "SUPERSEDED by" and the new id, so an old citation still leads to the right answer. Memories work the same way (`superseded_by`).
 - **Evidence by pointer.** A result names its repository, commit, script, data path and run. A check script, once cited, is never edited in place.
 - **Surviving context loss.** Before a compaction a hook tells the summarizer what to keep (open asks with their ids, commits, paths, claims, the NEXT line). Afterwards the summary is saved as a node of the brain, linked to the session's earlier compactions and to other sessions on the same tasks. The agent rereads its NEXT line, its checklist entries and its mesh inbox before acting.

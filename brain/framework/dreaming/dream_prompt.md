@@ -31,6 +31,17 @@ What each agenda section means for you:
   the current fact/memory. Never delete; never rewrite history.
 - **D (dangling links):** if you can write the missing memory from what the corpus
   already knows, write it properly. Otherwise leave it.
+- **TMR rescue (targeted reactivation):** run `python <HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\reactivation.py`. It
+  lists memories the brain rates important (a value, a scar, a hub, an owner directive) that have gone
+  dormant - not co-read in the recent window. SWS is where consolidation strengthens a trace, so this is
+  its pass. Pick 2-3 of the top ones, READ each (the importance flag is a hypothesis, not a verdict), and
+  rehearse it: add a `[[link]]` from a live current memory so it re-enters the active graph, or note it in
+  STATE_OF_MIND if it's a standing directive at risk of fading. Rescue only; never demote here.
+- **Schema extraction (occasional - roughly monthly, when the corpus has grown):** run
+  `python <HOME>\{{BRAIN_PARENT}}\{{BRAIN_NAME}}\local\runtime\dreaming\schema_extract.py`. If a surfaced theme really is ONE atemporal
+  rule running under its scattered episodes (not just a shared word), write `schema_<name>_<date>.md` - the
+  rule stated once, with a `priors:` line and `[[links]]` to a few member memories - so the next session
+  inherits the prior instead of re-deriving it from N scars. Skip themes that are only a common word.
 - **E (random replay):** read them; if one still matters and is orphaned, wire it in
   (a link from a related memory). If one sparks a genuine cross-domain idea, record
   it in the journal — that's the creative residue of the dream.

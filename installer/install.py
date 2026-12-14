@@ -85,8 +85,14 @@ def _names(h, script):
 
 # Hooks the source brain runs behind a flag it set by hand, which the package installs on like the rest (the maker's
 # ruling, 7 Dec 2026: every hook the package places is equal). Each stays switchable: remove the file to turn it off.
+# MATH_SUBAGENT_ADAPTER_ON (the maker's ruling, 8 Dec 2026): a subagent's brief goes through the math hook, and since 9 Dec
+# the cards it finds are handed to the subagent when it starts (SubagentStart, math_subagent_start.py), not added to
+# its prompt, which auto mode refuses.
+# CARD_LINK_EXPLORER_ON (the maker's ask, 11 Dec 2026): an agent that has read two or more cards is offered a subagent
+# that looks for links between them (card_link_explorer_hook.py, the card-link-explorer agent, card_link_write.py).
 PACKAGE_ON_FLAGS = (os.path.join("error_graph_runtime", "ENABLED"), "CODEX_PROFILE_HOOK_ON", "FLEET_INBOX_HOOK_ON",
-                    "COMPACT_ON_TASK_END_WINDOWS_ON")
+                    "COMPACT_ON_TASK_END_WINDOWS_ON", "MATH_SUBAGENT_ADAPTER_ON",
+                    "CARD_LINK_EXPLORER_ON")
 
 
 def package_on_flags(dest):
@@ -411,6 +417,9 @@ def expand(text, tok):
     return text
 
 
+NOT_INSTALLED = ("filmbrain",)   # folders of brain/framework that stay in the package only
+
+
 def copy_tree(dest, tok, apply_, existed=None):
     """brain/ -> dest with the package tokens expanded. Returns the files written (or that would be). A file already
     in dest (a folder left by an uninstall, or a brain this installer did not make) is added to `existed`, and when
@@ -419,6 +428,9 @@ def copy_tree(dest, tok, apply_, existed=None):
     stamp = time.strftime("%Y%m%d_%H%M%S")
     for root, dirs, files in os.walk(SRC):
         dirs[:] = [d for d in dirs if d not in ("__pycache__", ".git")]
+        if os.path.normpath(root) == os.path.normpath(os.path.join(SRC, "framework")):
+            # the film brain is a standalone example in the package, not part of an install (the creator's answer, 13 Dec 2026)
+            dirs[:] = [d for d in dirs if d not in NOT_INSTALLED]
         for fn in files:
             s = os.path.join(root, fn)
             d = os.path.join(dest, os.path.relpath(s, SRC))
@@ -1109,7 +1121,8 @@ def stop_processes(folder, apply_, run=subprocess.run, procs=None, kill=None, wi
 
 def remove_empty_parents(paths, roots):
     """Remove the folders the removed files `paths` left empty, up to (not including) whichever of `roots` holds them:
-    a kit's skill folder under ~/.claude/skills, a command folder under ~/.claude/commands. Returns the folders
+    a kit's skill folder under ~/.claude/skills, a command folder under ~/.claude/commands, an agent under
+    ~/.claude/agents. Returns the folders
     removed."""
     gone = []
     for p in paths:
@@ -1158,7 +1171,7 @@ def uninstall(folder, apply_, run=subprocess.run, procs=None, kill=None):
             except OSError as e:
                 failed.append("%s (%s)" % (p, e))
         claude = os.path.join(rec.get("home") or os.path.expanduser("~"), ".claude")
-        for d in remove_empty_parents(gone, [os.path.join(claude, "skills"), os.path.join(claude, "commands")]):
+        for d in remove_empty_parents(gone, [os.path.join(claude, d) for d in ("skills", "commands", "agents")]):
             print("removed the empty folder %s" % d)
         if failed:
             # the record stays, so running the uninstall again finishes the job

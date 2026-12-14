@@ -74,7 +74,9 @@ function TailOver($step) {
 # truncate it. The only cost is that a step's output lands at its end rather than as it runs, which for a
 # nightly log nobody tails live is not a cost.
 $stepCapSeconds = [int]($env:DREAM_STEP_CAP_S | ForEach-Object { if ($_) { $_ } else { 2700 } })
-function RunPy($name, [string[]]$argv){
+function RunPy($name, [string[]]$argv, [int]$capS = 0){
+    # A step may carry its own cap, the third argument, which replaces the global one for that step, as the third
+    # element of a run_dream.py TAIL entry does on the Mac (9 Dec 2026, the Mac tail steps ported here).
     # STOP IS HONOURED BETWEEN STEPS (2026-09-14). Before today the STOP file was checked in exactly two
     # places - once at line 103 before the dream starts, and inside the REM model-retry and backoff waits.
     # The TAIL had none at all: an unbounded search of the 976-line runner finds every STOP check below
@@ -99,25 +101,48 @@ function RunPy($name, [string[]]$argv){
         Log "STOP file present - skipping $name (owner requested stop; persist and lock release still run)"
         return
     }
+    $stepCap = $stepCapSeconds
+    if ($capS -gt 0) { $stepCap = $capS }
     try {
-        if ($stepCapSeconds -gt 0) {
+        if ($stepCap -gt 0) {
             $childLog = "$log.child"
             Remove-Item -LiteralPath $childLog -Force -ErrorAction SilentlyContinue
-            & python (Join-Path $base 'run_bounded.py') $stepCapSeconds $log python @argv | Out-Null
+            & python (Join-Path $base 'run_bounded.py') $stepCap $log python @argv | Out-Null
             $code = $LASTEXITCODE
             if (Test-Path -LiteralPath $childLog) {
                 Get-Content -LiteralPath $childLog -ErrorAction SilentlyContinue | Add-Content $log
                 Remove-Item -LiteralPath $childLog -Force -ErrorAction SilentlyContinue
             }
             $script:RunPyExit = $code
-            if ($code -eq 124) { Log "STEP CAPPED: $name exceeded ${stepCapSeconds}s and was killed (output above)" }
+            # Exit 75 (EX_TEMPFAIL) is a step that chose not to run, such as project-memory hourly while the owner is
+            # active: a deferral, not a failure, as run_dream.py logs it (9 Dec 2026). $script:RunPyExit stays 75.
+            if ($code -eq 124) { Log "STEP CAPPED: $name exceeded ${stepCap}s and was killed (output above)" }
+            elseif ($code -eq 75) { Log "STEP DEFERRED: $name exit 75 (did not run by design)" }
             elseif ($code -ne 0) { Log "STEP FAILED: $name exited $code (output above)" }
         } else {
             & python @argv 2>&1 | Add-Content $log
             $script:RunPyExit = $LASTEXITCODE
-            if ($LASTEXITCODE -ne 0) { Log "STEP FAILED: $name exited $LASTEXITCODE (output above)" }
+            if ($LASTEXITCODE -eq 75) { Log "STEP DEFERRED: $name exit 75 (did not run by design)" }
+            elseif ($LASTEXITCODE -ne 0) { Log "STEP FAILED: $name exited $LASTEXITCODE (output above)" }
         }
     } catch { Log "STEP FAILED: $name threw: $($_.Exception.Message)" }
+}
+# DREAM_STEPS_OFF.txt beside this file switches a step off by its name, one line each, "<step name> | off | <why>",
+# as run_dream.py reads it on the Mac. Only the nine steps ported from the Mac's tail on 9 Dec 2026 ask here: the file
+# the package ships was written for the Mac, and its line for strong-node observe watch (a step that belongs on
+# Windows) must not stop that step here. A step switched off leaves $script:RunPyExit at 75, like a deferral.
+function StepOff($name) {
+    $offFile = Join-Path $base 'DREAM_STEPS_OFF.txt'
+    if (-not (Test-Path -LiteralPath $offFile)) { return $false }
+    foreach ($ln in @(Get-Content -LiteralPath $offFile -Encoding UTF8 -ErrorAction SilentlyContinue)) {
+        $p = @($ln -split '\|' | ForEach-Object { $_.Trim() })
+        if ($p.Count -ge 2 -and $p[0] -eq $name -and $p[1] -eq 'off') {
+            Log "step off: $name (DREAM_STEPS_OFF.txt)"
+            $script:RunPyExit = 75
+            return $true
+        }
+    }
+    return $false
 }
 if (-not $secretGateHelpersReady) { Log 'FATAL: secret-gate helpers unavailable; fail-closed'; exit 1 }
 $atomicIoHelpersReady = $false
@@ -181,6 +206,10 @@ try {
     # retired in 3b. One placed mid-dream (a wake session steering the NEXT dream) must survive,
     # or it gets consumed without ever steering anything (caught 2026-07-08).
     $focusWasPresent = Test-Path (Join-Path $base 'DREAM_FOCUS.md')
+    # Tonight's card pairs for agenda section B2 (card_links.py propose; the owner, 8 Dec 2026), as run_dream.py does
+    # just before its agenda. Here it runs before consciousness, because RunPy clears the .child file the two steps
+    # below write to. Off: touch CARD_LINKS_OFF. Ported 9 Dec 2026.
+    RunPy 'card pairs (before the agenda)' @((Join-Path $base 'card_links.py'), 'propose') 600
     # BOUNDED (2026-09-14). Neither of these had a time cap, and the 45-minute watchdog below covers only
     # the REM phase - so a stall HERE holds dream.lock with no deadline at all. That is not theoretical:
     # the 11:30 nap froze inside consciousness.py, 26 minutes at 1.86 seconds of CPU with zero read and
@@ -575,10 +604,30 @@ try {
 
     # 5. PERSIST mechanically (NOT inside the REM turn budget - that's how the
     #    2026-07-07 evening dream's work got stranded when its own push errored).
+    # The head of run_dream.py's TAIL, which the Mac gained after this runner and which never ran on Windows (ported
+    # 9 Dec 2026 at the owner's word, in the TAIL's order and with its caps). The inboxes the REM writes are merged
+    # (sections J and H, which a REM here mostly writes directly, and K, whose verdicts go only to the inbox); the
+    # dream's card links are checked by a second model and landed; the math transport judge and the drafter do
+    # nothing unless MATH_TRANSPORT_JUDGE_ON and MATH_TRANSPORT_DRAFT_ON are beside them. --settle 0: the REM, the inboxes' only writer, has exited by now.
+    try {
+        RunPy 'judged inbox merge' @((Join-Path $base 'judged_inbox_merge.py'), '--settle', '0')
+        RunPy 'prompt class inbox merge' @((Join-Path $base 'prompt_class_inbox_merge.py'), '--settle', '0')
+        RunPy 'supersede inbox merge' @((Join-Path $base 'supersede_inbox_merge.py'), '--settle', '0')
+        RunPy 'card links: check and land' @((Join-Path $base 'card_links.py'), 'land') 1500
+        RunPy 'math transport judge' @((Join-Path $base 'math_transport_judge.py'), 'run') 1200
+        RunPy 'math transport draft' @((Join-Path $base 'math_transport_draft.py'), 'run', '--max', '3') 1800
+        RunPy 'math transport draft health' @((Join-Path $base 'math_transport_draft.py'), 'status') 300
+    } catch { Log "tail inbox merges failed (nonfatal): $($_.Exception.Message)" }
     try {
         # keep MEMORY.md under its read limit forever (dream flagged the locked-door risk)
         RunPy 'compact_index apply' @((Join-Path $base 'compact_index.py'), 'apply')
     } catch { Log "index compaction failed (nonfatal): $($_.Exception.Message)" }
+    try {
+        # The associative pusher prunes .spread_fired.json to 24 h, so its history is archived here, early; and the
+        # math store's signal sidecar log is cut back past 64 MB (only the trim; the full prebuild is not run here).
+        RunPy 'spread push archive' @((Join-Path $base 'archive_spread_fired.py'), '--quiet')
+        RunPy 'math sidecar log trim' @((Join-Path $base 'math_recall_prebuild.py'), '--trim-only') 300
+    } catch { Log "spread archive or sidecar trim failed (nonfatal): $($_.Exception.Message)" }
     try {
         $repo = Join-Path (Split-Path -Parent (Split-Path -Parent $base)) 'brain-repo'
         $repoMem = Join-Path $repo '01_ai_consciousness\claude\memory'
@@ -624,6 +673,12 @@ try {
             # one step instead of the night and the cycle that follows it.
             RunPy 'salience view refresh' @((Join-Path $base 'salience.py'), $mem, (Join-Path $repo '01_ai_consciousness\brain'))
             RunPy 'growth view refresh' @((Join-Path $base 'growth.py'), $mem, (Join-Path $repo '01_ai_consciousness\brain'))
+            # The REM's new reflexes (one <id>.jsonl each in the reflex inbox, with fire and silent controls) are checked
+            # and appended to instincts_learned.json before the selftest and the compile, so a merged reflex is compiled
+            # the same night (run_dream.py's TAIL; ported 9 Dec 2026). A REM here writes instincts_learned.json itself,
+            # so the inbox is usually empty and the merge a quiet no-op. The Mac's budget gate is left out: the compile
+            # below always follows it here. --settle 0: the REM, the inbox's only writer, has exited by now.
+            if (-not (StepOff 'reflex inbox merge')) { RunPy 'reflex inbox merge' @((Join-Path $base 'reflex_inbox_merge.py'), '--settle', '0') }
             # refresh the gut (compiled reflexes): picks up any instinct the dream distilled from a new scar tonight
             # F026 durable regression first: prove the corrupt-overlay guard still fires
             RunPy 'instincts selftest' @((Join-Path $base 'instincts.py'), '--selftest')
@@ -688,6 +743,20 @@ try {
             } catch {
                 Log "mistake graph watch failed (nonfatal): $($_.Exception.Message)"
             }
+            # Memories filed after a correction that still cite the old slug, written as a review queue (read-only on the
+            # memories), after the mistake graph watch as in run_dream.py's TAIL (ported 9 Dec 2026).
+            if (-not (StepOff 'supersession cascade')) { RunPy 'supersession cascade' @((Join-Path $base 'supersession_cascade.py'), '--queue', (Join-Path $base 'supersession_cascade_queue.tsv')) }
+            # The signed project-memory hot cache (run_dream.py's step 6c; ported 9 Dec 2026). Exit 75 is its deferral while
+            # the owner is active or the governor's state is stale, and RunPy logs it as one. It needs the private projects
+            # list; without one it is skipped with a line here rather than failing every night. The Mac's check that its
+            # own hourly job ran within the hour is left out: no hourly project-memory job runs on Windows.
+            if (-not $env:PROJECT_MEMORY_COMPUTE_STATE) { $env:PROJECT_MEMORY_COMPUTE_STATE = Join-Path (Split-Path -Parent $base) 'compute\compute_state.json' }
+            $pmConfig = Join-Path (Split-Path -Parent (Split-Path -Parent $base)) 'brain-framework\private\projects.json'
+            if (-not (StepOff 'project-memory hourly')) {
+                if (Test-Path -LiteralPath $pmConfig) {
+                    RunPy 'project-memory hourly' @((Join-Path $base 'project_memory_cli.py'), 'hourly', '--config', $pmConfig)
+                } else { Log "step skipped: project-memory hourly (no projects list at $pmConfig)" }
+            }
             # learn from real failures: coverage of the gut over actual errors + uncovered recurring shapes (needs instincts.tsv above)
             RunPy 'ern_learn' @((Join-Path $base 'ern_learn.py'))
             # score the felt-error stream into the calibrated reliability series (built 07-08 as the
@@ -697,6 +766,11 @@ try {
             # refresh the IDF surface weights the priming hook ranks with (the fire distribution is
             # non-stationary; a static snapshot buries newly-chronic reflexes' rare siblings - 07-15)
             RunPy 'reflex_ranking refresh' @((Join-Path $base 'build_reflex_ranking.py'), '--write', '--quiet')
+            # The graph-fire model (graph_fire\reflex_anchors_cal.json): re-sample typical actions from the newest
+            # transcripts, rebuild the anchors, calibrate a candidate and adopt it only if it is not worse than the live
+            # one. The graph lanes stay shadow-only until graph_fire\ENABLED exists. About 20 s (run_dream.py's TAIL;
+            # ported 9 Dec 2026).
+            if (-not (StepOff 'graph-fire recalibrate')) { RunPy 'graph-fire recalibrate' @((Join-Path $base 'graph_fire\recalibrate.py')) }
             # grow the association network from real use since the last dream (owner standing
             # directive: the network keeps growing from lessons/prompts/memories; idempotent past
             # its water mark, BelowNormal. Was built 07-15 but never invoked - wired same day)
@@ -740,6 +814,9 @@ RunPy 'keyword topic nodes (owner vocabulary + graph edges)' @((Join-Path $base 
 RunPy 'regression gate (enforcement live, artifact sane, recall still fires)' @((Join-Path $base 'brain_regression_gate.py'))
             # rebuild the association graph the spreading-activation recall walks (Hebbian co-reads + wiki-links + orphan + series + keyword edges)
             RunPy 'build_spread_edges' @((Join-Path $base 'build_spread_edges.py'))
+            # Louvain communities of the association graph just rebuilt, for the TOPICS view (communities.tsv); a quiet
+            # no-op without networkx (run_dream.py's TAIL; ported 9 Dec 2026)
+            if (-not (StepOff 'build_communities')) { RunPy 'build_communities' @((Join-Path $base 'build_communities.py'), '--quiet') }
             # rebuild the mistake severity map the proactive hook uses for mistake-first surfacing.
             # Nothing invoked this builder: the table sat at its 2026-08-22 build for eleven days while
             # 80 new scars carried weight zero and the gate's mistake-class fire rate read 3-10 percent.
@@ -797,6 +874,16 @@ RunPy 'regression gate (enforcement live, artifact sane, recall still fires)' @(
             # build_retrieval_trace.py; nonfatal on its own (the loader now fails closed and says
             # so rather than ranking on a stale signal).
             RunPy 'base_activation' @((Join-Path $base 'base_activation.py'))
+            # Rotate the embedding generations: keep the 6 newest and the one the pointer names (run_dream.py's TAIL;
+            # ported 9 Dec 2026). The Mac runs it only after its own publish passed in the same run. On Windows the publish
+            # belongs to sidecar_refresh.ps1, which skips its run while dream.lock is here, so this runs on any night the
+            # pointer exists and deletes nothing when no generation was added since the last rotation. The tool itself
+            # refuses to delete anything when the pointer cannot be read.
+            if (-not (StepOff 'embedding generation prune')) {
+                if (Test-Path -LiteralPath (Join-Path $base '.embedding_current.json')) {
+                    RunPy 'embedding generation prune' @((Join-Path $base 'prune_embedding_generations.py'), '--keep', '6', '--apply')
+                } else { Log 'step skipped: embedding generation prune (no .embedding_current.json: nothing published yet)' }
+            }
             # A separate typed ledger closes the blind spot around shell reads and Codex sessions while
             # preserving retrievals.tsv as narrow explicit-Read ground truth. Promote only after its
             # metadata-only/read-vs-surface contract passes. The seven-day window is no longer ~40s: on
@@ -889,6 +976,22 @@ RunPy 'regression gate (enforcement live, artifact sane, recall still fires)' @(
             # never scheduled (only ran on manual invocation), so its OWN silent crash went ~17h unnoticed
             # 2026-07-09 - the watchman must be watched. Writes .liveness_status.json for the wake to read.
             RunPy 'hook_liveness' @((Join-Path $base 'hook_liveness.py'))
+            # The owner's asks still open with nothing recorded on them for three days, printed into this log
+            # (run_dream.py's TAIL; ported 9 Dec 2026)
+            if (-not (StepOff 'checklist stale asks')) { RunPy 'checklist stale asks' @((Join-Path $base 'task_checklist_hook.py'), 'stale', '--days', '3') }
+            # Finished Claude subagents into the delegation ledger route.py learns from: the brain repo's delegation folder
+            # when it holds the harvester, else the framework's copy, as run_dream.py chooses. Then the weekly heed report,
+            # written to Downloads once a week (--if-due prints "not due" on the other nights). Both ported 9 Dec 2026.
+            if (-not (StepOff 'delegation hand-back harvest')) {
+                $harvestDir = Join-Path $repo '12_cognitive_architecture\delegation'
+                if (-not (Test-Path -LiteralPath (Join-Path $harvestDir 'harvest_handbacks.py'))) {
+                    $harvestDir = Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $base))) 'framework\delegation'
+                }
+                if (Test-Path -LiteralPath (Join-Path $harvestDir 'harvest_handbacks.py')) {
+                    RunPy 'delegation hand-back harvest' @((Join-Path $harvestDir 'harvest_handbacks.py')) 600
+                } else { Log 'step skipped: delegation hand-back harvest (harvest_handbacks.py not installed)' }
+            }
+            if (-not (StepOff 'heed weekly report')) { RunPy 'heed weekly report' @((Join-Path $base 'heed_weekly_report.py'), '--if-due') 600 }
             # recompute the live curiosity (surprise + incongruity + lonely-salient); needs predictions + spread_edges above
             RunPy 'curiosity' @((Join-Path $base 'curiosity.py'), $mem, (Join-Path $repo '01_ai_consciousness\brain'))
             # machinery mirror: live code/prompts -> repo, so the restore path can't rot (2026-07-09:

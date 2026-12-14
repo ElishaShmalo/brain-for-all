@@ -1056,7 +1056,22 @@ def check_cards(brain, env):
     if not any("Chernoff" in ln for ln in out):
         print("FAILED: math_recall found no Chernoff card in the installed store")
         sys.exit(1)
-    print("cards: installed, a second install refused, recall finds a shipped card")
+    # the install activates the store's artifact policy; without it the math hook refuses every card that declares
+    # an artifact, so the hook itself must serve a card here, not only recall
+    if not os.path.isfile(os.path.join(brain, "local", "population", "artifact_policy.json")):
+        print("FAILED: cards install left no artifact_policy.json beside the store")
+        sys.exit(1)
+    ev = json.dumps({"prompt": "What does the Chernoff bound say about a sum of independent bounded random variables?",
+                     "session_id": "install-test-cards-hook", "hook_event_name": "UserPromptSubmit"})
+    h = subprocess.run([sys.executable, "-s", os.path.join(brain, "local", "runtime", "dreaming", "math_sense.py")],
+                       input=ev, env=renv, capture_output=True, text=True, timeout=300)
+    served = (json.loads(h.stdout).get("hookSpecificOutput", {}).get("additionalContext", "")
+              if h.stdout.strip().startswith("{") else "")
+    if "claim_" not in served:
+        print("FAILED: the math hook served no card from the installed store: %s %s"
+              % (h.stdout[-300:], h.stderr[-300:]))
+        sys.exit(1)
+    print("cards: installed, policy activated, a second install refused, recall and the math hook find a shipped card")
 
 
 PROBE = """---
@@ -1085,8 +1100,8 @@ The install test's own ingest run.
 
 def check_landing(brain, env):
     """A new user's card lands on the store the card export built, as the remember and digest skills land one: the
-    remember writer builds the bundle, digest_bundle checks it, and the skill's own landing line runs (bin/ingest on
-    the Mac, brain.py ingest on Windows). The ledger says ingested, the store has one more card, recall finds it by
+    remember writer builds the bundle, digest_bundle checks it, and the skill's own landing line runs
+    (math_transport_land.py ingest, which lands through bin/ingest on the Mac and brain.py ingest on Windows). The ledger says ingested, the store has one more card, recall finds it by
     its title, and the derived indexes are not left pending."""
     import datetime
     import sqlite3
@@ -1117,11 +1132,14 @@ def check_landing(brain, env):
     con = sqlite3.connect("file:%s?mode=ro" % store.replace(os.sep, "/"), uri=True)
     before = con.execute("select count(*) from nodes").fetchone()[0]
     con.close()
-    if os.name == "nt":
-        land = [sys.executable, os.path.join(brain, "brain.py"), "ingest", "--only", "masters-brain"]
-    else:       # the skill's line as written: the script itself, not bash <script>
-        land = [os.path.join(bd, "bin", "ingest"), "--only", "masters-brain"]
-    step("ingest", land, renv)
+    # the skills' landing line: the landing tool holds the memory transport, runs one ingest through the launcher
+    # (bin/ingest on the Mac, brain.py ingest on Windows) and records landed.jsonl
+    land = [sys.executable, os.path.join(brain, "local", "runtime", "dreaming", "math_transport_land.py"), "ingest",
+            bundle, "--push"]
+    out = step("ingest", land, renv)
+    if not any(("LANDED %s" % name) in ln for ln in out):
+        print("FAILED: the landing tool did not say LANDED %s" % name)
+        sys.exit(1)
     con = sqlite3.connect("file:%s?mode=ro" % store.replace(os.sep, "/"), uri=True)
     after = con.execute("select count(*) from nodes").fetchone()[0]
     con.close()
@@ -1135,14 +1153,176 @@ def check_landing(brain, env):
     if refresh.get("status") != "refreshed" or any(r.get("returncode") != 0 for r in refresh.get("runs") or [{}]):
         print("FAILED: the derived indexes were not refreshed: %s" % json.dumps(refresh)[:400])
         sys.exit(1)
-    step("landed record", [sys.executable, os.path.join(tools, "digest_bundle.py"), "landed", name], renv)
     out = step("recall the landed card", [sys.executable, os.path.join(brain, "local", "runtime", "dreaming",
                                                                        "math_recall.py"),
                                           "Landing probe for a fresh install"], renv)
     if not any("Landing probe" in ln for ln in out):
         print("FAILED: math_recall did not find the landed card")
         sys.exit(1)
-    print("landing: a new card landed (%d -> %d cards), indexes refreshed, recall finds it" % (before, after))
+    # the reader under the store's own policy (local_store) must serve the card this brain just landed, with its
+    # artifact hashed; the same card under a rootless_public_export policy built from the same inventory is refused,
+    # which is why the install activates local_store and not the creator's public-import profile
+    probe = ("import json, sys\n"
+             "sys.path.insert(0, sys.argv[1])\n"
+             "import sqlite3\n"
+             "from math_brain.artifact_policy import load_policy, ArtifactPolicy\n"
+             "from math_brain.current_note import read_current_note, NoteReadError\n"
+             "db = sys.argv[2]\n"
+             "con = sqlite3.connect('file:%s?mode=ro' % db, uri=True)\n"
+             "nid = [r[0] for r in con.execute(\"select id from nodes where title like 'Landing probe%' \"\n"
+             "       \"and metadata_json like '%artifact_path%'\")]\n"
+             "con.close()\n"
+             "own = load_policy(db)\n"
+             "pub = ArtifactPolicy(own.path, 'rootless_public_export', own.store, None, own.inventory,\n"
+             "                     own.manifest_sha256, own.inventory_sha256)\n"
+             "out = {'profile': own.profile, 'ids': len(nid)}\n"
+             "if nid:\n"
+             "    out['own'] = read_current_note(db, nid[0], artifact_policy=own)['artifact']['verification']\n"
+             "    try:\n"
+             "        out['public'] = read_current_note(db, nid[0], artifact_policy=pub)['artifact']['verification']\n"
+             "    except NoteReadError as exc:\n"
+             "        out['public'] = 'refused:%s' % exc\n"
+             "print(json.dumps(out))\n")
+    r = subprocess.run([sys.executable, "-s", "-c", probe, os.path.join(brain, "src"), store], env=renv,
+                       capture_output=True, text=True, timeout=120)
+    got = json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 and r.stdout.strip() else {}
+    if got.get("profile") != "local_store" or got.get("ids", 0) < 1 or got.get("own") != "HASH_MATCHED" \
+            or got.get("public") != "refused:local_artifact_in_rootless_profile":
+        print("FAILED: the landed card under the store's policy: %s %s" % (r.stdout[-300:], r.stderr[-300:]))
+        sys.exit(1)
+    print("landing: a new card landed (%d -> %d cards), indexes refreshed, recall finds it, the reader serves it "
+          "under local_store (artifact hash matched) and a rootless policy would refuse it" % (before, after))
+
+
+def check_transport_backlog(brain, home, env):
+    """The drafter's backlog line as installed: the dispatcher list wires transport_backlog_hook.py for /remember and
+    /digest, the drafter and the landing tool keep no install token, the hook names the waiting bundles of a scratch
+    inbox and the one command, and the drafter's health line runs (the switch stays off in the package)."""
+    import shutil
+    import tempfile
+    rt = os.path.join(brain, "local", "runtime", "dreaming")
+    with open(os.path.join(rt, "hook_dispatch_list.json"), encoding="utf-8") as fh:
+        lst = json.load(fh)
+    ups = json.dumps(lst.get("UserPromptSubmit", []))
+    skill = json.dumps([m for m in lst.get("PreToolUse", []) if m.get("matcher") == "Skill"])
+    if "transport_backlog_hook.py" not in ups or "transport_backlog_hook.py" not in skill:
+        print("FAILED: the dispatcher list does not wire transport_backlog_hook.py for prompts and the Skill tool")
+        sys.exit(1)
+    for name in ("math_transport_draft.py", "math_transport_land.py", "transport_backlog_hook.py"):
+        with open(os.path.join(rt, name), encoding="utf-8") as fh:
+            if "{{" in fh.read():
+                print("FAILED: %s keeps an install token" % name)
+                sys.exit(1)
+    if os.path.exists(os.path.join(rt, "MATH_TRANSPORT_DRAFT_ON")):
+        print("FAILED: the package switched the drafter on")
+        sys.exit(1)
+    tmp = tempfile.mkdtemp(prefix="bfa_backlog_")
+    try:
+        bd = os.path.join(tmp, "brain-data")
+        os.makedirs(os.path.join(bd, "inbox", "masters-brain"))
+        with open(os.path.join(bd, "inbox", "masters-brain", "bundle_2026-01-01-research-x-t-a.json"), "w") as fh:
+            fh.write("{}")
+        e = dict(env, BRAIN_DATA_DIR=bd, MATH_TRANSPORT_LAND_INTEGRATION_LEDGER=os.path.join(tmp, "il.jsonl"),
+                 MATHBRAIN_STORE=os.path.join(tmp, "brain.sqlite3"))
+        r = subprocess.run([sys.executable, "-s", "-B", os.path.join(rt, "transport_backlog_hook.py")],
+                           input=json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "/remember x"}),
+                           capture_output=True, text=True, env=e, timeout=120)
+        if "1 card bundle(s) wait in the inbox" not in r.stdout or "ingest-all" not in r.stdout:
+            print("FAILED: the installed backlog hook said %r" % (r.stdout + r.stderr)[-300:])
+            sys.exit(1)
+        r = subprocess.run([sys.executable, "-s", "-B", os.path.join(rt, "math_transport_draft.py"), "status"],
+                           capture_output=True, text=True, env=e, timeout=300)
+        if r.returncode or not r.stdout.startswith("math transport drafter: off;"):
+            print("FAILED: the drafter's health line: %r" % (r.stdout + r.stderr)[-300:])
+            sys.exit(1)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    print("transport backlog: hook wired and checked, health line runs, drafter off")
+
+
+def check_card_link_explorer(brain, home, env):
+    """The card-link explorer as installed: the agent definition in ~/.claude/agents with its tokens expanded, the
+    switch on, the PostToolUse entry in the dispatcher list and the SubagentStart entry in settings.json; the hook
+    offers the explorer after two card reads and hands it the cards at its start; and, on a store with cards, the
+    writer checks, lands and undoes one link between two cards the store does not join."""
+    import sqlite3
+    rt = os.path.join(brain, "local", "runtime", "dreaming")
+    agent = os.path.join(home, ".claude", "agents", "card-link-explorer.md")
+    if not os.path.isfile(agent):
+        print("FAILED: no %s" % agent)
+        sys.exit(1)
+    with open(agent, encoding="utf-8") as fh:
+        text = fh.read()
+    writer = os.path.join(rt, "card_link_write.py")
+    if "{{" in text or "card_link_write.py" not in text or not os.path.isfile(writer):
+        print("FAILED: the explorer's definition keeps a token or names no installed writer")
+        sys.exit(1)
+    if not os.path.isfile(os.path.join(rt, "CARD_LINK_EXPLORER_ON")):
+        print("FAILED: CARD_LINK_EXPLORER_ON is not on after the install")
+        sys.exit(1)
+    with open(os.path.join(rt, "hook_dispatch_list.json"), encoding="utf-8") as fh:
+        if "card_link_explorer_hook.py" not in fh.read():
+            print("FAILED: the dispatcher list does not wire card_link_explorer_hook.py")
+            sys.exit(1)
+    # without merge_settings the hooks are written beside the brain, not into settings.json
+    hooks = os.path.join(home, ".claude", "settings.json")
+    if not os.path.isfile(hooks):
+        hooks = os.path.join(brain, "framework", "bootstrap", "settings.hooks.generated.json")
+    with open(hooks, encoding="utf-8") as fh:
+        starts = json.dumps(json.load(fh).get("hooks", {}).get("SubagentStart", []))
+    if "card_link_explorer_hook.py start" not in starts:
+        print("FAILED: %s has no SubagentStart entry for the explorer" % hooks)
+        sys.exit(1)
+    hook = os.path.join(rt, "card_link_explorer_hook.py")
+    ids = ["claim_" + c * 64 for c in ("a", "b")]
+
+    def read(i):
+        out = "[card] Probe card %s  (id: %s; claim)\n    text\n" % (i[-1], i)
+        return {"hook_event_name": "PostToolUse", "session_id": "bfa-test", "tool_name": "Bash",
+                "tool_input": {"command": "python math_recall.py --id %s" % i[:16]},
+                "tool_response": {"stdout": out, "stderr": "", "interrupted": False}}
+    run = lambda mode, ev: subprocess.run([sys.executable, hook, mode], input=json.dumps(ev), env=env,
+                                          capture_output=True, text=True, timeout=60).stdout
+    first, second = run("post", read(ids[0])), run("post", read(ids[1]))
+    start = run("start", {"hook_event_name": "SubagentStart", "session_id": "bfa-test", "agent_id": "t",
+                          "agent_type": "card-link-explorer"})
+    if first.strip() or "card-link-explorer" not in second or ids[1] not in start:
+        print("FAILED: the card-read offer or the start hand-over: %r / %r / %r" % (first[:100], second[:200],
+                                                                                  start[:200]))
+        sys.exit(1)
+    try:
+        os.remove(os.path.join(rt, "card_link_explorer", "bfa-test.json"))
+    except OSError:
+        pass
+    store = os.path.join(brain, "local", "population", "brain.sqlite3")
+    if not os.path.isfile(store):
+        print("card-link explorer: installed and wired, offer and start checked (no store, no landing)")
+        return
+    con = sqlite3.connect("file:%s?mode=ro" % store.replace(os.sep, "/"), uri=True)
+    pair = con.execute("select a.id, b.id from nodes a, nodes b where a.kind = 'claim' and b.kind = 'claim' and "
+                       "a.id < b.id and not exists (select 1 from edges e where (e.source_id = a.id and e.target_id = "
+                       "b.id) or (e.source_id = b.id and e.target_id = a.id) or e.target_id in (a.id, b.id) and "
+                       "e.kind = 'supersedes') limit 1").fetchone()
+    before = con.execute("select count(*) from edges").fetchone()[0]
+    con.close()
+    if not pair:
+        print("card-link explorer: installed and wired, offer and start checked (no unlinked pair to land)")
+        return
+    links = os.path.join(home, "bfa_links.json")
+    with open(links, "w", encoding="utf-8") as fh:
+        json.dump({"by": "install test", "links": [{"source": pair[0], "target": pair[1], "kind": "semantic_association",
+                                                    "why": "install test link, undone at once by the same test"}]}, fh)
+    step("link check", [sys.executable, writer, "check", links], env)
+    out = step("link land", [sys.executable, writer, "land", links], env)
+    rec = next((ln.split("undo ", 1)[1].split(" --why")[0].strip() for ln in out if ln.startswith("LANDED 1 of 1")), "")
+    con = sqlite3.connect("file:%s?mode=ro" % store.replace(os.sep, "/"), uri=True)
+    after = con.execute("select count(*) from edges").fetchone()[0]
+    con.close()
+    if not rec or after != before + 1:
+        print("FAILED: the link writer did not land the test link (%d -> %d edges)" % (before, after))
+        sys.exit(1)
+    step("link undo", [sys.executable, writer, "undo", rec, "--why", "the install test's own link"], env)
+    print("card-link explorer: installed and wired, offer and start checked, one link landed and undone")
 
 
 def main():
@@ -1205,6 +1385,8 @@ def main():
     check_fix_reports(brain, env)
     check_cards(brain, env)
     check_landing(brain, env)
+    check_card_link_explorer(brain, home, env)
+    check_transport_backlog(brain, home, env)
     check_jobs(brain, home)
     check_task_xml(brain, home, env)
     check_windows_ps_tests(brain, home, env)

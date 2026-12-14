@@ -143,7 +143,8 @@
           "kind": "scheduled job + flag file",
           "job": "launchd local.brain.dream (every 900 s, nightly_dream.sh)",
           "path": "<rt>/dreaming/STOP",
-          "off": "STOP present, or the job booted out"
+          "off": "STOP present, or the job booted out",
+          "hours": "<rt>/dreaming/DREAM_HOURS (or env DREAM_HOURS), start-end in whole hours: 23-5 starts dreams only from 23:00 to 05:59; absent, any hour"
         },
         "windows": {
           "kind": "scheduled task + flag file",
@@ -196,6 +197,73 @@
       "waits_on_creator": false,
       "evidence": [
         "framework/dreaming/rem_dream.py:5,22,43,279"
+      ]
+    },
+    {
+      "id": "dream_extended",
+      "name": "The extended dream",
+      "what_it_does": "The REM pass works the whole agenda until a work deadline 150 minutes out (REM_MINUTES, or a number in the file REM_MINUTES, 10 to 240) instead of picking 3 to 5 items, and a session that returns early is resumed, same session id, until the deadline: the creator's timed dream (DREAM_REQUEST_NEXT.json on Windows) made the standing default on the Mac.",
+      "classes": [
+        2
+      ],
+      "what_can_go_wrong": "A dream that works to the full deadline uses about six to ten times the tokens of one that stopped after 15 to 25 minutes (at the same rate per minute; less when the agenda runs out first), and a usage limit reached at night is still reached in the morning's sessions.",
+      "safer_alternative": "Off: 45 minutes and one session, the prompt's 3 to 5 items.",
+      "safer_alternative_tested": true,
+      "switch": {
+        "mac": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/REM_EXTENDED_OFF",
+          "off": "present"
+        },
+        "windows": {
+          "kind": "none",
+          "off": "-",
+          "note": "Windows takes a longer dream one night at a time from DREAM_REQUEST_NEXT.json (dream_duration.ps1)."
+        }
+      },
+      "new_switch": true,
+      "live": "on (REM_EXTENDED_OFF absent), since 8 Dec 2026",
+      "recommended": "on",
+      "ask": false,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/rem_dream.py:58",
+        "framework/dreaming/rem_dream.py:438"
+      ]
+    },
+    {
+      "id": "card_links",
+      "name": "The dream's card links",
+      "what_it_does": "Before the agenda, the creator's connection finder proposes up to 25 pairs of unlinked cards a night from a read-only open of the math store; the dream judges them (agenda section B2); after the dream a second model with no tools checks each link, and the pairs both accept land in the store as semantic_association (0.4) or depends_on (0.55) edges, every edge id written to card_links/landed_<night>.txt so card_links.py undo <night> retracts the night.",
+      "classes": [
+        2
+      ],
+      "what_can_go_wrong": "Wrong links land in the math store when the dream and the check agree on a pair that is not related; recall then walks them until they are retracted.",
+      "safer_alternative": "Off: no pairs proposed, nothing checked or landed.",
+      "safer_alternative_tested": true,
+      "switch": {
+        "mac": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/CARD_LINKS_OFF",
+          "off": "present"
+        },
+        "windows": {
+          "kind": "flag file",
+          "path": "<rt>/dreaming/CARD_LINKS_OFF",
+          "off": "present",
+          "note": "run_dream.ps1 runs card_links.py propose and land since 9 Dec 2026."
+        }
+      },
+      "new_switch": true,
+      "live": "on (CARD_LINKS_OFF absent), since 8 Dec 2026",
+      "recommended": "on",
+      "ask": false,
+      "state": "on",
+      "waits_on_creator": false,
+      "evidence": [
+        "framework/dreaming/card_links.py:187",
+        "framework/dreaming/run_dream.py:72"
       ]
     },
     {
@@ -485,19 +553,23 @@
       "safer_alternative_tested": false,
       "switch": {
         "mac": {
-          "kind": "proposed dream step",
-          "off": "a DREAM_STEPS_OFF.txt line"
+          "kind": "dream step",
+          "step": "embedding generation prune",
+          "off": "a DREAM_STEPS_OFF.txt line 'embedding generation prune'",
+          "note": "runs only after the embedding publish passed in the same run"
         },
         "windows": {
-          "kind": "proposed dream step",
-          "off": "a DREAM_STEPS_OFF.txt line"
+          "kind": "dream step",
+          "step": "embedding generation prune",
+          "off": "a DREAM_STEPS_OFF.txt line 'embedding generation prune'",
+          "note": "runs when .embedding_current.json exists (the publish belongs to sidecar_refresh.ps1)"
         }
       },
       "new_switch": false,
-      "live": "not run: nothing calls the tool, in the creator's copy or the maker's (the maker's ruling on a step is pending)",
+      "live": "on (Mac dream step since 4 Dec 2026; Windows since 9 Dec 2026)",
       "recommended": "on",
       "ask": false,
-      "state": "off",
+      "state": "on",
       "waits_on_creator": false,
       "evidence": [
         "framework/dreaming/prune_embedding_generations.py"
@@ -917,7 +989,7 @@
           "note": "local only"
         },
         "windows": {
-          "kind": "none (run_dream.ps1 does not read DREAM_STEPS_OFF.txt)",
+          "kind": "none (run_dream.ps1 reads DREAM_STEPS_OFF.txt only for the nine steps ported on 9 Dec 2026, not this one)",
           "off": "no switch of its own; dreaming/STOP at the start of the dream",
           "note": "pushes; our reading, the creator's current script is asked for"
         }
@@ -1621,7 +1693,7 @@
     "brain_data_guard (no override)",
     "brain_checkout_guard",
     "danger_mode (phone-sender and piped secret gate)",
-    "running_script_edit_guard (not wired live)",
+    "running_script_edit_guard (edits to a running .sh or .bash script)",
     "prepush_secret_gate",
     "ghdata_audit (with the ghdata kit: on as soon as the kit is set up)",
     "the compute governor (observes only)"

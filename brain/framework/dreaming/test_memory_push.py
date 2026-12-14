@@ -175,6 +175,33 @@ import subprocess
 p = os.path.join(mem2, "b_fact_2026_04_02.md")
 g = subprocess.run(["git", "hash-object", p], capture_output=True, text=True)
 run("12 blob_sha equals git hash-object", g.returncode != 0 or g.stdout.strip() == M.blob_sha(read(mem2, "b_fact_2026_04_02.md")))
+# 15. a new repository (README only): the missing folder lists as empty, so the first push sends the new memories
+import memory_pull
+
+
+class NoFolder(FakeRepo):
+    def __init__(self):
+        FakeRepo.__init__(self, {})
+
+        class Src:
+            def names(self):
+                raise memory_pull.FolderMissing("memory folder not on main")
+        self.src = Src()
+
+
+nf = NoFolder()
+r = M.push(nf, mem2, apply=True, state={}, out=quiet)
+run("15 a repository without the folder yet: the first push sends the new memories: %s" % (nf.published,),
+    nf.published and sorted(nf.published[0]) == ["a_fact_2026_04_01.md", "b_fact_2026_04_02.md"])
+# 16. an existing brain's first push to a new repository: over 20 memories, no history, the folder absent -> sent
+big = os.path.join(root, "big")
+os.makedirs(big)
+for i in range(25):
+    write(big, "g%02d_fact_2026_04_%02d.md" % (i, 1 + i % 28), note("g%d" % i))
+nf2 = NoFolder()
+r = M.push(nf2, big, apply=True, state={}, out=quiet)
+run("16 no history, folder absent, 25 memories: not a broken listing, all 25 sent",
+    r.get("stopped") is None and nf2.published and len(nf2.published[0]) == 25)
 shutil.rmtree(root, ignore_errors=True)
-print("%d of 14 controls pass (%s)" % (14 - len(FAILS), PATH))
+print("%d of 16 controls pass (%s)" % (16 - len(FAILS), PATH))
 sys.exit(1 if FAILS else 0)

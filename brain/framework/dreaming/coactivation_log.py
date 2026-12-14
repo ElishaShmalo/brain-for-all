@@ -27,6 +27,8 @@ SKIP = {"MEMORY", "INDEX_ARCHIVE", "PREDICTIONS", "STATE_OF_MIND", "OPEN_QUESTIO
 MAX_PER_CMD = 6
 RX_PATH = re.compile(r"memory[/\\]+([A-Za-z0-9_.-]+?)\.md\b")
 RX_NODE = re.compile(r"brain\.py\s+(?:node|neighbors)\s+([A-Za-z0-9_]+)")
+# Claude names its shell tools Bash and PowerShell; Codex hooks report exec, shell, shell_command or exec_command (bfp).
+SHELL_TOOLS = ("Bash", "PowerShell", "exec", "shell", "shell_command", "exec_command")
 RX_NODE_READ = re.compile(r"brain\.py\s+node\s+([A-Za-z0-9_]+)")   # node prints the memory; neighbors does not
 
 
@@ -64,7 +66,7 @@ def main():
         tool = data.get("tool_name")
         inp = data.get("tool_input", {}) or {}
         slugs = []
-        if tool in ("Bash", "PowerShell"):
+        if tool in SHELL_TOOLS:
             _durable_bash(data)
         if tool == "Read":
             fp = (inp.get("file_path", "") or "")
@@ -75,8 +77,11 @@ def main():
             s = os.path.basename(fp)[:-3]
             if ok(s):
                 slugs = [s]
-        elif tool in ("Bash", "PowerShell"):
-            slugs = shell_slugs(str(inp.get("command", "") or ""))
+        elif tool in SHELL_TOOLS:
+            cmd = inp.get("command", "") or inp.get("cmd", "") or ""
+            if isinstance(cmd, list):  # Codex can pass argv, e.g. ["bash", "-lc", "cat memory/x.md"]
+                cmd = " ".join(str(c) for c in cmd)
+            slugs = shell_slugs(str(cmd))
         if not slugs:
             return
         sess = data.get("session_id") or "nosess"
@@ -107,7 +112,9 @@ def _durable_bash(data):
     """A plain shell read of a memory file (cat, sed -n, head ... on its full path) and `brain.py node <slug>` also go
     to the durable record (src 'bash' and 'node'); grep and brain.py neighbors feed only the co-read session log."""
     try:
-        cmd = str((data.get("tool_input", {}) or {}).get("command", "") or "")
+        inp = data.get("tool_input", {}) or {}
+        cmd = inp.get("command", "") or inp.get("cmd", "") or ""
+        cmd = " ".join(str(c) for c in cmd) if isinstance(cmd, list) else str(cmd)   # Codex argv
         sess, ref = data.get("session_id") or "nosess", data.get("tool_use_id") or ""
         rt = None
         if "memory" in cmd:   # read_trace.bash_reads decides; a Windows path has \memory\, not /memory/

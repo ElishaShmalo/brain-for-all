@@ -2,6 +2,7 @@
 from pathlib import Path
 import time
 from math_brain.current_note import read_current_note, NoteReadError
+from math_brain.artifact_policy import load_policy, ArtifactPolicyError
 
 
 class SelectionUnavailable(RuntimeError):
@@ -9,6 +10,23 @@ class SelectionUnavailable(RuntimeError):
 
 
 ON_REFUSAL = ('drop', 'first', 'all')
+# reasons that say the store or its configuration failed, not one card: the whole selection is refused
+# (12 Dec 2026, dot: a broken root, a permission failure or a store fault is never one card's problem)
+_SELECTION_LEVEL = {'read_failed_or_inconsistent', 'unsupported_store_schema',
+                    'artifact_root_unavailable', 'artifact_root_unreadable', 'artifact_unreadable',
+                    'artifact_policy_not_configured', 'artifact_policy_missing', 'artifact_policy_unreadable',
+                    'artifact_policy_schema', 'artifact_policy_store_mismatch', 'artifact_policy_conflict', 'import_inventory_missing',
+                    'import_inventory_digest_mismatch', 'import_inventory_schema',
+                    'import_inventory_manifest_mismatch'}
+_UNLOADED = object()
+
+
+def _takes_policy(reader):
+    import inspect
+    try:
+        return 'artifact_policy' in inspect.signature(reader).parameters
+    except (TypeError, ValueError):
+        return False
 
 
 def consistent_hits(hits, database, *, deadline, reader=read_current_note,
@@ -32,6 +50,7 @@ def consistent_hits(hits, database, *, deadline, reader=read_current_note,
         raise ValueError(f'on_refusal must be one of {ON_REFUSAL}')
     checked=[]
     first=True
+    policy=_UNLOADED
     for hit in hits:
         if clock()>=deadline:
             raise SelectionUnavailable('integrity_budget_exhausted')
@@ -40,18 +59,30 @@ def consistent_hits(hits, database, *, deadline, reader=read_current_note,
             continue
         metadata=node.metadata or {}
         declared=any(k in metadata for k in ('artifact_path','artifact_digest'))
-        # A store imported from the public export has no objects/ folder: the artifacts are not shipped. Reading
-        # with that missing root raised FileNotFoundError on 81,654 of 89,410 public cards, and the hook served
-        # nothing. Without the folder the artifact cannot be checked; the node digest and claim binding still are.
-        objects=Path(database).parent/'objects'
-        root=objects if declared and objects.is_dir() else None
+        # 12 Dec 2026: which check a card gets follows its own revision and a configured policy, not whether a
+        # sibling objects/ folder exists. Before, creating that folder (the first stock landing) turned every
+        # unshipped public artifact into FileNotFoundError -> read_failed_or_inconsistent and the whole selection
+        # was refused; without it no artifact was checked at all. See artifact_policy.py.
         try:
-            full=reader(database,node.id,artifact_root=root)
+            if declared:
+                if policy is _UNLOADED:
+                    try:
+                        policy=load_policy(database)
+                    except ArtifactPolicyError as exc:
+                        raise SelectionUnavailable(str(exc)) from exc
+                if policy is None:
+                    raise SelectionUnavailable('artifact_policy_not_configured')
+                # a reader passed in (a test's wrapper, an older signature) may not take the policy; it then
+                # resolves the same policy itself through read_current_note's default
+                full=(reader(database,node.id,artifact_policy=policy) if _takes_policy(reader)
+                      else reader(database,node.id))
+            else:
+                full=reader(database,node.id,artifact_root=None)
         except NoteReadError as exc:
             reason=str(exc)
             if diagnostics is not None:
                 diagnostics.append({'id':node.id,'status':'REFUSED','reason':reason})
-            if reason in {'read_failed_or_inconsistent','unsupported_store_schema'}:
+            if reason in _SELECTION_LEVEL:
                 raise SelectionUnavailable(reason) from exc
             if on_refusal=='all' or (on_refusal=='first' and first):
                 raise SelectionUnavailable('selected_card_refused:'+reason) from exc
@@ -68,7 +99,8 @@ def consistent_hits(hits, database, *, deadline, reader=read_current_note,
         checked.append(hit)
         if diagnostics is not None:
             diagnostics.append({'id':node.id,'status':'CONSISTENT',
-                                'artifact':full['artifact']['verification']})
+                                'artifact':full['artifact']['verification'],
+                                'evidence_notes':full.get('evidence_notes',[])})
     if clock()>=deadline:
         raise SelectionUnavailable('integrity_budget_exhausted')
     return checked

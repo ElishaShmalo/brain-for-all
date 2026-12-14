@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Weekly encrypted backup of the brain's local/ folder to a private GitHub repository through ghdata.
+"""Weekly encrypted backup of the brain's local/ and memory/ folders to a private GitHub repository through ghdata.
+memory/ is git-ignored and had no other copy off this machine (crawl 8 Dec, LIST line 6); it goes into the same
+archive under memory/, beside local/.
 
 What it does, in order:
   1. gates: OFF flag, a lock, at most one backup per 6.5 days (launchd calls it daily, so a missed week catches
@@ -155,9 +157,16 @@ def excluded(rel_dir):
 
 
 def walk():
-    """Yield (path, arcname) for every file and link under local/, sorted, links not followed."""
-    for root, dirs, files in os.walk(LOCAL, followlinks=False):
-        rel = Path(root).relative_to(LOCAL).as_posix()
+    """Yield (path, arcname) for every file and link under local/, then memory/, sorted, links not followed."""
+    yield from _walk(LOCAL, "local")
+    mem = Path(os.environ.get("BRAIN_MEMORY_DIR") or BRAIN / "memory")
+    if mem.is_dir() and not mem.is_symlink() and LOCAL not in mem.resolve().parents:
+        yield from _walk(mem, "memory")
+
+
+def _walk(top, label):
+    for root, dirs, files in os.walk(top, followlinks=False):
+        rel = Path(root).relative_to(top).as_posix()
         rel = "" if rel == "." else rel
         keep = []
         for d in sorted(dirs):
@@ -166,14 +175,14 @@ def walk():
             if d in EXCLUDE_NAMES or excluded(sub):
                 continue
             if p.is_symlink():
-                yield p, f"local/{sub}"   # stored as a link
+                yield p, f"{label}/{sub}"   # stored as a link
                 continue
             keep.append(d)
         dirs[:] = keep
         for f in sorted(files):
             if f in EXCLUDE_NAMES or f.endswith(".key"):
                 continue
-            yield Path(root) / f, f"local/{rel}/{f}" if rel else f"local/{f}"
+            yield Path(root) / f, f"{label}/{rel}/{f}" if rel else f"{label}/{f}"
 
 
 def is_sqlite(p):
@@ -279,7 +288,7 @@ def self_check(k, raw_dir, want):
     return len(parts)
 
 
-RESTORE = """Encrypted backup of the brain's local/ folder, made by brain-data/tools/local_backup.py.
+RESTORE = """Encrypted backup of the brain's local/ and memory/ folders, made by brain-data/tools/local_backup.py.
 
 local.tar.gz.enc.NNN are consecutive pieces of one file: tar.gz encrypted with
 openssl {enc} -salt, key in the login Keychain under the service name {svc}.

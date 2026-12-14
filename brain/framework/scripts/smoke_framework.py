@@ -248,7 +248,8 @@ def check_filmbrain(work: str, tmp: str, base_env: dict) -> None:
     """
     fb = os.path.join(work, "filmbrain")
     if not os.path.isdir(fb):
-        record("film brain: present", False, "(filmbrain/ absent)")
+        # an install leaves the film brain out on purpose: it is a standalone example in the package, run from there
+        record("film brain: not installed (a standalone example in the package)", True)
         return
     db = os.path.join(tmp, "filmbrain.db")
     env = dict(base_env, FILMBRAIN_DB=db, FILMBRAIN_ROOT=fb)

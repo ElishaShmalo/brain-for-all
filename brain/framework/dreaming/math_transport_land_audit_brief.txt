@@ -1,0 +1,51 @@
+Writing VERDICTS.json (for an auditor of Claude-written draft cards)
+
+Your verdicts land in the math store without a person in between: math_transport_land.py reads the
+VERDICTS.json you commit beside your VERDICTS.md and applies it as it stands. Write VERDICTS.md as your
+brief asks, then write the same verdicts here, in this form and nothing else.
+
+{"schema": "math-transport-verdicts/1",
+ "reviewer": "opus-independent-auditor-YYYY-MM-DD",
+ "units": [
+   {"bundle": "bundle_<date>-research-<project>-<unit>-claude.json.pending",
+    "drafts": "<the drafts folder the bundle was built from, its name only>",
+    "entries": {
+      "<entry id>": {"verdict": "PASS",
+                     "label": "STATUS: checked (Audited <date> by an independent agent: <what you redid>; only read: <...>; <scripts> (checks commit <sha>)).",
+                     "checks_commit": "<sha>",
+                     "summary": "<two to four sentences: what you reran, what you only read>"},
+      "<entry id>": {"verdict": "FIX",
+                     "label": "STATUS: checked (Audited ...; <scripts> (checks commit <sha>); corrected: <what changed>).",
+                     "checks_commit": "<sha>",
+                     "summary": "<... and what was corrected>",
+                     "fix": [{"old": "<text exactly as it stands in <entry id>.md>", "new": "<its replacement>"}]},
+      "<entry id>": {"verdict": "FAIL", "why": "<false, unsupported, progress only, or a duplicate of claim_...>"}}}],
+ "followups": [
+   {"kind": "card", "source": "<the file or memory the missing card would come from>",
+    "what": "<the result the store lacks, one sentence>", "why": "<why it deserves a card>"},
+   {"kind": "link", "from": "<full claim id, or math:<namespace>:<name>>", "to": "<the same>",
+    "rel": "related", "why": "<what the link says>"}]}
+
+Rules the tool checks; a file that breaks one is not used at all.
+- One unit per waiting bundle you audited, named by its file name in the inbox. Its "entries" are every
+  entry of that bundle, no more and no fewer: the entry id is the draft's file name without .md.
+- PASS, FIX and FAIL take exactly the fields shown. No other keys anywhere.
+- A label matches STATUS: (checked|established|literature) (Audited ...) and names (checks commit X)
+  once, where X is the entry's checks_commit. Write the literal <sha> for both when the commit is the one
+  that adds this file; the tool fills in that commit. A FIX label says "; corrected: <what>" at its end.
+- Each FIX "old" text occurs exactly once in the draft as it stands now, before any other pair of the same
+  entry is applied. Pairs are applied in the order given. Keep each old text short but whole sentences.
+- A FAIL drops the draft. Links to it from the other drafts of the unit ("- <rel>: [[<id>]]" lines) are
+  removed with it; any other mention of it in a kept draft must go through a FIX pair.
+- If every entry of a unit fails, the bundle is deleted and nothing of it lands.
+- Follow-ups are the things you found that the store should have and that these drafts do not give: a
+  card that is missing, a link that can now be made. rel is one of uses, used_by, cites, derives, refutes,
+  generalizes, special_case_of, analogous_to, related, distinct_from, fails_under, contradicts, supports,
+  part_of, has_part, about, subject_of, reduces_to, answers. They go to a follow-up list for a later
+  draft, which lands marked unaudited like any card Claude writes; nothing lands on your word alone.
+- A unit you are not sure of stays out of the file. Say so in VERDICTS.md.
+
+Before you commit, run the check (it changes nothing):
+    python3 <the brain's dreaming folder>/math_transport_land.py check <your audit folder>/VERDICTS.json
+It prints "OK" or the errors. Then commit VERDICTS.json with the rest of your folder, by path. A file that
+is not committed, or changed after its commit, is not read.

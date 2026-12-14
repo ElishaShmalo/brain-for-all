@@ -6398,7 +6398,9 @@ def _recall_body(query, n=8):
         # own links (live sidecar: [[links]], superseded_by, the E1 typed links; measured hit@5 0.348 vs 0.342 at 0.1),
         # every recall logged to ~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/brain_graph/live/recall_log.jsonl, and graph_learn.py moving lambda within
         # 0.05..0.4 toward the weight under which the memories agents then opened ranked higher.
-        if _gdial.get("lambda", 0.0) > 0 and order:
+        # "shadow": true with lambda 0 computes and logs the graph order without serving it, so graph_learn.py can see
+        # whether a weight would help before the lane is turned on (a new install starts at 0, 13 Dec 2026)
+        if (_gdial.get("lambda", 0.0) > 0 or _gdial.get("shadow")) and order:
             try:
                 _ghead = [(s, b) for s, b in order if _in_head(s, b)]
                 _gbody = [(s, b) for s, b in order if not _in_head(s, b)]
@@ -6425,7 +6427,7 @@ def _recall_body(query, n=8):
                         continue
                     _gseen.add(_cur)
                     _gl.append((_cur, _v))
-                if _gl and _gbody:
+                if _gl and _gbody and _gdial.get("lambda", 0.0) > 0:
                     _gbody = _glane.fuse(_gbody, _gl, float(_gdial["lambda"]), _gdial.get("fuse", "convex"))
                     order = _ghead + _gbody
                     seen_rank.update(_gseen)
@@ -6898,7 +6900,10 @@ def _recall_body(query, n=8):
     # (rank8_owncomp_skip_test_out.txt). Another session's compaction still shows. An empty session id skips nothing.
     # BRAIN_RECALL_SKIP_OWN_COMPACTION=0 turns it off.
     _own8 = (os.environ.get("CLAUDE_CODE_SESSION_ID") or os.environ.get("CODEX_THREAD_ID") or "")[:8]
-    if _own8 and os.environ.get("BRAIN_RECALL_SKIP_OWN_COMPACTION", "1") != "0":
+    # A question that names the asking session ("what was session 1a2b3c4d doing at 08:57") wants those compactions:
+    # a subagent runs under its parent's session id, and the skip removed every row the session clock had found
+    # (crawl 8 Dec, MEMORY-2: row 1 with the id unset, absent with it set).
+    if _own8 and os.environ.get("BRAIN_RECALL_SKIP_OWN_COMPACTION", "1") != "0" and _own8.lower() not in query.lower():
         _own_pfx = ("compaction_claude_%s_" % _own8, "compaction_codex_%s_" % _own8)
         scored = [r for r in scored if not str(r[4]).startswith(_own_pfx)]
     _floor_break = os.environ.get("BRAIN_RECALL_FLOOR_BREAK", "0") != "0"
@@ -7076,7 +7081,7 @@ def _yaml_desc(desc):
 
 
 def _render_memory_text(slug, mtype, desc, body, status, evidence, created,
-                        supersedes="", created_at="", legacy_desc=False, lesson=False):
+                        supersedes="", created_at="", legacy_desc=False, lesson=False, cards=()):
     # legacy_desc=True renders the description raw, as every memory before 2026-11-04 was written; repair mode
     # tries it second so a memory filed just before the change can still be repaired after it.
     if not legacy_desc:
@@ -7090,6 +7095,9 @@ def _render_memory_text(slug, mtype, desc, body, status, evidence, created,
     # lesson (2026-11-11): marks a memory the read-time recognition hook may name mid-task
     # (recognize_on_read.py). Emitted only when set, after the evidence line, so older memories re-render unchanged.
     lesson_line = "  lesson: true\n" if lesson else ""
+    # cards (13 Dec 2026, the creator's answer to our question 14): the math-store card ids a memory is about, as a list a
+    # reader follows, not only ids in the prose; recall prints them after its rows. Emitted only when given.
+    cards_line = ("  cards: [%s]\n" % ", ".join(cards)) if cards else ""
     return ("---\n"
             "name: %s\n"
             "description: %s\n"
@@ -7101,9 +7109,10 @@ def _render_memory_text(slug, mtype, desc, body, status, evidence, created,
             "  evidence: %s\n"
             "%s"
             "%s"
+            "%s"
             "---\n\n%s\n" %
             (slug, desc, mtype, created, created_at_line, status, evidence_line,
-             lesson_line, supersedes_line, body or ""))
+             lesson_line, cards_line, supersedes_line, body or ""))
 
 
 def _filing_clock():
@@ -7280,17 +7289,19 @@ def _repair_memory_index(slug, mtype, desc, body, status, evidence,
             if len(created_at_matches) > 1:
                 raise ValueError("memory must carry at most one created_at time")
             is_lesson = bool(re.search(r"(?m)^  lesson: true\s*$", text))
+            cards_m = re.findall(r"(?m)^  cards: \[(.*)\]\s*$", text)
+            had_cards = tuple(c.strip() for c in cards_m[0].split(",") if c.strip()) if cards_m else ()
             expected = _render_memory_text(
                 slug, mtype, desc, body, status, evidence,
                 created_matches[0],
                 created_at=(created_at_matches[0] if created_at_matches else ""),
-                lesson=is_lesson).encode("utf-8")
+                lesson=is_lesson, cards=had_cards).encode("utf-8")
             if raw != expected:
                 expected = _render_memory_text(
                     slug, mtype, desc, body, status, evidence,
                     created_matches[0],
                     created_at=(created_at_matches[0] if created_at_matches else ""),
-                    legacy_desc=True, lesson=is_lesson).encode("utf-8")
+                    legacy_desc=True, lesson=is_lesson, cards=had_cards).encode("utf-8")
             if raw != expected:
                 raise ValueError(
                     "memory bytes do not match the complete intended metadata/body")
@@ -7694,10 +7705,42 @@ def _kick_bm25_refresh(slug, supersedes=""):
         return {"status": "DEFERRED_ERROR", "reason": type(exc).__name__}
 
 
+CARD_ID_RE = re.compile(r"claim_[0-9a-f]{16,64}")
+
+
+def memory_cards(slug):
+    """The card ids in a memory's frontmatter cards: list, or []."""
+    try:
+        with io.open(os.path.join(MEM, slug + ".md"), encoding="utf-8") as fh:
+            head = fh.read(8000)
+    except Exception:
+        return []
+    m = re.match(r"---\n(.*?)\n---", head, re.S)
+    c = re.search(r"(?m)^  cards: \[(.*)\]\s*$", m.group(1)) if m else None
+    return [x.strip() for x in c.group(1).split(",") if CARD_ID_RE.fullmatch(x.strip())] if c else []
+
+
+def card_links_block(text):
+    """Lines naming the cards that the memories in recall's printed rows list in their frontmatter."""
+    out = []
+    for slug in re.findall(r"(?m)^\s+\d+\.\d+ \[[^\]]*\] (\S+)\s*$", text or ""):
+        ids = memory_cards(slug)
+        if ids:
+            out.append("  %s -> %s" % (slug, " ".join(ids)))
+    if not out:
+        return ""
+    return ("cards these memories name (read whole: math_recall.py --id <id> ...):\n" + "\n".join(out) + "\n")
+
+
 def remember(slug, mtype, desc, body, status="provisional", evidence="",
              supersedes="", repair_index=False, expected_sha256="",
-             mesh_agent="", mesh_script="", lesson=False):
+             mesh_agent="", mesh_script="", lesson=False, cards=()):
     _print_strong_node_advisory([slug, supersedes])
+    cards = tuple(dict.fromkeys(c.strip() for c in (cards or ()) if c.strip()))
+    bad = [c for c in cards if not CARD_ID_RE.fullmatch(c)]
+    if bad:
+        print("--cards takes full card ids (claim_ and 16 to 64 hex digits, from math_recall.py --id): %s" % ", ".join(bad))
+        return 1
     if not re.fullmatch(r"[a-z0-9][a-z0-9_\-]{2,80}", slug):
         print("slug must be short kebab/snake case, e.g. grid_fill_asymmetry_2026_07_09")
         return 1
@@ -7792,7 +7835,7 @@ def remember(slug, mtype, desc, body, status="provisional", evidence="",
             _created, _created_at = _filing_clock()
             rendered = _render_memory_text(
                 slug, mtype, desc, body, status, evidence,
-                _created, supersedes, created_at=_created_at, lesson=lesson)
+                _created, supersedes, created_at=_created_at, lesson=lesson, cards=cards)
             # created: is the immutable birth date; mtimes lie after a restore. created_at orders a day's filings.
             with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as out:
                 out.write(rendered)
@@ -7918,6 +7961,9 @@ def _remember_cli(argv):
     parser.add_argument("--supersedes", default="")
     parser.add_argument("--lesson", action="store_true",
                         help="mark it a lesson the read-time recognition hook may name mid-task")
+    parser.add_argument("--cards", default="",
+                        help="comma-separated math-store card ids the memory is about (full claim_ ids); written as "
+                             "a cards: list in the frontmatter, and printed after recall's rows")
     parser.add_argument("--repair-index", action="store_true")
     parser.add_argument("--expected-sha256", default="")
     parser.add_argument("--mesh-agent", default="")
@@ -7940,7 +7986,8 @@ def _remember_cli(argv):
         parsed.type, parsed.desc, body,
         parsed.status, parsed.evidence, parsed.supersedes,
         parsed.repair_index, parsed.expected_sha256, parsed.mesh_agent,
-        parsed.mesh_script, lesson=parsed.lesson)
+        parsed.mesh_script, lesson=parsed.lesson,
+        cards=[c for c in parsed.cards.split(",") if c.strip()])
 
 
 def _misdated_links(text):
@@ -8310,9 +8357,19 @@ def main():
         if not qs:
             print("usage: brain.py recall \"your question\" [--or \"another wording\" ...] [-n 8]")
             return 1
+        import contextlib
+        _buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(_buf):
+                rc = recall_or(qs, n) if len(qs) > 1 else recall(qs[0], n)
+        finally:
+            sys.stdout.write(_buf.getvalue())   # an error inside recall still shows what it printed
+        try:
+            sys.stdout.write(card_links_block(_buf.getvalue()))
+        except Exception:
+            pass
         if len(qs) > 1:
-            return recall_or(qs, n)
-        rc = recall(qs[0], n)
+            return rc
         # one line on stderr (stdout parsers never see it) when a question came with one wording: on the 181-row bank
         # on 1 Nov, three wordings via --or took hit@1 112 -> 138 (30 gained, 4 lost); agents used --or on one recall in
         # eight on 30 Oct and 100 of 220 in the 24 h before this line. A hint keyed to flat scores was rejected (it flags

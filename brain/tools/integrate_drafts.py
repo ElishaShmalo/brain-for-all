@@ -563,11 +563,57 @@ def _refresh_pending_indexes(*, force: bool = False) -> bool:
     return status == "refreshed"
 
 
+
+def artifact_policy_guard() -> dict:
+    """Refuse before any write unless this run and the store's reader agree on the generation (dot, 12 Dec 2026).
+
+    The store's artifact policy is loaded the way the reader loads it (it pins the store, the export manifest and the
+    inventory generation, and is verified on load). The run is refused when there is no usable policy, when the
+    policy is not the store's own file (an override would let reader and writer differ), when it is a rootless
+    public export (it takes no local artifacts), or when OBJECTS_PATH is not the policy's
+    artifact root on disk (os.path.samefile, so case and links do not matter). Returns what the run will write into.
+    """
+    from math_brain.artifact_policy import ArtifactPolicyError, load_policy, store_policy_path
+
+    def refuse(why: str) -> None:
+        print("integrate_drafts: REFUSED before any write: " + why, file=sys.stderr)
+        raise SystemExit(5)
+
+    try:
+        policy = load_policy(STORE_PATH)
+    except ArtifactPolicyError as exc:
+        refuse("the store's artifact policy is unusable (%s)" % exc)
+    if policy is None:
+        refuse("no artifact policy is configured for %s" % STORE_PATH)
+    try:
+        own = os.path.samefile(policy.path, store_policy_path(STORE_PATH))
+    except FileNotFoundError:
+        own = False
+    if not own:
+        refuse("a landing needs the store's own policy %s, not %s" % (store_policy_path(STORE_PATH), policy.path))
+    if policy.rootless:
+        refuse("the store is a rootless public export; it accepts no local artifact landings")
+    try:
+        same = os.path.samefile(policy.artifact_root, OBJECTS_PATH)
+    except FileNotFoundError:
+        same = False
+    if not same:
+        refuse("OBJECTS_PATH %s is not the policy's artifact root %s" % (OBJECTS_PATH, policy.artifact_root))
+    return {"policy": str(policy.path), "artifact_root": str(policy.artifact_root),
+            "inventory_sha256": policy.inventory_sha256, "source_manifest_sha256": policy.manifest_sha256}
+
+
 def process_once(verbose: bool = True, only: str | None = None) -> dict:
     """Sweep the inbox once. `only` restricts the sweep to one author directory, so an
     agent can integrate its own drafts without deciding the fate of drafts other agents
     left pending (2026-08-29: four never-ledgered drafts from another lane sat in the
     inbox while a different agent needed to integrate its own bundle)."""
+    generation = artifact_policy_guard()     # before the key, the folders, the store or the ledger are touched
+
+    def ledger(draft: str, status: str, extra: dict) -> None:
+        # every line names the generation the guard checked, so a landing can be traced to its policy later
+        _ledger(draft, status, dict(extra, artifact_generation=generation))
+
     key = load_gate_key()
     POP.mkdir(parents=True, exist_ok=True)
     allowlist_digest = text_digest(SPEC_PATH.read_text(encoding="utf-8"))
@@ -601,7 +647,7 @@ def process_once(verbose: bool = True, only: str | None = None) -> dict:
                     encoding="utf-8",
                 )
                 stats["rejected"] += 1
-                _ledger(rel_name, "rejected", {"errors": errors[:20]})
+                ledger(rel_name, "rejected", {"errors": errors[:20]})
                 if verbose:
                     print(f"REJECTED {rel_name}: {len(errors)} error(s); first: {errors[0]}")
                 continue
@@ -612,7 +658,7 @@ def process_once(verbose: bool = True, only: str | None = None) -> dict:
                 bundle, skipped, kept, retires = build_bundle(payload, rel_name, existing)
                 if kept == 0:
                     stats["skipped"] += len(skipped)
-                    _ledger(rel_name, "all-duplicate", {"skipped": len(skipped)})
+                    ledger(rel_name, "all-duplicate", {"skipped": len(skipped)})
                     if verbose:
                         print(f"SKIP {rel_name}: all {len(skipped)} entries duplicate/conflict")
                     continue
@@ -627,14 +673,14 @@ def process_once(verbose: bool = True, only: str | None = None) -> dict:
                     encoding="utf-8",
                 )
                 stats["rejected"] += 1
-                _ledger(rel_name, "rejected", {"errors": [str(exc)[:400]]})
+                ledger(rel_name, "rejected", {"errors": [str(exc)[:400]]})
                 if verbose:
                     print(f"REJECTED {rel_name}: {exc}")
                 continue
             stats["processed"] += 1
             stats["entries"] += kept
             stats["skipped"] += len(skipped)
-            _ledger(
+            ledger(
                 rel_name,
                 "ingested",
                 {

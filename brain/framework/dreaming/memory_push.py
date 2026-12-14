@@ -45,7 +45,17 @@ DATED = re.compile(r"_20\d\d_\d\d_\d\d|_20\d{6}T\d{6}")
 MAX_BYTES = 2_000_000
 STATE = os.environ.get("BRAIN_MEMORY_PUSH_STATE") or os.path.join(
     os.path.expanduser("~"), "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}", "local", "runtime", "fleet_board", "memory_push_state.json")
-MESH = os.environ.get("BRAIN_MESH_CLI") or os.path.normpath(os.path.join(HERE, "..", "mesh", "agent_mesh.py"))
+def _mesh_cli():
+    """As fleet_board finds it: beside this folder (a source checkout), the installed framework tree, the brain's own
+    framework folder. An install has only the second, so --apply took no claim at all."""
+    for rel in (("..",), ("..", "..", "framework-tree"), ("..", "..", "..", "framework")):
+        p = os.path.normpath(os.path.join(HERE, *rel, "mesh", "agent_mesh.py"))
+        if os.path.exists(p):
+            return p
+    return os.path.normpath(os.path.join(HERE, "..", "mesh", "agent_mesh.py"))
+
+
+MESH = os.environ.get("BRAIN_MESH_CLI") or _mesh_cli()
 NOWIN = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
 
 
@@ -111,7 +121,12 @@ class RepoTarget:
         self.repo, self.folder, self.branch = repo, folder.strip("/"), branch
 
     def names(self):
-        return self.src.names()
+        import memory_pull
+        try:
+            return self.src.names()
+        except memory_pull.FolderMissing:
+            self.absent = True   # a new repository: the first push makes the folder
+            return {}
 
     def read_blob(self, sha):
         st, r = self.src.api("GET", "/repos/%s/git/blobs/%s" % (self.repo, sha), timeout=60)
@@ -243,7 +258,10 @@ def push(target, mem, apply=False, cap=200, still=120, trust_listing=False, stat
     # be listed. With no history, an empty listing against a full folder is refused; new memories never count.
     known = [n for n in state["synced"] if n in local_names(mem)]
     found = sum(n in remote for n in known)
-    broken = found < 0.9 * len(known) if known else (not remote and len(names) > 20)
+    # A folder that does not exist yet holds nothing a "new" file could overwrite, so with no history it is not
+    # taken as broken (an existing brain's first push to a new repository).
+    absent = getattr(target, "absent", False)
+    broken = found < 0.9 * len(known) if known else (not remote and len(names) > 20 and not absent)
     if broken and not trust_listing:
         out("target listing holds %d of the %d names synced before (%d listed in all): taken as a broken listing, "
             "nothing sent (--trust-listing when it is right)" % (found, len(known), len(remote)))

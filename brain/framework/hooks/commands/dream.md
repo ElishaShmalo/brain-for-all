@@ -24,11 +24,13 @@ On Windows:
 On macOS and Linux:
 
 2. Run, in the background (Bash `run_in_background`), exactly:
-   `cd "{{DREAMING}}" && env -u MATHBRAIN_STORE -u MATHBRAIN_BUILD_SRC MATH_RECALL_SPAWN=0 OMP_NUM_THREADS=1 nice -n 15 "{{PYTHON}}" -s run_dream.py --type nap`
-   The two store variables are unset on purpose: with them set, the dream's math transport step writes into the
-   math store, which is rebuilt from bundles and must not take dream output. MATH_RECALL_SPAWN=0 keeps the run from
-   starting the shared recall server with its own settings. The REM session is skipped while a `REM_OFF` file sits
-   in the dreaming folder; the mechanical tail runs either way.
+   `cd "{{DREAMING}}" && /usr/bin/env -u MATHBRAIN_STORE -u MATHBRAIN_BUILD_SRC BRAIN_FRAMEWORK_DIR="$HOME/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/framework" MATHBRAIN_SRC="$HOME/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/src" MATH_RECALL_SPAWN=0 COMPACT_NO_SPAWN=1 OMP_NUM_THREADS=1 PYTHONUTF8=1 BRAIN_SLUG={{BRAIN_SLUG}} nice -n 15 "{{PYTHON}}" -s run_dream.py --type mixed`
+   This is the line the nightly job (brain-data/tools/nightly_dream.sh) runs, without its idle and 20-hour gates, so a nap is
+   the same full dream as a night's, as on Windows: agenda, headless REM session, journal, then the mechanical
+   tail. It runs until the REM deadline (resumed until the agenda is done) and costs what a night's REM does;
+   the nightly job then waits 20 hours from it. The two store variables are unset because the transport
+   writes into the live store itself. The REM session is skipped while a `REM_OFF` file sits in the dreaming
+   folder; the mechanical tail runs either way.
 3. When it finishes, read the newest `{{DREAMING}}/logs/dream_*.log`: the final line ("dream cycle complete", with
    N failed steps), and every `STEP FAILED`, `STEP CAPPED` and `STEP SKIPPED` line. If the REM session wrote a
    journal, read the newest one in `{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/memory/dreams/`. Give the owner a short

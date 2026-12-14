@@ -4,13 +4,13 @@
     remember_bundle.py --drafts DIR --project ergodicity-1d --unit <topic> --date 2026-11-25 [--store S] [--ledger L]
                        [--inbox DIR] [--bundles DIR] [--dry]
 
-It is digest_bundle.py's build (the same writer, checks, audit wait and file names) with two changes, kept in this file
+It is digest_bundle.py's build (the same writer, checks and file names) with two changes, kept in this file
 so the pinned digest_bundle.py stays as the cut-over verified it:
-- no Digest file: the bundle is named bundle_<date>-research-<project>-<unit>[-claude].json[.pending], as the
-  research bundles bundle_014 and bundle_030 were;
+- no Digest file: the bundle is named bundle_<date>-research-<project>-<unit>.json, as the research bundles
+  bundle_014 and bundle_030 were (Claude's entries go in it, marked unaudited, since 10 Dec 2026);
 - every draft must be origin claude, mine or web and of this project (a draft with no project: line is given it); a
   source, book or paper entry goes through /digest.
-The entries' namespace is masters.<project>, as for every own-work card. pass, release, check, landed and lookup are
+The entries' namespace is masters.<project>, as for every own-work card. check, landed and lookup are
 digest_bundle.py's own commands.
 """
 import argparse

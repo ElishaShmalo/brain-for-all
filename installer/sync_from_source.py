@@ -161,6 +161,15 @@ PATCHES = {
          '        # still holds a path with a space together for cmd\n'
          '        return " ".join(x if re.fullmatch(r"[\\w@%+=:,./-]+", x) else\n'
          '                        \'"%s"\' % re.sub(r\'([$`"])\', r"\\\\\\1", x) for x in argv)\n'),
+        # ported from the creator's framework installer (382def218, 14 Dec 2026): a hook is its matcher and its
+        # command, and a re-install refreshes commandWindows too; the ledger seed asks for the reflex tag the live
+        # ledger uses. The source brain's installer does not have these yet.
+        ('    "MISTAKES.md": "# Mistakes ledger\\n\\nOne dated entry per real mistake: what happened, the correction, the reflex it should become.\\n",\n',
+         '    "MISTAKES.md": "# Mistakes ledger\\n\\nOne dated entry per real mistake: what happened, the correction, the reflex it should become."\n                   " End each entry with `reflex: <id>` when a live reflex covers it, or `reflex: none` when none does;"\n                   " foresight reads only tagged entries.\\n",\n'),
+        ('    def ungated_error_graph(h):\n',
+         '    def matcher(group):\n        # no matcher, an empty one and the two wildcards all mean every tool\n        value = group.get("matcher")\n        return None if value in (None, "", "*", ".*") else value\n\n    def ungated_error_graph(h):\n'),
+        ('        present = {}\n        for g in mine:\n            for h in g.get("hooks", []):\n                present.setdefault(key(h), h)\n        for g in groups:\n            # Already wired hooks: a re-install that picked another interpreter rewrites the command in place;\n            # keying on the full command instead would wire every hook a second time.\n            for h in g.get("hooks", []):\n                if key(h) in present:\n                    old = present[key(h)]\n                    if old.get("command") != h.get("command"):\n                        old["command"] = h.get("command")\n                        swapped += 1\n            new_hooks = [h for h in g.get("hooks", []) if key(h) not in present]\n            if not new_hooks:\n                continue\n            # a group that holds a wired hook beside a new one adds only the new one (appending the whole group\n            # wired the old hook a second time)\n            g = dict(g, hooks=new_hooks)\n            mine.append(g)\n            for h in g.get("hooks", []):\n                present.setdefault(key(h), h)\n            added += 1\n    if swapped:\n        print(f"  {swapped} existing hook command(s) moved to the new interpreter")\n',
+         '        present = {}\n        for g in mine:\n            for h in g.get("hooks", []):\n                present.setdefault((matcher(g), key(h)), h)\n        for g in groups:\n            # A hook is its matcher and its command: the same script under another matcher is a hook of its own.\n            # Already wired hooks are updated in place (a re-install that picked another interpreter, a new Windows\n            # line); keying on the full command instead would wire every hook a second time. A group that holds a\n            # wired hook beside a new one adds only the new one (appending the whole group wired the old hook a\n            # second time), and a new group wires each command once.\n            missing = []\n            for h in g.get("hooks", []):\n                k = (matcher(g), key(h))\n                old = present.get(k)\n                if old is None:\n                    missing.append(h)\n                    present[k] = h\n                else:\n                    for field in ("command", "commandWindows"):\n                        if h.get(field) and old.get(field) != h[field]:\n                            old[field] = h[field]\n                            swapped += 1\n            if missing:\n                mine.append(dict(g, hooks=missing))\n                added += 1\n    if swapped:\n        print(f"  {swapped} existing hook command(s) updated in place")\n'),
     ],
     # the fundamental hook is the user's own, written at install (PLAN.md, decided 2 December, item 2; INSTALL.md
     # step 5): <brain folder>/fundamental_hook.md replaces the example line, and an empty file means no line
@@ -232,6 +241,11 @@ PATCHES = {
     # the dream's sync is given the live dreaming folder for its machinery mirror: dream_git_sync.ps1's
     # Sync-LocalMainToAdvertised falls back to %USERPROFILE%\.claude\dreaming, the creator's layout, when the caller
     # passes none (plan item 2 of 5 December; installer/schedulers/windows/README.md)
+    # the landing tool's checks folder is the maker's own research folder; the package's is under ~/{{PROJECTS_DIR}}
+    "framework/dreaming/math_transport_land.py": [
+        ('CHECKS_DEFAULT = os.path.join(HOME, "research", "masters_projects", "checks")\n',
+         'CHECKS_DEFAULT = os.path.join(HOME, "{{PROJECTS_DIR}}", "checks")\n'),
+    ],
     "framework/dreaming/run_dream.ps1": [
         ("-MemoryDir $memLive -Logger ${function:Log}", "-MemoryDir $memLive -MachineryDir $base -Logger ${function:Log}"),
     ],
@@ -484,6 +498,13 @@ PACKAGE_OWN = {
     "framework/fleet/supervisor/supervisor.py": "the Mac port (kits/fleet)",
     "framework/fleet/supervisor/integration_probe.py": "the Mac port (kits/fleet)",
     "framework/dreaming/push_reminder.py": "the live copy's routing text is the owner's own (his mirrors and names); the package says push each repository to its own remote and names <brain>/PUSH_ROUTING.md",
+    "framework/dreaming/brain_graph_dial.json": "a new install starts the graph lane at 0 (the creator's answer, 13 Dec 2026); the source brain's dial stays at 0.1",
+    "framework/dreaming/hook_dispatch_list.json": "wires recognize_on_read and running_script_edit_guard as the framework's public template does (13 Dec 2026); the source brain's own list does not yet. Carry other changes over by hand",
+    "framework/dreaming/literature_to_drafts.py": "the creator's inbox split (13 Dec 2026), with the package's brain-data/inbox as the default root; the source brain does not have it yet",
+    "framework/dreaming/literature_license.py": "the creator's inbox split (13 Dec 2026), with the package's brain-data/inbox as the default root; the source brain does not have it yet",
+    "framework/dreaming/fetch_prompt_shards.py": "the creator's fail-closed fetch and safe refresh (13-14 Dec 2026), with the package's paths and checkout guard; the source brain does not have it yet",
+    "framework/dreaming/shard_prompt_archive.py": "the creator's verified union (14 Dec 2026), with the package's paths; the source brain does not have it yet",
+    "tools/import_store.py": "the creator's copy with public-import activation (13 Dec 2026); brain.py cards keeps its own local_store activation",
     "framework/dreaming/paper_acknowledgment.txt": "the package's own fixed acknowledgment (the maker's ruling, 7 Dec 2026): brain-for-all and the two people who built it, not the source brain's sentence",
 }
 # The paper-writing hooks: the source's copies carry the original author's grant numbers, journal records and paper

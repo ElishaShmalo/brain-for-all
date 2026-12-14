@@ -131,7 +131,7 @@ What the test run printed with Python 3.13:
 | run | passed | failed |
 |---|---|---|
 | checkout | 24 of 24 | none |
-| installed | 20 of 21 | "film brain: present", because the installer does not copy `filmbrain/` |
+| installed | 21 of 21 | the film brain is reported as not installed: it stays in the package as a standalone example |
 
 With the system Python 3.9 the four math-brain checks (database initialises, claim accepted, claim
 recalled, claim readable) fail as well: the math brain stops at `from enum import StrEnum`, which

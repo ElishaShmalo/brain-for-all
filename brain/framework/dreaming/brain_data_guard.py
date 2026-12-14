@@ -72,7 +72,11 @@ PATHKEY = re.compile(r"(?i)\.claude|{{BRAIN_NAME}}|\.codex|brain-repo|math-brain
                      r"codex_fleet")
 DERIVED = re.compile(r"(?i)(?:\.tmp\b|\.new\b|\.old\b|\.lock\b|\.pyc\b|__pycache__|[\\/]store\.(?:new|old)\b|"
                      r"sidecar\.sqlite\.new|[\\/]study[\\/]+(?:store_wf|sidecar_wf|cut)|[\\/]live[\\/]+sessions\b|"
-                     r"\.tmp\.\d+|(?:^|[\\/_.-])cache(?:[\\/_.-]|$))")
+                     r"\.tmp\.\d+|(?:^|[\\/_.-])cache(?:[\\/_.-]|$)|"
+                     # 9 Dec 2026, the owner's ruling (T-20261209-010, item 3 c): an unlanded draft bundle may be deleted, as
+                     # /remember's FIX step says; only a file ending .json.pending directly under brain-data's inbox/<store>/
+                     # or bundles/<store>/ (a landed .json, a folder or anything else there stays refused)
+                     r"brain-data[\\/]+(?:inbox|bundles)[\\/]+[^\\/]+[\\/]+[^\\/]+\.json\.pending$)")
 DELETE_WORDS = {"rm", "rmdir", "del", "erase", "rd", "unlink", "shred", "remove-item", "ri", "clear-content",
                 "remove-itemproperty"}
 PY_DELETE = re.compile(r"os\.remove|os\.unlink|shutil\.rmtree|\.unlink\(|os\.rmdir|send2trash|os\.removedirs")

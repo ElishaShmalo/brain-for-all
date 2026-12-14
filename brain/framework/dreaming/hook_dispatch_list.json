@@ -20,6 +20,15 @@
             "{{DREAMING}}\\spread_recall.py"
           ],
           "timeout": 600
+        },
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\recognize_on_read.py"
+          ],
+          "timeout": 600
         }
       ]
     },
@@ -41,6 +50,15 @@
           "args": [
             "-s",
             "{{DREAMING}}\\coactivation_log.py"
+          ],
+          "timeout": 600
+        },
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\recognize_on_read.py"
           ],
           "timeout": 600
         }
@@ -200,6 +218,22 @@
           "timeout": 30,
           "statusMessage": "Citation hooks",
           "enabled_if": "{{DREAMING}}/CITATION_HOOKS_ON"
+        }
+      ]
+    },
+    {
+      "matcher": "Bash|PowerShell",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\card_link_explorer_hook.py",
+            "post"
+          ],
+          "timeout": 15,
+          "enabled_if": "~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/CARD_LINK_EXPLORER_ON"
         }
       ]
     }
@@ -504,6 +538,34 @@
           ],
           "timeout": 15,
           "enabled_if": "~/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/local/runtime/dreaming/MATH_SUBAGENT_ADAPTER_ON"
+        }
+      ]
+    },
+    {
+      "matcher": "Skill",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\transport_backlog_hook.py"
+          ],
+          "timeout": 15
+        }
+      ]
+    },
+    {
+      "matcher": "Edit|Write|MultiEdit|Bash|PowerShell",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\running_script_edit_guard.py"
+          ],
+          "timeout": 30
         }
       ]
     }
@@ -1250,6 +1312,19 @@
             "{{DREAMING}}\\motivation_hooks.py"
           ],
           "timeout": 20
+        }
+      ]
+    },
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python",
+          "args": [
+            "-s",
+            "{{DREAMING}}\\transport_backlog_hook.py"
+          ],
+          "timeout": 15
         }
       ]
     }

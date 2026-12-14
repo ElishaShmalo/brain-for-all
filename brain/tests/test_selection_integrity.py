@@ -111,11 +111,17 @@ def _roots_seen(tmp_path):
     return _ids(kept), seen
 
 
-def test_a_store_without_objects_reads_the_card_without_its_artifact(tmp_path):
-    # An import of the public export has no objects/ folder; the card is still read and served.
-    assert _roots_seen(tmp_path) == (["a"], [None])
+def _refusal(tmp_path):
+    try:
+        _roots_seen(tmp_path)
+    except SelectionUnavailable as exc:
+        return str(exc)
+    return None
 
 
-def test_a_store_with_objects_checks_the_artifact(tmp_path):
+def test_the_objects_folder_changes_nothing(tmp_path):
+    # Replaces the two folder tests: a declared artifact with no artifact policy is refused whether or not
+    # <store>/objects exists (dot, 12 Dec: no valid policy means refuse; a folder never decides the check).
+    assert _refusal(tmp_path) == "artifact_policy_not_configured"
     (tmp_path / "objects").mkdir()
-    assert _roots_seen(tmp_path) == (["a"], [tmp_path / "objects"])
+    assert _refusal(tmp_path) == "artifact_policy_not_configured"

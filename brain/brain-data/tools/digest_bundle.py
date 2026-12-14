@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""digest_bundle.py - write /digest's draft bundles for the math store (spec mathbrain-draft-v1), check them, release a
-Claude bundle after its audit, and keep the library's Digest checklists and rows. Standard library only.
+"""digest_bundle.py - write /digest's draft bundles for the math store (spec mathbrain-draft-v1), check them (Claude's
+entries go into the same bundle and land at once, marked unaudited), and keep the library's Digest checklists and
+rows. Standard library only.
 
 Modelled on the creator's literature_to_drafts.py (framework/dreaming): entries in the store's draft form, written under a
 .part name and renamed whole (os.replace) only when complete, at most 200 entries a file, a new file name for every
@@ -19,10 +20,12 @@ web and own-work cards; links mapped to his edge kinds, one edge per pair, writt
     digest_bundle.py check  FILE...                          the bundle rules; exit 1 on any error
     digest_bundle.py pass   FILE.json.pending --key K --label "STATUS: checked (Audited <date> by ...)."
     digest_bundle.py release FILE.json.pending [--bundles DIR] [--ledger L]     rename to .json once every label is set
+                            (pass and release serve only a bundle someone renamed to .json.pending to hold it back;
+                            build writes none since 10 Dec 2026)
     digest_bundle.py landed FILE [--ledger L] [--bundles DIR]  after a run: the file's ledger line -> landed.jsonl
     digest_bundle.py lookup TARGET... [--store S]           a node id (or prefix), logical id or name -> logical id, head
     digest_bundle.py areas                                  the book areas in use (a new book picks one)
-    digest_bundle.py reads-missing [--bundles DIR]          landed Claude entries with no reads.log line
+    digest_bundle.py reads-missing [--bundles DIR]          landed audited Claude entries with no reads.log line
     digest_bundle.py tick   --digest D_FILE --item "Ch. 12" --note "(2026-11-23, 8 entries: bundle_...json)" [--partial]
     digest_bundle.py row    --digest D_FILE [--sources TSV]  add or refresh the book's sources.tsv row from D_FILE
 
@@ -59,15 +62,20 @@ SEM = "semantic_association"
 REL_MAP = {"uses": ("depends_on", "fwd"), "used_by": ("depends_on", "rev"), "cites": ("cites", "fwd"),
            "refutes": ("refutes", "fwd"), "derives": ("proves", "fwd"), "generalizes": ("generalizes", "fwd"),
            "special_case_of": ("specializes", "fwd"), "analogous_to": ("analogous_to", "sym"),
-           "mentions": ("cites", "fwd")}
+           "mentions": ("cites", "fwd"), "contradicts": ("refutes", "fwd")}
+# contradicts is written as refutes from this bundle's card (the later one), as the store holds a contradiction; fails_under
+# and distinct_from have no bundle kind and are not written as semantic_association, which would drop their sign: they go
+# to the link-round file beside the inbox (link-round-staged.jsonl), fails_under turned to the store's direction (the
+# claim fails under the condition the pitfall or mistake card states), for a link round to write (the creator's answer, 13 Dec 2026)
+STAGED_RELS = ("fails_under", "distinct_from")
 DIRECTIONAL = {"depends_on", "cites", "refutes", "proves"}
 SYMMETRIC = {"analogous_to", SEM}
 FOLD_ORDER = ("refutes", "proves", "depends_on", "cites", "generalizes", "specializes", "analogous_to")
 UNAUDITED = "own-work draft; unaudited"
 # The words a draft may use (S5b fix round, rows 1(a), 3(a), 3(e)); anything else is refused, never guessed.
 ORIGINS = ("book", "paper", "web", "claude", "mine")
-KINDS = ("theorem", "equation", "model", "concept", "result", "derivation", "method", "question", "attempt", "mistake",
-         "observation", "source")
+KINDS = ("theorem", "lemma", "definition", "equation", "model", "concept", "result", "derivation", "method", "question",
+         "attempt", "mistake", "observation", "source")
 STATUSES = ("established", "literature", "provisional", "checked", "open", "refuted")
 RELATIONS = ("uses", "used_by", "supports", "contradicts", "refutes", "generalizes", "special_case_of", "analogous_to",
              "distinct_from", "fails_under", "cites", "answers", "derives", "reduces_to", "part_of", "has_part", "about",
@@ -168,6 +176,14 @@ def parse_draft(path):
             raise Refused("%s: relation %r is not one of the draft's words (%s); his edge kinds are not written here"
                           % (path, m.group(1), ", ".join(RELATIONS)))
         links.append((m.group(1), m.group(2).split("|")[0].strip(), re.sub(r"^[—–-]\s*", "", m.group(3).strip())))
+    for k in ("name", "claim", "label", "source"):
+        raw = fm.get(k, "").strip()
+        # an unpaired backslash before a letter (a doubled one, \\sum, is the escaped form and lands as \sum)
+        esc = (re.search(r"(?<!\\)(?:\\\\)*(\\[A-Za-z]+)", raw[1:-1])
+               if len(raw) >= 2 and raw[0] == raw[-1] == '"' else None)
+        if esc:    # 10 Dec 2026: a quoted value is unescaped, so LaTeX in it lands broken (\sum as sum, \nu as a new line)
+            raise Refused("%s: %s: a backslash in a double-quoted value is an escape, so %s would lose its backslash; "
+                          "write the value without the quotes, or double each backslash" % (path, k, esc.group(1)))
     d = {k: _unquote(fm.get(k, "")) for k in ("id", "name", "claim", "kind", "status", "origin", "source", "created",
                                               "label", "library")}
     # supersedes: (fix round 4) absent or empty: not a correction; `true` in any case, unquoted; or a logical id
@@ -428,6 +444,7 @@ class Chapter:
         self.is_map, self.fallback, self.allow_existing = is_map, fallback, allow_existing
         self.cards = collections.OrderedDict((c["id"], c) for c in drafts)
         self.errors, self.notes = [], []
+        self.staged = []          # link lines a bundle cannot carry with their sign (STAGED_RELS), for a link round
         ids = collections.Counter(c["id"] for c in drafts)
         for i, n in ids.items():
             if n > 1:                                   # row 3(b)
@@ -455,8 +472,8 @@ class Chapter:
                 meta = self.store.head_meta(lid) if lid else {}
                 if str(meta.get("source_id", "")).startswith("own-work:") and \
                         not str(meta.get("source_revision", "")).rstrip().endswith("origin mine"):
-                    self.notes.append("%s corrects an own-work entry not recorded as the maker's (%s; %s): it waits for an "
-                                      "audit like any Claude entry (origin %s taken as claude)"
+                    self.notes.append("%s corrects an own-work entry not recorded as the maker's (%s; %s): it lands marked "
+                                      "unaudited like any Claude entry (origin %s taken as claude)"
                                       % (c["id"], lid, meta.get("source_revision", ""), c["origin"]))
                     c["origin"] = "claude"
             if not IDENT.fullmatch(c["id"] or ""):
@@ -465,16 +482,17 @@ class Chapter:
                 self.errors.append("%s: no claim: (the statement's first sentence)" % c["id"])
             if not c["name"]:
                 self.errors.append("%s: no name: (the plain name, the store's title)" % c["id"])
-        # D2: every card Claude wrote waits for an independent audit, whatever its kind (a FALSE card, an attempt and an
-        # open question included); it enters provisional (BRAIN.md rule 5), and only the audit's label settles it
+        # Every card Claude wrote, whatever its kind (a FALSE card, an attempt and an open question included), lands at
+        # once as provisional and marked unaudited, as his cards land unverified (the owner's ruling of 10 Dec 2026, which
+        # replaced D2's audit wait); a later read or review raises it, never the writer
         self.own = {cid for cid, c in self.cards.items() if c["origin"] == "claude"}
         for cid, c in self.cards.items():
-            if c["origin"] == "mine":                   # row 2: lands without an audit; said aloud at every build
-                self.notes.append("%s: origin mine, status %s: lands with no independent audit; write origin: mine only "
+            if c["origin"] == "mine":                   # row 2: lands without the mark; said aloud at every build
+                self.notes.append("%s: origin mine, status %s: lands without the unaudited mark; write origin: mine only "
                                   "when the maker said so in this session, about this entry" % (cid, c["status"]))
         for cid in self.own:
             if self.cards[cid]["status"] in ("established", "literature", "checked"):
-                self.errors.append("%s: a Claude card enters as provisional (or open, refuted); its audit sets the status"
+                self.errors.append("%s: a Claude card enters as provisional (or open, refuted); a later review raises it"
                                    % cid)
 
     def superseded_lid(self, c):
@@ -595,7 +613,10 @@ class Chapter:
         k = c["kind"]
         proofs = [(n, t) for n, t in c["sections"] if n.startswith("Proof") and t]
         proof = "\n\n".join(t if n == "Proof" else "%s. %s" % (n, t) for n, t in proofs) if proofs else None
-        kind = "theorem" if (k == "theorem" and proof and len(proof.strip()) >= 20) else "concept"
+        # his four kinds (adding-cards.md rule 1): a theorem or lemma with a proof of 20 characters or more, a
+        # definition as such (his hook ranks a definition below a result), everything else a concept
+        proved = k in ("theorem", "lemma") and proof and len(proof.strip()) >= 20
+        kind = k if proved else "definition" if k == "definition" else "concept"
         assumptions = assumptions_of(c)
         label = label_of(c)
         cit, place = self.citation(c)
@@ -608,11 +629,11 @@ class Chapter:
         else:
             parts += [x for x in (lead, label) if x]
         if c["id"] in self.own and UNAUDITED not in label.lower():
-            parts.append("Own-work draft; unaudited.")      # every waiting entry carries the marker that pass replaces
+            parts.append("Own-work draft; unaudited.")      # every Claude entry carries the mark (his "unverified")
         if cit and place == "head":
             parts.append(cit)
         for n, t in c["sections"]:
-            if not t or (n.startswith("Proof") and kind == "theorem") or (n == "Hypotheses" and assumptions):
+            if not t or (n.startswith("Proof") and proved) or (n == "Hypotheses" and assumptions):
                 continue
             if k == "source" and n == "Digest":
                 continue
@@ -620,7 +641,7 @@ class Chapter:
         if cit and place == "end":
             parts.append(cit)
         statement, named = self.mentions(c["id"], "\n\n".join(parts).strip())
-        if proof is not None and kind == "theorem":
+        if proof is not None and proved:
             proof, n2 = self.mentions(c["id"], proof.strip())
             named += n2
         conv = []
@@ -632,7 +653,7 @@ class Chapter:
         ns = self.namespace(c)
         e = collections.OrderedDict([
             ("key", c["id"]), ("namespace", ns), ("logical_name", c["id"]), ("kind", kind), ("title", title),
-            ("statement", statement), ("proof_text", proof if kind == "theorem" else None), ("assumptions", conv),
+            ("statement", statement), ("proof_text", proof if proved else None), ("assumptions", conv),
             ("domain", ns.split(".", 1)[1].replace("-", " ")), ("source", self.source_block(c))])
         if c["supersedes"]:
             e["supersedes_existing"] = True
@@ -663,6 +684,13 @@ class Chapter:
         for ln in lines:
             a0, b0 = self.lid(ln["src"]), end(ln["src"], ln["tgt"])
             if a0 == b0:
+                continue
+            if ln["rel"] in STAGED_RELS:
+                src, tgt = (b0, a0) if ln["rel"] == "fails_under" else (a0, b0)
+                self.staged.append({"kind": ln["rel"], "source": src, "target": tgt, "why": ln["note"] or "",
+                                    "draft": ln["src"], "draft_line": "%s %s %s" % (ln["src"], ln["rel"], ln["tgt"])})
+                self.notes.append("%s %s %s: no bundle kind carries it with its sign; staged for a link round, not "
+                                  "written as %s" % (ln["src"], ln["rel"], ln["tgt"], SEM))
                 continue
             if ln.get("mention"):
                 pair = frozenset((a0, b0))
@@ -746,57 +774,21 @@ class Chapter:
         raise Refused("link %s -> %s (%s) has no note; say what connects the two cards" % (e["from"], e["to"], rels))
 
     def bundles(self, slug_base):
-        """(book bundle, own-work bundle): either may be None. Own-work (Claude) cards wait in their own bundle (D2)."""
+        """The chapter's one bundle: its book, source and own-work (Claude) cards together, so that every link between
+        them is a relation inside the bundle (his integrator reads the store once a run, so a link to a card landing in
+        the same run from another bundle is lost; adding-cards.md). Claude's cards land at once, marked unaudited, as his
+        land unverified (the owner's ruling of 10 Dec 2026, which replaced the audit wait of D2)."""
         if self.errors:
             raise Refused("; ".join(self.errors))
         entries, mentions = {}, {}
         for cid, c in self.cards.items():
             entries[cid], mentions[cid] = self.entry(c)
-        for cid in self.cards:
-            if cid not in self.own:
-                bad = [t for t in mentions[cid] if t in self.own] + [t for _, t, _ in self.cards[cid]["links"] if t in self.own]
-                if bad:
-                    raise Refused("%s: a book card cannot name or link a card that waits for its audit (%s); "
-                                  "put the link on the waiting card" % (cid, ", ".join(sorted(set(bad)))))
-        out = []
-        for part, ids in (("", [c for c in self.cards if c not in self.own]), ("-claude", [c for c in self.cards if c in self.own])):
-            if not ids:
-                out.append(None)
-                continue
-            sub = Chapter.__new__(Chapter)
-            sub.__dict__.update(self.__dict__)
-            sub.cards = collections.OrderedDict((c, self.cards[c]) for c in ids)
-            # a waiting card's links to this chapter's book cards point into the store (they land a run earlier)
-            sub.store = _Overlay(self.store, {self.lid(c): (c, self.cards[c]["name"]) for c in self.cards if c not in ids})
-            sub.notes = []
-            rels = sub.edges({c: mentions[c] for c in ids})
-            self.notes += sub.notes
-            ents = [entries[c] for c in ids]
-            if len(ents) > MAX_ENTRIES:
-                raise Refused("%d entries: split the chapter (at most %d a bundle)" % (len(ents), MAX_ENTRIES))
-            out.append(collections.OrderedDict([("spec", SPEC), ("author_agent", CONTRIBUTOR),
-                                                ("bundle_slug", slug_base + part), ("entries", ents), ("relations", rels)]))
-        return out
-
-
-class _Overlay:
-    """The store plus this chapter's book cards, which land a run before its waiting own-work cards."""
-    def __init__(self, store, extra):
-        self.base, self.extra = store, extra
-
-    def heads(self):
-        h = dict(self.base.heads())
-        h.update({l: ("(lands first)", n) for l, (_, n) in self.extra.items()})
-        return h
-
-    def head_meta(self, lid):
-        return self.base.head_meta(lid)
-
-    def resolve(self, t):
-        for l, (cid, n) in self.extra.items():
-            if t in (cid, l):
-                return (l, n)
-        return self.base.resolve(t)
+        rels = self.edges(mentions)
+        ents = [entries[c] for c in self.cards]
+        if len(ents) > MAX_ENTRIES:
+            raise Refused("%d entries: split the chapter (at most %d a bundle)" % (len(ents), MAX_ENTRIES))
+        return collections.OrderedDict([("spec", SPEC), ("author_agent", CONTRIBUTOR), ("bundle_slug", slug_base),
+                                        ("entries", ents), ("relations", rels)])
 
 
 # ----------------------------------------------------------------------------------------------- checks
@@ -919,6 +911,17 @@ def check_bundle(b, store=None, allow_existing=False):
     return errs
 
 
+DELIMITED = re.compile(r"\$\$.+?\$\$|\$[^$]+\$|\\\[.+?\\\]|\\\(.+?\\\)", re.S)
+BARE_TEX = re.compile(r"\\[A-Za-z]{2,}|[A-Za-z0-9)\]}]\s*[\^_]\{")
+
+
+def bare_tex(text):
+    r"""The first LaTeX left outside $...$, $$...$$, \[...\] or \(...\) (his rule 2: only a delimited formula is
+    fingerprinted for exact-formula search), or None."""
+    m = BARE_TEX.search(DELIMITED.sub(" ", text or ""))
+    return m.group(0) if m else None
+
+
 def spent_names(ledger, bundles_dir):
     names = set()
     if ledger and os.path.exists(ledger):
@@ -965,46 +968,41 @@ def cmd_build(a):
     allow = getattr(a, "allow_existing", False)       # no such flag in the installed tool (row 6); a test copy adds it
     ch = Chapter(drafts, d, unit, a.date, store, is_map=a.map, fallback=getattr(a, "fallback_rationale", None),
                  allow_existing=allow)
-    book, own = ch.bundles(base)
+    b = ch.bundles(base)
     spent = spent_names(a.ledger, a.bundles)
-    written = []
-    for b, suffix in ((book, ".json"), (own, ".json.pending")):
-        if b is None:
-            continue
-        errs = check_bundle(b, store if b is book else _OverlayStore(store, book), allow)
-        if errs:
-            raise Refused("bundle %s: %d error(s):\n  %s" % (b["bundle_slug"], len(errs), "\n  ".join(errs)))
-        name = "bundle_%s%s" % (b["bundle_slug"], suffix)
-        stem = name.split(".json")[0]
-        if any(s.split(".json")[0] == stem for s in spent):
-            raise Refused("%s was used before (ledger or bundles/); his ledger skips a reused name without a word: "
-                          "pick another --unit or --date" % name)
-        written.append((b, os.path.join(a.inbox, name)))
+    errs = check_bundle(b, store, allow)
+    if errs:
+        raise Refused("bundle %s: %d error(s):\n  %s" % (b["bundle_slug"], len(errs), "\n  ".join(errs)))
+    name = "bundle_%s.json" % b["bundle_slug"]
+    stem = name.split(".json")[0]
+    if any(s.split(".json")[0] == stem for s in spent):
+        raise Refused("%s was used before (ledger or bundles/); his ledger skips a reused name without a word: "
+                      "pick another --unit or --date" % name)
+    path = os.path.join(a.inbox, name)
+    for e in b["entries"]:
+        t = bare_tex("\n".join(str(e.get(f) or "") for f in ("statement", "proof_text")))
+        if t:
+            ch.notes.append("%s: LaTeX outside $...$ (%s): put each formula between $...$, or exact-formula search "
+                            "will not find it" % (e["key"], t))
     for n in ch.notes:          # notes: a link written from this chapter's side, a Claude correction, an origin mine
         print("note: " + n)
-    for b, path in written:
-        print("%s %s: %d entries, %d relations" % ("would write" if a.dry else "wrote", path, len(b["entries"]), len(b["relations"])))
+    print("%s %s: %d entries, %d relations" % ("would write" if a.dry else "wrote", path, len(b["entries"]), len(b["relations"])))
+    if not a.dry:
+        os.makedirs(a.inbox, exist_ok=True)
+        write_atomic(b, path)
+        copy_to(path, a.bundles)
+    if ch.staged:
+        sf = os.path.join(os.path.dirname(os.path.abspath(a.inbox)), "link-round-staged.jsonl")
+        print("%s %d link(s) for a link round in %s" % ("would stage" if a.dry else "staged", len(ch.staged), sf))
         if not a.dry:
-            os.makedirs(a.inbox, exist_ok=True)
-            write_atomic(b, path)
-            copy_to(path, a.bundles)
-    if own is not None and book is not None:     # W9: only when this build wrote a book bundle as well
-        print("the own-work bundle waits for its audit (D2): land the book bundle first, in its own ingest run")
-    elif own is not None:
-        print("the own-work bundle waits for its audit (D2)")
+            with open(sf, "a", encoding="utf-8") as fh:
+                for r in ch.staged:
+                    fh.write(json.dumps(dict(r, bundle=name, staged=a.date), ensure_ascii=False) + "\n")
+    if ch.own:
+        print("%d Claude entr%s land%s with the bundle, marked unaudited; a check afterwards is a recorded read or a "
+              "correction (/remember step 6)" % (len(ch.own), "y" if len(ch.own) == 1 else "ies",
+                                                 "s" if len(ch.own) == 1 else ""))
     return 0
-
-
-class _OverlayStore:
-    """For checking the waiting bundle: the store plus the book bundle's entries, which land first."""
-    def __init__(self, store, book):
-        self.db = store.db
-        self._h = dict(store.heads())
-        for e in (book or {}).get("entries", []):
-            self._h["math:%s:%s" % (e["namespace"], e["logical_name"])] = ("(lands first)", e["title"])
-
-    def heads(self):
-        return self._h
 
 
 def cmd_check(a):
@@ -1013,14 +1011,8 @@ def cmd_check(a):
     for p in a.files:
         b = json.load(open(p, encoding="utf-8"))
         errs = check_bundle(b, store if store.db else None, getattr(a, "allow_existing", False))
-        if p.endswith(".json"):                # row 1(c): a .json must not hold a Claude entry that still waits
-            for e in b.get("entries", []):
-                if str((e.get("source") or {}).get("revision", "")).rstrip().endswith("origin claude") and \
-                        UNAUDITED in str(e.get("statement", "")).lower():
-                    errs.append("%s: a Claude entry still marked unaudited in a .json file; it must stay .json.pending "
-                                "until its audit (pass, then release)" % e.get("key"))
         if not re.match(r"^bundle_[^/]+\.json(\.pending)?$", os.path.basename(p)):
-            errs.append("file name must be bundle_<slug>.json (or .json.pending while it waits)")
+            errs.append("file name must be bundle_<slug>.json (or .json.pending for a bundle held back by hand)")
         print("%s: %s" % (p, "OK" if not errs else "%d error(s)" % len(errs)))
         for e in errs:
             print("  " + e)
@@ -1055,7 +1047,7 @@ def cmd_pass(a):
 
 
 def cmd_release(a):
-    """After the audit: rename .json.pending to .json once no entry is unaudited; replace the copy in bundles/."""
+    """For a bundle held back by hand, after its audit: rename .json.pending to .json once no entry is unaudited; replace the copy in bundles/."""
     if not a.file.endswith(".json.pending"):
         raise Refused("release takes a .json.pending bundle")
     b = json.load(open(a.file, encoding="utf-8"))
@@ -1074,7 +1066,8 @@ def cmd_release(a):
         copy_to(new, a.bundles)
         if os.path.exists(old_copy):
             os.remove(old_copy)
-    print("released %s; now land it: bin/ingest --only %s, then record_review.py --role agent per entry" % (new, CONTRIBUTOR))
+    print("released %s; land it with math_transport_land.py ingest %s --agent <id> --push, then record the audit with "
+          "record_review.py --role agent per entry" % (new, os.path.basename(new)))
     return 0
 
 
@@ -1126,8 +1119,9 @@ def cmd_areas(a):
 
 
 def cmd_reads_missing(a):
-    """M4 (the check, not a runner): every landed Claude entry (landed.jsonl, its bundle copy in bundles/) whose
-    logical id has no '# <logical id> (...)' line in reads.log. Exit 1 when one is missing."""
+    """M4 (the check, not a runner): every landed Claude entry that claims an audit (landed.jsonl, its bundle copy in
+    bundles/) whose logical id has no '# <logical id> (...)' line in reads.log. Exit 1 when one is missing. An entry
+    still marked unaudited is left out: since 10 Dec 2026 Claude's cards land so and a read comes later, if at all."""
     landed = os.path.join(a.bundles, "landed.jsonl")
     reads = os.path.join(a.bundles, "reads.log")
     done = set()
@@ -1144,13 +1138,14 @@ def cmd_reads_missing(a):
             missing.append("%s: no copy in bundles/" % name)
             continue
         for e in json.load(open(path, encoding="utf-8"))["entries"]:
-            if str((e.get("source") or {}).get("revision", "")).rstrip().endswith("origin claude"):
+            if (str((e.get("source") or {}).get("revision", "")).rstrip().endswith("origin claude")
+                    and UNAUDITED not in str(e.get("statement") or "").lower()):
                 lid = "math:%s:%s" % (e["namespace"], e["logical_name"])
                 if lid not in done:
                     missing.append("%s (%s): no record_review line in reads.log" % (lid, name))
     for m in missing:
         print(m)
-    print("%d landed Claude entr%s without a logged read" % (len(missing), "y" if len(missing) == 1 else "ies"))
+    print("%d landed audited Claude entr%s without a logged read" % (len(missing), "y" if len(missing) == 1 else "ies"))
     return 1 if missing else 0
 
 
@@ -1269,8 +1264,7 @@ def main(argv=None):
             p.add_argument("--item", required=True, help='the checklist item, e.g. "Ch. 12" or "App. A"')
             p.add_argument("--note", required=True, help='"(YYYY-MM-DD, Sec. <s>, N entries: bundle_<slug>.json; still '
                            'undone: <sections>)"; with no new entry: "(YYYY-MM-DD, Sec. <s>, 0 entries: already held by '
-                           '<logical ids>; still undone: <sections>)" and --partial; after a Claude file lands: '
-                           '"(YYYY-MM-DD, N audited: <file>; still undone: <sections>)" and --partial')
+                           '<logical ids>; still undone: <sections>)" and --partial')
             p.add_argument("--partial", action="store_true", help="add the note and leave the box as it is ([x] or [ ])")
     a = ap.parse_args(argv)
     try:

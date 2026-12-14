@@ -76,8 +76,8 @@ Every feature below ships whole; the MODIFY items inside a feature are listed in
   felt-error monitor; the stop guards (reality monitor, pre-report check, conscience, claim check, retraction guard,
   report guards, verify gate, sourced memory, clock stamp); the test-rigor and voice guards; the common-sense hooks.
 - **Math store.** The store package (`src/math_brain`, shipped once, see section 2); `math_recall.py`, walk, note,
-  strength and the prefilter; the prompt hook with its pointer wrapper; the launcher and bundle tools; the audit
-  flow in which Claude's cards wait for an agent that did not write them; `/remember` and `/digest` with the
+  strength and the prefilter; the prompt hook with its pointer wrapper; the launcher, the landing tool and the bundle tools;
+  Claude's cards landing at once, marked unaudited, with a later check recorded as a read or a correction; `/remember` and `/digest` with the
   library; the MCP recall server; the Lean check; the store's tests except those tied to the upstream benchmarks.
 - **Association network and brain graph.** `dreaming/network` (the copy in `framework/network` is an older drift and
   stays behind), the capture, build and live layer of `brain_graph`, the membrane, and the three scripts that tune
@@ -300,7 +300,7 @@ slow-sense producers. Mac only: `crash_breadcrumb` (sysctl, last), `compact_mac`
    the shipped cards.
 2. Hooks may approve tool calls in the maker's brain from now on (`HOOK_ALLOW_ON` is set there). The package ships
    the switch off: with it on, a firing reflex skips Claude Code's permission prompt.
-3. Optional organs all ship, each behind its switch: proofswarm, the fiction tools, filmbrain, project memory, the
+3. Optional organs all ship, each behind its switch: proofswarm, the fiction tools, project memory, the
    literature harvest, the dream git sync, the cloud backup. Each ships on or off as it runs in the maker's brain
    (item 9).
 4. Licence. The creator has cleared shipping the framework, the four folders missing from his public copy
@@ -347,6 +347,7 @@ Read from the live brain on 29 Nov 2026, 20:0x: the hook switches, the launchd j
 | Error graph | on, shadow mode (maker, 29 Nov 20:3x); each day its files go to a private GitHub repo and are compressed locally | on, same |
 | Codex profile sync on each prompt | off (maker approved, 29 Nov 20:3x) | off |
 | Proofswarm, fiction tools, filmbrain, literature harvest, cloud backup | not wired | ship, off |
+| Film brain | not wired | in the package as a standalone example, not installed (the creator's answer, 13 Dec 2026: it is not part of a complete install) |
 | Hooks approving tool calls | on | off (approved) |
 | Auto permission mode | on | not default (approved) |
 

@@ -1,0 +1,4 @@
+{
+  "comment": "One row per project: id (lower case, digits and '-'), roots (the folders a session starts in, absolute), record (the project's first memory record, without .md) and active. A session started in a root is pointed at the project's newest record. ADD_A_PROJECT.md beside this file says how to add one.",
+  "projects": []
+}

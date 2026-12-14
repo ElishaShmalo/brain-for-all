@@ -47,6 +47,8 @@ SUBSYSTEMS = {
     "brain_graph": os.path.join(RUNTIME, "brain_graph"),
     "fleet": os.path.join(RUNTIME, "fleet"),
     "hooks/commands": os.path.join(".claude", "commands"),
+    # agent definitions (card-link-explorer, the subagent the card-read hook offers): where Claude Code reads them
+    "hooks/agents": os.path.join(".claude", "agents"),
     "governor": os.path.join(FRAMEWORK_TREE, "governor"),
     "mesh": os.path.join(FRAMEWORK_TREE, "mesh"),
     "workspace": os.path.join(FRAMEWORK_TREE, "workspace"),
@@ -100,7 +102,9 @@ STATE_DIRS = [
 
 MEM_SEEDS = {
     "MEMORY.md": "# Memory Index\n",
-    "MISTAKES.md": "# Mistakes ledger\n\nOne dated entry per real mistake: what happened, the correction, the reflex it should become.\n",
+    "MISTAKES.md": "# Mistakes ledger\n\nOne dated entry per real mistake: what happened, the correction, the reflex it should become."
+                   " End each entry with `reflex: <id>` when a live reflex covers it, or `reflex: none` when none does;"
+                   " foresight reads only tagged entries.\n",
     "OPEN_QUESTIONS.md": "# Open questions\n",
     "CONSCIENCE.md": "# Conscience ledger\n",
     "STATE_OF_MIND.md": "**Focus:** (the dream cycle maintains this)\n**Worry:**\n**Satisfaction:**\n",
@@ -485,6 +489,11 @@ def merge_hooks(settings_path, generated, apply_, absent_keys=None):
         # see its unquoted line as the same hook (rewritten in place below), not wire it a second time
         return (_without_interpreter(h.get("command") or "").replace('"', ""), tuple(h.get("args") or ()))
 
+    def matcher(group):
+        # no matcher, an empty one and the two wildcards all mean every tool
+        value = group.get("matcher")
+        return None if value in (None, "", "*", ".*") else value
+
     def ungated_error_graph(h):
         # the error-graph line from before its gate (error_graph\\hook.py run straight, no ERROR_GRAPH_GATE_FLAG check)
         c, w = h.get("command") or "", h.get("commandWindows") or ""
@@ -507,28 +516,30 @@ def merge_hooks(settings_path, generated, apply_, absent_keys=None):
         present = {}
         for g in mine:
             for h in g.get("hooks", []):
-                present.setdefault(key(h), h)
+                present.setdefault((matcher(g), key(h)), h)
         for g in groups:
-            # Already wired hooks: a re-install that picked another interpreter rewrites the command in place;
-            # keying on the full command instead would wire every hook a second time.
+            # A hook is its matcher and its command: the same script under another matcher is a hook of its own.
+            # Already wired hooks are updated in place (a re-install that picked another interpreter, a new Windows
+            # line); keying on the full command instead would wire every hook a second time. A group that holds a
+            # wired hook beside a new one adds only the new one (appending the whole group wired the old hook a
+            # second time), and a new group wires each command once.
+            missing = []
             for h in g.get("hooks", []):
-                if key(h) in present:
-                    old = present[key(h)]
-                    if old.get("command") != h.get("command"):
-                        old["command"] = h.get("command")
-                        swapped += 1
-            new_hooks = [h for h in g.get("hooks", []) if key(h) not in present]
-            if not new_hooks:
-                continue
-            # a group that holds a wired hook beside a new one adds only the new one (appending the whole group
-            # wired the old hook a second time)
-            g = dict(g, hooks=new_hooks)
-            mine.append(g)
-            for h in g.get("hooks", []):
-                present.setdefault(key(h), h)
-            added += 1
+                k = (matcher(g), key(h))
+                old = present.get(k)
+                if old is None:
+                    missing.append(h)
+                    present[k] = h
+                else:
+                    for field in ("command", "commandWindows"):
+                        if h.get(field) and old.get(field) != h[field]:
+                            old[field] = h[field]
+                            swapped += 1
+            if missing:
+                mine.append(dict(g, hooks=missing))
+                added += 1
     if swapped:
-        print(f"  {swapped} existing hook command(s) moved to the new interpreter")
+        print(f"  {swapped} existing hook command(s) updated in place")
     if dropped:
         print(f"  {dropped} old ungated error-graph hook line(s) replaced by the gated one")
     new_keys = [k for k in (absent_keys or {}) if k not in cur]

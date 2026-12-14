@@ -112,9 +112,33 @@
             "command": "python",
             "args": [
               "-s",
+              "-B",
+              "{{USERPROFILE}}/{{BRAIN_PARENT}}/{{BRAIN_NAME}}/brain-data/hooks/project_wake/project_wake.py"
+            ],
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "-s",
               "{{DREAMING}}/motivation_hooks.py"
             ],
             "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -s {{DREAMING}}/hook_dispatch.py",
+            "timeout": 600
           }
         ]
       }
@@ -170,6 +194,22 @@
             ],
             "timeout": 600,
             "statusMessage": "Reading his prompts"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -s {{DREAMING}}/math_subagent_start.py",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "python -s {{DREAMING}}/card_link_explorer_hook.py start",
+            "timeout": 15
           }
         ]
       }

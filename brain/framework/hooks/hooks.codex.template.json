@@ -8,6 +8,12 @@
             "commandWindows": "{{PYTHON}} -B \"{{DREAMING}}\\error_graph_gate.py\" --hook-runtime codex",
             "timeout": 600,
             "type": "command"
+          },
+          {
+            "type": "command",
+            "command": "\"{{PYTHON}}\" -B \"{{DREAMING}}/recognize_on_read.py\"",
+            "commandWindows": "{{PYTHON}} -B {{DREAMING}}\\recognize_on_read.py",
+            "timeout": 30
           }
         ],
         "matcher": "*"
@@ -30,6 +36,17 @@
             "commandWindows": "{{PYTHON}} -B \"{{DREAMING}}\\compact_hooks.py\" --codex",
             "timeout": 60,
             "type": "command"
+          }
+        ],
+        "matcher": "*"
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{{PYTHON}}\" -B \"{{DREAMING}}/coactivation_log.py\"",
+            "commandWindows": "{{PYTHON}} -B {{DREAMING}}\\coactivation_log.py",
+            "timeout": 10
           }
         ],
         "matcher": "*"

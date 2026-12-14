@@ -2,9 +2,9 @@
 """audit_sample.py - the weekly blind second audit of cards that landed in the math store.
 
 Each week a small stratified sample of the cards that landed in the last 7 days goes to a fresh auditor that is told
-nothing about where the card came from: `claude` cards (written by Claude, audited before landing; a confirmed flag is
-a miss by that audit) and `page` cards (copied or rederived from a book or paper, never audited; a confirmed flag is a
-copying error). One or two planted cards with a changed digit show whether the auditor is looking. A flag counts only
+nothing about where the card came from: `claude` cards (written by Claude: audited before landing until 10 Dec 2026,
+landed at once marked unaudited since; a confirmed flag is an error the writer, or that audit, missed) and `page`
+cards (copied or rederived from a book or paper, never audited; a confirmed flag is a copying error). One or two planted cards with a changed digit show whether the auditor is looking. A flag counts only
 when a second fresh auditor flags the card too.
 
     audit_sample.py select [--seed 2026-W48] [--claude 5] [--page 5] [--days 7]   draw this week's sample, run nothing
@@ -941,8 +941,16 @@ def run_session(card, prompt, tag, rdir):
                  if isinstance(u.get(k) or 0, (int, float)))
     return {"rc": rc, "timed_out": timed_out, "session_id": sid, "turns": res.get("num_turns"),
             "cost_usd": res.get("total_cost_usd"), "input_tokens": tokens, "is_error": res.get("is_error"),
-            "subtype": res.get("subtype"),
+            "subtype": res.get("subtype"), "limited": usage_limited(res),
             "wall_minutes": round((time.time() - t0) / 60, 2), "transcript": moved[0] if moved else None}
+
+
+def usage_limited(res):
+    """The plan's usage limit refused the session before it ran (W49, 4 Dec: three sessions at $0, api_error_status 429,
+    "You've hit your weekly limit"). Such a launch is not a try: it is not counted against a card's or the run's cap,
+    and the run waits for the next hour instead of being capped for the week."""
+    txt = str(res.get("result") or "").lower()
+    return res.get("api_error_status") == 429 or ("hit your" in txt and "limit" in txt)
 
 
 def read_verdict(card):
@@ -1108,8 +1116,12 @@ def real_session_in(run):
 
 
 def launches(run, cid=None, step=None):
-    """Sessions launched, from the ledger's started rows: for the run, or for one card and step."""
-    return sum(1 for r in ledger_rows() if r.get("run") == run and r.get("stage") == "started"
+    """Sessions launched, from the ledger's started rows: for the run, or for one card and step. A launch the usage
+    limit refused (a "limited" row for its folder) does not count."""
+    rows = ledger_rows()
+    limited = {r.get("folder") for r in rows if r.get("run") == run and r.get("stage") == "limited"}
+    return sum(1 for r in rows if r.get("run") == run and r.get("stage") == "started"
+               and r.get("folder") not in limited
                and (cid is None or r.get("card") == cid) and (step is None or r.get("step") == step))
 
 
@@ -1217,6 +1229,10 @@ def _do(run, cid, step):
     if ended_normally(s):
         return append(dict({"run": run, "card": cid, "stage": stage, "step": step, "folder": folder,
                             "session": s}, **v))
+    if s.get("limited") and not is_real(s):
+        append({"run": run, "card": cid, "stage": "limited", "step": step, "folder": folder, "session": s})
+        log("card %s folder %s: refused by the usage limit; not counted, retried next hour" % (cid, folder))
+        return None
     if not is_real(s):
         append({"run": run, "card": cid, "stage": "session_failed", "step": step, "folder": folder, "session": s,
                 "left": v.get("verdict")})

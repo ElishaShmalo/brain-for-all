@@ -105,7 +105,7 @@ This is a schematic of the math-and-physics brain as it runs today on one Mac. I
   \node[stp, fill=cfw, below=of s2] (s3) {\textbf{3 Claim.} \texttt{mesh hello}, read the digest, claim the narrowest files and topics it will change.};
   \node[stp, fill=cstore, below=of s3] (s4) {\textbf{4 Recall.} The store for mathematics and physics; the memory brain for our own past decisions and mistakes. A note is a lead, not an order.};
   \node[stp, fill=cproj, below=of s4] (s5) {\textbf{5 Work.} Code, TeX and data in the project repository; commit by path; push to the mirror. A reflex may fire before a risky action.};
-  \node[stp, fill=cdata, below=of s5] (s6) {\textbf{6 Save.} Results $\to$ cards (/remember, /digest): drafts, an independent audit for Claude's cards, then the launcher lands them. Decisions, lessons, state $\to$ memories.};
+  \node[stp, fill=cdata, below=of s5] (s6) {\textbf{6 Save.} Results $\to$ cards (/remember, /digest): the launcher lands them at once, Claude's marked unaudited; a later check is recorded on the card. Decisions, lessons, state $\to$ memories.};
   \node[stp, fill=cmem, below=of s6] (s7) {\textbf{7 Close.} Checklist entry done with its result; NEXT line written; claims released. Only the owner marks an entry seen.};
   \node[stp, fill=cmem, below=of s7] (s8) {\textbf{8 Dream.} At night the day's memories, prompts and tool use are folded into the graph and the reflexes; a REM session consolidates and writes the journal.};
   \foreach \a/\b in {s1/s2,s2/s3,s3/s4,s4/s5,s5/s6,s6/s7,s7/s8} \draw[arr] (\a) -- (\b);
@@ -155,8 +155,8 @@ Shared state lives in a few places, and each has one way in.
 \begin{center}
 \begin{tikzpicture}[node distance=4mm and 5mm]
   % truth
-  \node[box=2.6cm, fill=cstore] (d) {Claude's draft:\\ provisional};
-  \node[box=2.6cm, fill=cstore, right=of d] (au) {audit by an agent that did not write it};
+  \node[box=2.6cm, fill=cstore] (d) {Claude's card lands at once:\\ provisional, unaudited};
+  \node[box=2.6cm, fill=cstore, right=of d] (au) {a later read by an agent that did not write it};
   \node[box=2.6cm, fill=cstore, right=of au] (c) {checked};
   \node[box=2.9cm, fill=cstore, right=of c] (x) {corrected later: a new revision supersedes it; the old id points to it};
   \draw[arr] (d) -- (au); \draw[arr] (au) -- (c); \draw[arr] (c) -- (x);
@@ -188,7 +188,7 @@ Shared state lives in a few places, and each has one way in.
 
 \begin{itemize}
 \item \textbf{Status on everything.} A card carries a status, from provisional through checked to refuted or superseded; a memory says provisional, verified or owner-stated. A reader carries that much doubt.
-\item \textbf{The writer is not the auditor.} A card Claude wrote stays provisional until an agent that did not write it redoes the claim from the evidence and passes it.
+\item \textbf{The writer is not the auditor.} A card Claude wrote lands marked unaudited and stays provisional. An agent that did not write it can redo the claim from the evidence; a sound read is recorded on the card, and an error becomes a correction.
 \item \textbf{Corrections, not deletions.} A wrong card gets a new revision that supersedes it. Reading the old id prints ``SUPERSEDED by'' and the new id, so an old citation still leads to the right answer. Memories work the same way.
 \item \textbf{Evidence by pointer.} A result names its repository, commit, script, data path and run. A check script, once cited, is never edited in place.
 \item \textbf{Surviving context loss.} Before a compaction a hook tells the summarizer what to keep: open asks with their ids, commits, paths, claims, the NEXT line. Afterwards the summary is saved as a node of the brain. The agent rereads its NEXT line, checklist entries and mesh inbox before acting.

@@ -444,7 +444,10 @@ def main():
                                "compact_on_task_end.py",   # macOS: the compaction hook (brain-data hooks/compact_mac)
                                # the creator's /loop pair, wired stand-alone 6 Dec 2026 (fcd29adc2): loop_rewake.py is an
                                # asyncRewake hook, which only works as its own settings entry, not inside the dispatcher
-                               "loop_keeper.py", "loop_rewake.py"}
+                               "loop_keeper.py", "loop_rewake.py",
+                               # a project's own save hook (the script desk, 13 Dec 2026): commits drafts at Stop,
+                               # never blocks, so running beside the dispatcher takes no warning away
+                               "save_hook.py"}
         _dispatched = ("hook_dispatch.py" in _stop_order and
                        all(s == "hook_dispatch.py" or s in _STANDALONE_STOP_OK for s in _stop_order))
         _beside = [_s for _s in _stop_order if _s != "hook_dispatch.py"]

@@ -7,6 +7,9 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
+import sys
+import stat
 from pathlib import Path
 import re
 import sqlite3
@@ -1295,46 +1298,138 @@ def _current_id(connection, requested_id):
     return heads[0], len(wanted), graph_sha
 
 
-def _artifact_binding(metadata, artifact_root):
-    """A historical acquisition artifact can remain bound after a correction."""
+def _validated_declaration(metadata):
     relative = metadata.get('artifact_path')
     digest = metadata.get('artifact_digest')
-    result = {'declared_path': relative, 'declared_digest': digest,
-              'verification': 'NOT_REQUESTED',
-              'relationship': 'historical acquisition provenance; not necessarily the corrected statement'}
-    if artifact_root is None:
-        return result
     if not isinstance(relative, str) or not isinstance(digest, str):
         raise NoteReadError('missing_artifact_binding')
     if not re.fullmatch(r'sha256:[0-9a-f]{64}', digest):
         raise NoteReadError('invalid_artifact_digest')
     rel = Path(relative)
-    if rel.is_absolute() or rel.drive or '..' in rel.parts:
+    if rel.is_absolute() or rel.drive or '..' in rel.parts or not rel.parts:
         raise NoteReadError('unsafe_artifact_path')
-    root = Path(artifact_root).resolve(strict=True)
-    target = (root / rel).resolve(strict=True)
-    if not root.is_dir() or not target.is_relative_to(root) or not target.is_file():
+    return relative, digest, rel
+
+
+def _root_dir(artifact_root):
+    """The configured root, resolved; any fault here is the configuration's, not a card's (selection-level)."""
+    try:
+        status = os.stat(artifact_root)
+        root = Path(artifact_root).resolve(strict=True)
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        raise NoteReadError('artifact_root_unavailable') from exc
+    except PermissionError as exc:
+        raise NoteReadError('artifact_root_unreadable') from exc
+    if not stat.S_ISDIR(status.st_mode):
+        raise NoteReadError('artifact_root_unavailable')
+    return root
+
+
+def _target_absent(root, rel):
+    """True only when the declared file is absent from a healthy root (FileNotFoundError); other faults raise."""
+    try:
+        os.lstat(root / rel)
+        return False
+    except FileNotFoundError:
+        return True
+    except PermissionError as exc:
+        raise NoteReadError('artifact_unreadable') from exc
+    except NotADirectoryError as exc:
+        raise NoteReadError('unsafe_artifact_path') from exc
+
+
+def _hash_artifact(root, rel, digest):
+    try:
+        target = (root / rel).resolve(strict=True)
+    except PermissionError as exc:
+        raise NoteReadError('artifact_unreadable') from exc
+    except FileNotFoundError as exc:
+        raise NoteReadError('artifact_changed_during_read') from exc
+    if not target.is_relative_to(root):
         raise NoteReadError('unsafe_artifact_path')
-    before = target.stat()
-    if before.st_size > MAX_ARTIFACT_BYTES:
-        raise NoteReadError('artifact_byte_limit')
-    with target.open('rb') as stream:
-        raw = stream.read(MAX_ARTIFACT_BYTES + 1)
-    after = target.stat()
+    try:
+        before = target.stat()
+        if not stat.S_ISREG(before.st_mode):
+            raise NoteReadError('unsafe_artifact_path')
+        if before.st_size > MAX_ARTIFACT_BYTES:
+            raise NoteReadError('artifact_byte_limit')
+        with target.open('rb') as stream:
+            raw = stream.read(MAX_ARTIFACT_BYTES + 1)
+        after = target.stat()
+    except PermissionError as exc:
+        raise NoteReadError('artifact_unreadable') from exc
+    except FileNotFoundError as exc:
+        raise NoteReadError('artifact_changed_during_read') from exc
     if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (
             after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns):
         raise NoteReadError('artifact_changed_during_read')
     if len(raw) > MAX_ARTIFACT_BYTES or _sha(raw) != digest[7:]:
         raise NoteReadError('artifact_digest_mismatch')
-    result.update(verification='HASH_MATCHED', observed_sha256=_sha(raw), bytes=len(raw))
+    return {'verification': 'HASH_MATCHED', 'observed_sha256': _sha(raw), 'bytes': len(raw)}
+
+
+_RELATIONSHIP = 'historical acquisition provenance; not necessarily the corrected statement'
+
+
+def _artifact_binding(metadata, artifact_root):
+    """An explicit root given by the caller (the --artifact-root flag): the declared bytes must be there and match."""
+    result = {'declared_path': metadata.get('artifact_path'), 'declared_digest': metadata.get('artifact_digest'),
+              'verification': 'NOT_REQUESTED', 'relationship': _RELATIONSHIP}
+    if artifact_root is None:
+        return result
+    relative, digest, rel = _validated_declaration(metadata)
+    root = _root_dir(artifact_root)
+    if _target_absent(root, rel):
+        raise NoteReadError('local_artifact_missing')
+    result.update(_hash_artifact(root, rel, digest))
     return result
 
 
-def read_current_note(database, node_id, *, artifact_root=None):
+def _artifact_under_policy(metadata, policy, node_id, node_digest):
+    """The artifact check a configured policy asks for (dot's rules of 12 Dec 2026).
+
+    The declaration is validated first. In a local_store the root must be healthy before anything else is decided:
+    a missing or unreadable root refuses the selection, imported cards included. Then an imported revision (an exact
+    inventory match on current node id, full node digest, declared path and declared digest) whose file is absent
+    reads as UNAVAILABLE_NOT_EXPORTED, and any other absent file is local_artifact_missing; a present file is hashed.
+    In a rootless_public_export only exact inventory matches are served, unprobed; other declaring cards are refused.
+    """
+    from math_brain.artifact_policy import NOT_SHIPPED
+    result = {'declared_path': metadata.get('artifact_path'), 'declared_digest': metadata.get('artifact_digest'),
+              'verification': 'NOT_DECLARED', 'relationship': _RELATIONSHIP}
+    if 'artifact_path' not in metadata and 'artifact_digest' not in metadata:
+        return result
+    relative, digest, rel = _validated_declaration(metadata)
+    imported = policy.imported(node_id, node_digest, relative, digest)
+    result['origin'] = 'imported_revision_artifact_not_exported' if imported else 'not_an_imported_revision'
+    not_shipped = dict(result, verification='UNAVAILABLE_NOT_EXPORTED', display=NOT_SHIPPED,
+                       manifest_sha256=policy.manifest_sha256, inventory_sha256=policy.inventory_sha256)
+    if policy.rootless:
+        if imported:
+            return not_shipped
+        raise NoteReadError('local_artifact_in_rootless_profile')
+    root = _root_dir(policy.artifact_root)
+    if _target_absent(root, rel):
+        if imported:
+            return not_shipped
+        raise NoteReadError('local_artifact_missing')
+    result.update(_hash_artifact(root, rel, digest))
+    return result
+
+
+_AUTO = object()
+
+
+def read_current_note(database, node_id, *, artifact_root=None, artifact_policy=_AUTO, unchecked_artifacts=False):
     """Return one complete current node and optional typed claim from a read snapshot.
 
     The database supplies text/provenance assertions, not a truth certificate. A body
     too large for the explicit read contract is refused whole rather than excerpted.
+
+    Artifacts (12 Dec 2026): by default the store's configured policy decides (artifact_policy.load_policy); a card
+    that declares an artifact is refused when no valid policy is configured. A caller may pass a loaded policy, an
+    explicit root (checked strictly), or unchecked_artifacts=True, the one named way to read without the check
+    (a scratch copy of a store, for example); that result says NOT_REQUESTED.
     """
     if not isinstance(node_id, str) or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,192}', node_id):
         raise NoteReadError('invalid_node_id')
@@ -1403,7 +1498,22 @@ def read_current_note(database, node_id, *, artifact_root=None):
                     claim_node_binding = binding_evidence['schema']
             if claim and metadata.get('truth_status', claim.status.value) != claim.status.value:
                 raise NoteReadError('claim_node_status_mismatch')
-            artifact = _artifact_binding(metadata, artifact_root)
+            declared = 'artifact_path' in metadata or 'artifact_digest' in metadata
+            if unchecked_artifacts or artifact_root is not None or not declared:
+                artifact = _artifact_binding(metadata, artifact_root)
+                if not declared and artifact_root is None and not unchecked_artifacts:
+                    artifact['verification'] = 'NOT_DECLARED'
+            else:
+                policy = artifact_policy
+                if policy is _AUTO:
+                    from math_brain.artifact_policy import load_policy, ArtifactPolicyError
+                    try:
+                        policy = load_policy(database)
+                    except ArtifactPolicyError as exc:
+                        raise NoteReadError(str(exc)) from exc
+                if policy is None:
+                    raise NoteReadError('artifact_policy_not_configured')
+                artifact = _artifact_under_policy(metadata, policy, current_id, node.digest())
             result = {
                 'schema': 'current-full-math-note-v1', 'requested_id': node_id,
                 'current_id': current_id, 'revision_changed': current_id != node_id,
@@ -1419,6 +1529,8 @@ def read_current_note(database, node_id, *, artifact_root=None):
                 'source_row_sha256': _sha(json.dumps(row, sort_keys=True, separators=(',', ':'),
                                                    ensure_ascii=False).encode('utf8')),
                 'artifact': artifact,
+                # what a reader shows beside the evidence, apart from proof and review status
+                'evidence_notes': [artifact['display']] if artifact.get('display') else [],
                 'trust': {'truth_status': metadata.get('truth_status', claim.status.value if claim else 'unknown'),
                           # what the revision itself declared, when that differs from its authenticated status
                           **({'declared_status': metadata['declared_status']}
@@ -1445,11 +1557,14 @@ def main(argv=None):
     parser.add_argument('--artifact-root', help='Explicit trusted root for optional bounded artifact hash verification')
     args = parser.parse_args(argv)
     try:
-        result = read_current_note(args.database, args.node_id, artifact_root=args.artifact_root)
+        result = (read_current_note(args.database, args.node_id, artifact_root=args.artifact_root)
+                  if args.artifact_root else read_current_note(args.database, args.node_id))
     except NoteReadError as exc:
         print(json.dumps({'schema': 'current-full-math-note-error-v1', 'reason': str(exc), 'body_returned': False}))
         return 2
     print(json.dumps(result, ensure_ascii=True))
+    for note in result.get('evidence_notes', []):
+        print('evidence note: %s (%s)' % (note, result['artifact'].get('declared_path')), file=sys.stderr)
     return 0
 
 

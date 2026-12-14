@@ -847,6 +847,9 @@ def main():
         best_lam = max(LAMBDAS, key=lambda l: (round(mrr[l], 4), -abs(l - cur)))
         step = 0.05 if best_lam > cur else -0.05
         new = cur if abs(best_lam - cur) < 1e-9 else round(min(0.4, max(0.05, cur + step)), 2)
+        if cur <= 0 and round(mrr[best_lam], 4) <= round(mrr[0.0], 4):
+            # a lane at 0 (a new install, logging in shadow) is turned on only when a weight beats 0 on its own log
+            new = cur
         lam_note = "recall weight %.2f -> %.2f (MRR of the first memory opened, each session one vote, %d judged " \
                    "searches by agents at work, %s: %s; judged by kind: %s)" % (
                        cur, new, len(work), sess_note, ", ".join("%g %.3f" % (l, mrr[l]) for l in (0.0,) + LAMBDAS),

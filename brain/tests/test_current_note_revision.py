@@ -54,6 +54,9 @@ def test_the_old_id_reads_the_current_revision_and_says_so(tmp_path: Path) -> No
     with ResearchStore(database) as store:
         append_revision(store, objects, first)
         append_revision(store, objects, correction)
+    # the store declares artifacts, so reading it needs a policy naming their root (dot, 12 Dec, point 1)
+    (tmp_path / "artifact_policy.json").write_text(json.dumps(
+        {"schema": "artifact-policy-v2", "profile": "local_store", "store": "brain.sqlite3", "artifact_root": "objects"}))
 
     note = read_current_note(database, first.revision_id)
     assert note["requested_id"] == first.revision_id

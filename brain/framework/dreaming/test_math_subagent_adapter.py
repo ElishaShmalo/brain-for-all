@@ -30,6 +30,10 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# these checks are of the creator's route (the block appended to the task); the start route, the default since
+# 9 Dec 2026, has its own test (test_math_subagent_start.py)
+os.environ["MATHBRAIN_SUBAGENT_ROUTE"] = "rewrite"
+os.environ["MATH_CARD_JUDGE_FLAG"] = os.path.join(HERE, "no_such_flag_in_tests")   # never a real judge call
 ARGS = sys.argv[1:]
 OLD = os.path.abspath(ARGS[ARGS.index("--old") + 1]) if "--old" in ARGS else None
 ADAPTER = (os.path.abspath(ARGS[ARGS.index("--adapter") + 1]) if "--adapter" in ARGS

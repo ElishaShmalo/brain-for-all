@@ -17,7 +17,9 @@ refuses duplicate keys, so the statement hash is part of every key and logical n
 
 Usage: python literature_to_drafts.py [--domains mathematics,network_science] [--out DIR]
        [--per-paper 12] [--max-chars 420] [--prefix lit] [--dry]
-Env:   BRAIN_LITERATURE_DIR (default ~/.brain/literature), MATHBRAIN_INBOX (default ~/math-brain-inbox/literature-lane)
+Env:   BRAIN_LITERATURE_DIR defaults to ~/.brain/literature.
+       MATH_BRAIN_INBOX is the integrator's root. Use its literature-lane subdirectory.
+       MATHBRAIN_INBOX overrides the exact directory for legacy installations.
 """
 import argparse
 import hashlib
@@ -29,7 +31,16 @@ import sys
 
 HOME = os.path.expanduser("~")
 LIT = os.environ.get("BRAIN_LITERATURE_DIR") or os.path.join(HOME, ".brain", "literature")
-INBOX = os.environ.get("MATHBRAIN_INBOX") or os.path.join(HOME, "math-brain-inbox", "literature-lane")
+# The integrator scans one author directory below MATH_BRAIN_INBOX.
+# Preserve the older exact-directory override used in standalone installations.
+BUILD = os.environ.get("MATH_BRAIN_BUILD")
+# A brain-for-all brain keeps its inbox in brain-data/inbox, the folder the integrator looks in first
+# (tools/integrate_drafts.py), so a draft written here with no setting is one the integrator finds.
+_BRAIN_INBOX = os.path.join(os.path.normpath(BUILD) if BUILD else os.path.join(
+    HOME, "{{BRAIN_PARENT}}", "{{BRAIN_NAME}}"), "brain-data", "inbox")
+INBOX_ROOT = os.environ.get("MATH_BRAIN_INBOX") or (_BRAIN_INBOX if os.path.isdir(_BRAIN_INBOX) else os.path.join(
+    os.path.dirname(os.path.normpath(BUILD)) if BUILD else HOME, "math-brain-inbox"))
+INBOX = os.environ.get("MATHBRAIN_INBOX") or os.path.join(INBOX_ROOT, "literature-lane")
 MANIFEST = os.path.join(LIT, "manifest.jsonl")
 TEXT = os.path.join(LIT, "text")
 LABEL = r"(Theorem|Lemma|Proposition|Corollary|Definition)"
@@ -75,21 +86,23 @@ def main():
     a = ap.parse_args()
     meta = {}
     if os.path.exists(MANIFEST):
-        for ln in io.open(MANIFEST, encoding="utf-8"):
-            try:
-                m = json.loads(ln)
-            except ValueError:
-                continue
-            meta[m.get("arxiv_id") or m.get("id")] = m
+        with io.open(MANIFEST, encoding="utf-8") as f:
+            for ln in f:
+                try:
+                    m = json.loads(ln)
+                except ValueError:
+                    continue
+                meta[m.get("arxiv_id") or m.get("id")] = m
     lic = {}
     lp = os.path.join(LIT, "licenses.jsonl")
     if os.path.exists(lp):
-        for ln in io.open(lp, encoding="utf-8"):
-            try:
-                r = json.loads(ln)
-                lic[r["arxiv_id"]] = r.get("license", "unknown")
-            except ValueError:
-                continue
+        with io.open(lp, encoding="utf-8") as f:
+            for ln in f:
+                try:
+                    r = json.loads(ln)
+                    lic[r["arxiv_id"]] = r.get("license", "unknown")
+                except ValueError:
+                    continue
 
     def open_license(aid):
         L = lic.get(aid, "unknown")
@@ -116,7 +129,8 @@ def main():
                 continue
             stats["papers_open"] += 1
             try:
-                t = io.open(os.path.join(d, fn), encoding="utf-8", errors="replace").read()
+                with io.open(os.path.join(d, fn), encoding="utf-8", errors="replace") as f:
+                    t = f.read()
             except OSError:
                 continue
             n_paper = 0
